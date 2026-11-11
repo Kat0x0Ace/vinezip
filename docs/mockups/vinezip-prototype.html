@@ -1,0 +1,1049 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>vinezip prototype</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Atkinson+Hyperlegible:wght@400;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg: #0c1611; --bg2: #11201a; --surface: #152820; --surface2: #1b3228; --line: #264236; --line2: #335849;
+  --ink: #e8f1e4; --mute: #8ea99a; --faint: #5d7a6b;
+  --vine: #a6e45c; --vine-deep: #6fae2c; --vine-ink: #0d1a0f;
+  --pass: #5fd38d; --warn: #f2b84b; --fail: #ff6f61;
+  --pass-bg: rgba(95,211,141,.10); --warn-bg: rgba(242,184,75,.10); --fail-bg: rgba(255,111,97,.10);
+  --shadow: 0 24px 60px -20px rgba(0,0,0,.6), 0 2px 0 rgba(255,255,255,.03) inset;
+  --display: "Bricolage Grotesque", "Segoe UI", system-ui, sans-serif;
+  --body: "Atkinson Hyperlegible", "Segoe UI", system-ui, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, Consolas, monospace;
+  color-scheme: dark;
+}
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) {
+    --bg: #f3efe3; --bg2: #ebe5d4; --surface: #fffdf6; --surface2: #f6f1e4; --line: #ddd5bf; --line2: #c9bfa3;
+    --ink: #14241a; --mute: #5c6f62; --faint: #8a9a8e;
+    --vine: #3f8f2a; --vine-deep: #2f6e1e; --vine-ink: #f7fbef;
+    --pass: #1f8a4c; --warn: #b16d00; --fail: #c9372b;
+    --pass-bg: rgba(31,138,76,.09); --warn-bg: rgba(177,109,0,.09); --fail-bg: rgba(201,55,43,.08);
+    --shadow: 0 24px 50px -24px rgba(60,50,20,.35), 0 1px 0 rgba(255,255,255,.7) inset;
+    color-scheme: light;
+  }
+}
+:root[data-theme="light"] {
+  --bg: #f3efe3; --bg2: #ebe5d4; --surface: #fffdf6; --surface2: #f6f1e4; --line: #ddd5bf; --line2: #c9bfa3;
+  --ink: #14241a; --mute: #5c6f62; --faint: #8a9a8e;
+  --vine: #3f8f2a; --vine-deep: #2f6e1e; --vine-ink: #f7fbef;
+  --pass: #1f8a4c; --warn: #b16d00; --fail: #c9372b;
+  --pass-bg: rgba(31,138,76,.09); --warn-bg: rgba(177,109,0,.09); --fail-bg: rgba(201,55,43,.08);
+  --shadow: 0 24px 50px -24px rgba(60,50,20,.35), 0 1px 0 rgba(255,255,255,.7) inset;
+  color-scheme: light;
+}
+:root[data-theme="dark"] { color-scheme: dark; }
+
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  background:
+    radial-gradient(1200px 600px at 85% -10%, color-mix(in srgb, var(--vine) 14%, transparent), transparent 60%),
+    radial-gradient(900px 500px at -10% 110%, color-mix(in srgb, var(--vine-deep) 14%, transparent), transparent 60%),
+    var(--bg);
+  color: var(--ink); font: 15px/1.5 var(--body); min-height: 100vh;
+}
+body::before { /* grain */
+  content: ""; position: fixed; inset: 0; pointer-events: none; opacity: .05; z-index: 0;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+}
+.page { position: relative; z-index: 1; max-width: 1260px; margin: 0 auto; padding: 22px 16px 60px; }
+button { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--vine); outline-offset: 2px; border-radius: 6px; }
+.mono { font-family: var(--mono); font-size: .88em; }
+
+/* ---------- top bar ---------- */
+.top { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-bottom: 22px; }
+.brand { display: flex; align-items: center; gap: 10px; text-decoration: none; color: var(--ink); }
+.wordmark { font-family: var(--display); font-weight: 800; font-size: 26px; letter-spacing: -.02em; line-height: 1; }
+.wordmark span { color: var(--vine); }
+.top .tagline { color: var(--mute); font-size: 13.5px; }
+.top .spacer { flex: 1; }
+.chip-btn { border: 1px solid var(--line); background: var(--surface); padding: 7px 12px; border-radius: 999px; cursor: pointer; font-size: 13px; display: inline-flex; gap: 6px; align-items: center; }
+.chip-btn:hover { border-color: var(--line2); }
+
+.layout { display: grid; grid-template-columns: minmax(0, 1fr) 310px; gap: 22px; align-items: start; }
+@media (max-width: 1000px) { .layout { grid-template-columns: 1fr; } }
+
+/* ---------- app window ---------- */
+.window { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow); overflow: hidden; }
+.titlebar { display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 0 0 12px; background: var(--bg2); border-bottom: 1px solid var(--line); user-select: none; }
+.titlebar .t { font-family: var(--display); font-weight: 700; font-size: 13.5px; }
+.titlebar .crumb { color: var(--mute); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.titlebar .ctrls { margin-left: auto; display: flex; height: 100%; }
+.titlebar .ctrls i { width: 44px; display: grid; place-items: center; color: var(--mute); font-style: normal; font-size: 12px; }
+.titlebar .ctrls i:last-child:hover { background: #c42b1c; color: #fff; }
+.app { padding: 26px; min-height: 600px; position: relative; }
+@media (max-width: 560px) { .app { padding: 16px; } }
+
+.screen { display: none; animation: rise .35s ease both; }
+.screen.on { display: block; }
+@keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+.stagger > * { animation: rise .45s ease both; }
+.stagger > *:nth-child(2) { animation-delay: .05s; } .stagger > *:nth-child(3) { animation-delay: .10s; }
+.stagger > *:nth-child(4) { animation-delay: .15s; } .stagger > *:nth-child(5) { animation-delay: .20s; }
+.stagger > *:nth-child(6) { animation-delay: .25s; }
+
+h2.h { font-family: var(--display); font-weight: 800; font-size: 28px; letter-spacing: -.02em; margin: 0 0 4px; line-height: 1.1; }
+.lede { color: var(--mute); margin: 0 0 20px; }
+.label { font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .09em; color: var(--mute); margin: 0 0 8px; }
+.section { margin-bottom: 20px; }
+
+/* drop zone */
+.drop { position: relative; border: 1.5px dashed var(--line2); border-radius: 14px; padding: 30px 18px; text-align: center; background: color-mix(in srgb, var(--surface2) 60%, transparent); transition: border-color .2s, background .2s, transform .2s; cursor: pointer; }
+.drop:hover, .drop.over { border-color: var(--vine); background: color-mix(in srgb, var(--vine) 7%, var(--surface2)); }
+.drop.over { transform: scale(1.01); }
+.drop .big { font-family: var(--display); font-weight: 700; font-size: 19px; margin: 10px 0 2px; }
+.drop .sub { color: var(--mute); font-size: 13.5px; }
+.drop .logo-holder { display: inline-block; }
+.samples { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 14px; }
+.sample { border: 1px solid var(--line); background: var(--surface); border-radius: 8px; padding: 6px 10px; cursor: pointer; font-family: var(--mono); font-size: 12px; }
+.sample:hover { border-color: var(--vine); }
+
+.file { display: flex; align-items: center; gap: 14px; padding: 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface2); }
+.ficon { width: 40px; height: 48px; border-radius: 6px; flex: none; position: relative; background: var(--surface); border: 1px solid var(--line2); display: grid; place-items: end center; padding-bottom: 5px; font: 700 9px var(--mono); color: var(--mute); }
+.ficon::before { content: ""; position: absolute; top: -1px; right: -1px; width: 12px; height: 12px; background: var(--bg2); border-left: 1px solid var(--line2); border-bottom: 1px solid var(--line2); border-radius: 0 6px 0 4px; }
+.ficon.age { border-color: var(--vine); color: var(--vine); }
+.file .meta { flex: 1; min-width: 0; }
+.file .name { font-weight: 700; overflow-wrap: anywhere; }
+.tags { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 5px; }
+.tag { font-size: 11.5px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line2); color: var(--mute); }
+.tag.good { color: var(--pass); border-color: color-mix(in srgb, var(--pass) 45%, transparent); background: var(--pass-bg); }
+.tag.lock { color: var(--vine); border-color: color-mix(in srgb, var(--vine) 45%, transparent); }
+.tag.warn { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 45%, transparent); background: var(--warn-bg); }
+
+.actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+@media (max-width: 680px) { .actions { grid-template-columns: 1fr; } }
+.action { text-align: left; border: 1.5px solid var(--line); background: var(--surface); border-radius: 12px; padding: 14px; cursor: pointer; transition: border-color .15s, transform .15s, background .15s; position: relative; }
+.action:hover:not(:disabled) { border-color: var(--line2); transform: translateY(-1px); }
+.action b { display: block; font-family: var(--display); font-size: 16px; margin-bottom: 3px; }
+.action span { color: var(--mute); font-size: 13px; }
+.action[aria-pressed="true"] { border-color: var(--vine); background: color-mix(in srgb, var(--vine) 8%, var(--surface)); }
+.action[aria-pressed="true"]::after { content: "✓"; position: absolute; top: 10px; right: 12px; width: 20px; height: 20px; border-radius: 50%; background: var(--vine); color: var(--vine-ink); font-size: 12px; font-weight: 700; display: grid; place-items: center; }
+.action:disabled { opacity: .4; cursor: not-allowed; }
+.action .why { display: block; margin-top: 6px; font-size: 12px; color: var(--faint); }
+
+.keyrow { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface2); flex-wrap: wrap; }
+.keyrow .k { width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; background: var(--surface); border: 1px solid var(--line2); flex: none; }
+.keyrow .k svg { width: 16px; height: 16px; }
+.keyrow .meta { flex: 1; min-width: 160px; }
+.keyrow.bad { border-color: color-mix(in srgb, var(--fail) 55%, transparent); background: var(--fail-bg); }
+.keyrow.info { border-style: dashed; }
+
+.btn { border: 1px solid var(--line2); background: var(--surface); padding: 9px 16px; border-radius: 10px; cursor: pointer; font-weight: 700; transition: transform .12s, background .15s, border-color .15s; white-space: nowrap; }
+.btn:hover:not(:disabled) { border-color: var(--vine); }
+.btn:active:not(:disabled) { transform: translateY(1px); }
+.btn.primary { background: var(--vine); color: var(--vine-ink); border-color: var(--vine); }
+.btn.primary:hover:not(:disabled) { background: color-mix(in srgb, var(--vine) 88%, #fff); }
+.btn.danger { background: var(--fail); border-color: var(--fail); color: #fff; }
+.btn.quiet { border-color: transparent; background: transparent; color: var(--mute); font-weight: 500; }
+.btn.quiet:hover { color: var(--ink); border-color: var(--line); }
+.btn.big { padding: 12px 22px; font-size: 16px; border-radius: 12px; }
+.btn:disabled { opacity: .45; cursor: not-allowed; }
+.row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.row .grow { flex: 1; }
+.footline { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 24px; padding-top: 18px; border-top: 1px solid var(--line); }
+.offline { display: inline-flex; align-items: center; gap: 7px; color: var(--mute); font-size: 13px; }
+.offline::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--pass); box-shadow: 0 0 0 3px var(--pass-bg); }
+
+.inline-problem { margin-top: 10px; padding: 12px 14px; border-radius: 10px; background: var(--fail-bg); border: 1px solid color-mix(in srgb, var(--fail) 40%, transparent); }
+.inline-problem b { color: var(--fail); }
+.inline-problem ol { margin: 6px 0 0; padding-left: 20px; }
+
+/* running */
+.runhead { display: grid; grid-template-columns: auto 1fr; gap: 22px; align-items: center; margin-bottom: 22px; }
+@media (max-width: 560px) { .runhead { grid-template-columns: 1fr; } }
+.runhead .logo-holder svg { width: 108px; height: 108px; }
+.bar { height: 10px; background: var(--surface2); border: 1px solid var(--line); border-radius: 999px; overflow: hidden; margin: 12px 0 6px; }
+.bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--vine-deep), var(--vine)); border-radius: 999px; transition: width .25s ease; }
+.pct { font-family: var(--mono); font-size: 12.5px; color: var(--mute); }
+.steps { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.steps li { display: flex; gap: 12px; align-items: center; padding: 11px 14px; border-top: 1px solid var(--line); background: var(--surface); transition: background .2s; }
+.steps li:first-child { border-top: 0; }
+.steps .st { width: 22px; height: 22px; border-radius: 50%; flex: none; display: grid; place-items: center; font-size: 12px; font-weight: 700; border: 1.5px solid var(--line2); color: transparent; }
+.steps .txt { flex: 1; min-width: 0; }
+.steps .detail { color: var(--mute); font-size: 12.5px; font-family: var(--mono); }
+.steps li.todo { color: var(--faint); }
+.steps li.now { background: color-mix(in srgb, var(--vine) 6%, var(--surface)); }
+.steps li.now .st { border-color: var(--vine); border-top-color: transparent; animation: spin .8s linear infinite; }
+.steps li.done .st { background: var(--pass); border-color: var(--pass); color: var(--vine-ink); }
+.steps li.done .st::before { content: "✓"; }
+.steps li.warnd .st { background: var(--warn); border-color: var(--warn); color: #241600; }
+.steps li.warnd .st::before { content: "!"; }
+.steps li.failed { background: var(--fail-bg); }
+.steps li.failed .st { background: var(--fail); border-color: var(--fail); color: #fff; }
+.steps li.failed .st::before { content: "✕"; }
+.steps li.skipped { color: var(--faint); text-decoration: line-through; text-decoration-color: var(--line2); }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+.pausecard { margin-top: 16px; padding: 16px; border-radius: 12px; border: 1.5px solid var(--vine); background: color-mix(in srgb, var(--vine) 8%, var(--surface)); animation: rise .3s ease both; }
+.pausecard h3 { margin: 0 0 4px; font-family: var(--display); font-size: 18px; }
+
+/* results */
+.verdict { display: flex; align-items: center; gap: 18px; padding: 20px; border-radius: 14px; border: 1.5px solid; margin-bottom: 18px; position: relative; overflow: hidden; }
+.verdict .badge { width: 58px; height: 58px; border-radius: 16px; display: grid; place-items: center; flex: none; font-size: 28px; font-weight: 800; }
+.verdict .word { font-family: var(--display); font-weight: 800; font-size: 30px; letter-spacing: -.01em; line-height: 1; }
+.verdict .msg { color: var(--mute); margin-top: 4px; }
+.verdict.pass { border-color: color-mix(in srgb, var(--pass) 60%, transparent); background: var(--pass-bg); }
+.verdict.pass .badge { background: var(--pass); color: var(--vine-ink); } .verdict.pass .word { color: var(--pass); }
+.verdict.warn { border-color: color-mix(in srgb, var(--warn) 60%, transparent); background: var(--warn-bg); }
+.verdict.warn .badge { background: var(--warn); color: #241600; } .verdict.warn .word { color: var(--warn); }
+.verdict.fail { border-color: color-mix(in srgb, var(--fail) 60%, transparent); background: var(--fail-bg); }
+.verdict.fail .badge { background: var(--fail); color: #fff; } .verdict.fail .word { color: var(--fail); }
+.verdict.cancel { border-color: var(--line2); background: var(--surface2); }
+.verdict.cancel .badge { background: var(--line2); }
+.verdict .badge { animation: pop .5s cubic-bezier(.3,1.6,.5,1) both; }
+@keyframes pop { from { transform: scale(.4); opacity: 0; } to { transform: none; opacity: 1; } }
+
+.facts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 18px; }
+@media (max-width: 700px) { .facts { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.fact { border: 1px solid var(--line); border-radius: 12px; padding: 12px; background: var(--surface2); }
+.fact .n { font-family: var(--display); font-weight: 800; font-size: 22px; line-height: 1.1; }
+.fact .l { color: var(--mute); font-size: 12px; }
+.card { border: 1px solid var(--line); border-radius: 12px; padding: 16px; background: var(--surface); margin-bottom: 14px; }
+.card h3 { margin: 0 0 8px; font-family: var(--display); font-size: 17px; display: flex; align-items: center; gap: 8px; }
+.card h3 .num { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; background: var(--surface2); border: 1px solid var(--line2); font-size: 12px; font-family: var(--body); }
+.card.warncard { border-color: color-mix(in srgb, var(--warn) 50%, transparent); background: var(--warn-bg); }
+.card.warncard h3 { color: var(--warn); }
+.card.problem { border-color: color-mix(in srgb, var(--fail) 50%, transparent); }
+.card.problem h3 { color: var(--fail); }
+.card p { margin: 0 0 8px; }
+.card ol { margin: 6px 0 8px; padding-left: 20px; } .card ol li { margin: 4px 0; }
+.items { list-style: none; padding: 0; margin: 8px 0 14px; }
+.items li { display: flex; gap: 10px; align-items: baseline; padding: 6px 0; border-top: 1px dashed var(--line); transition: opacity .3s; }
+.items li:first-child { border-top: 0; }
+.items li .why { color: var(--mute); font-size: 13px; }
+.items li.gone { opacity: .45; text-decoration: line-through; }
+.done-line { color: var(--pass); font-weight: 700; }
+.kept-line { color: var(--warn); }
+details.report { border: 1px solid var(--line); border-radius: 12px; background: var(--surface2); margin-bottom: 14px; }
+details.report summary { padding: 12px 14px; cursor: pointer; font-weight: 700; }
+details.report pre { margin: 0; padding: 0 14px 14px; font: 12px/1.55 var(--mono); color: var(--mute); white-space: pre-wrap; overflow-wrap: anywhere; }
+.renames { font: 12px/1.6 var(--mono); color: var(--mute); margin: 6px 0 0; padding-left: 0; list-style: none; }
+.renames li { overflow-wrap: anywhere; }
+.renames b { color: var(--ink); font-weight: 600; }
+
+/* toast */
+.toast { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%) translateY(30px); opacity: 0; background: var(--ink); color: var(--bg); padding: 10px 16px; border-radius: 10px; font-size: 14px; transition: all .25s; z-index: 50; pointer-events: none; max-width: calc(100% - 32px); }
+.toast.on { opacity: 1; transform: translateX(-50%); }
+
+/* ---------- side panel ---------- */
+.side { display: grid; gap: 14px; position: sticky; top: 16px; }
+@media (max-width: 1000px) { .side { position: static; } }
+.panel { background: color-mix(in srgb, var(--surface) 80%, transparent); border: 1px solid var(--line); border-radius: 14px; padding: 14px; backdrop-filter: blur(6px); }
+.panel h4 { margin: 0 0 10px; font-family: var(--display); font-size: 15px; display: flex; justify-content: space-between; align-items: baseline; }
+.panel h4 small { color: var(--faint); font-family: var(--body); font-weight: 400; font-size: 11.5px; }
+.ctl { margin-bottom: 12px; } .ctl:last-child { margin-bottom: 0; }
+.ctl .cl { font-size: 12px; color: var(--mute); margin-bottom: 5px; display: block; }
+.seg { display: flex; border: 1px solid var(--line); border-radius: 9px; overflow: hidden; }
+.seg button { flex: 1; border: 0; background: transparent; padding: 6px 4px; font-size: 12.5px; cursor: pointer; color: var(--mute); }
+.seg button + button { border-left: 1px solid var(--line); }
+.seg button[aria-pressed="true"] { background: var(--vine); color: var(--vine-ink); font-weight: 700; }
+select.sel { width: 100%; background: var(--surface2); color: var(--ink); border: 1px solid var(--line); border-radius: 9px; padding: 7px 8px; font: inherit; font-size: 13px; }
+.jump { display: grid; gap: 4px; }
+.jump .grp { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--faint); margin: 8px 0 2px; }
+.jump .grp:first-child { margin-top: 0; }
+.jump button { text-align: left; border: 1px solid transparent; background: transparent; padding: 5px 8px; border-radius: 7px; cursor: pointer; font-size: 13px; color: var(--ink); display: flex; gap: 8px; align-items: center; }
+.jump button:hover { background: var(--surface2); border-color: var(--line); }
+.jump button .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--line2); flex: none; }
+.jump button.cur { background: var(--surface2); border-color: var(--line2); }
+.jump button.cur .dot { background: var(--vine); }
+.dot.p { background: var(--pass) !important; } .dot.w { background: var(--warn) !important; } .dot.f { background: var(--fail) !important; }
+.explain { font-size: 13px; color: var(--mute); }
+.explain b { color: var(--ink); }
+
+/* ---------- logo showcase ---------- */
+.showcase { margin-top: 34px; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 26px; box-shadow: var(--shadow); }
+.showcase .head { display: flex; gap: 12px; align-items: baseline; flex-wrap: wrap; margin-bottom: 18px; }
+.showcase .head h2 { margin: 0; font-family: var(--display); font-size: 24px; letter-spacing: -.02em; }
+.showcase .head p { margin: 0; color: var(--mute); }
+.logo-grid { display: grid; grid-template-columns: 1.4fr 1fr 1fr; gap: 14px; }
+@media (max-width: 820px) { .logo-grid { grid-template-columns: 1fr; } }
+.tile { border: 1px solid var(--line); border-radius: 14px; padding: 18px; display: grid; place-items: center; gap: 10px; text-align: center; min-height: 230px; position: relative; }
+.tile .cap { color: var(--mute); font-size: 12.5px; }
+.tile.hero { background: radial-gradient(circle at 50% 40%, color-mix(in srgb, var(--vine) 16%, transparent), transparent 65%), var(--surface2); cursor: pointer; }
+.tile.hero svg { width: 170px; height: 170px; }
+.tile.appicon .icon { width: 120px; height: 120px; border-radius: 28px; background: linear-gradient(160deg, #1d3b2b, #0d1d14); display: grid; place-items: center; box-shadow: 0 16px 30px -12px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.08); }
+.tile.appicon .icon svg { width: 84px; height: 84px; }
+.tile .sizes { display: flex; gap: 14px; align-items: end; }
+.tile .sizes > div { display: grid; place-items: center; gap: 4px; font: 11px var(--mono); color: var(--faint); }
+.lockups { display: grid; gap: 14px; width: 100%; }
+.lockup { display: flex; align-items: center; justify-content: center; gap: 10px; padding: 14px; border-radius: 10px; }
+.lockup.dark { background: #0c1611; color: #e8f1e4; } .lockup.dark .wordmark span { color: #a6e45c; }
+.lockup.light { background: #f3efe3; color: #14241a; } .lockup.light .wordmark span { color: #3f8f2a; }
+.logo-btns { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+
+/* ---------- logo internals ---------- */
+.vz-logo .stem { fill: none; stroke: var(--lg-stem, var(--vine)); stroke-width: 3.2; stroke-linecap: round; }
+.vz-logo .tooth { fill: var(--lg-leaf, var(--vine)); transition: transform .42s cubic-bezier(.3,1.4,.5,1), fill .3s; }
+.vz-logo .tooth.closed { fill: var(--lg-leaf-closed, var(--vine-deep)); }
+.vz-logo .pull { transition: transform .35s cubic-bezier(.3,1.3,.5,1); }
+.vz-logo .pull .tab { fill: var(--lg-tab, var(--ink)); }
+.vz-logo .pull .ring { fill: none; stroke: var(--lg-tab, var(--ink)); stroke-width: 1.6; }
+.vz-logo .pull .seed { fill: var(--lg-seed, var(--bg)); }
+.vz-logo.grow .stem { stroke-dasharray: var(--len); stroke-dashoffset: var(--len); animation: grow 1s ease forwards; }
+@keyframes grow { to { stroke-dashoffset: 0; } }
+.vz-logo.sway { animation: sway 3.2s ease-in-out infinite; transform-origin: 50% 100%; }
+@keyframes sway { 0%,100% { transform: rotate(-2deg); } 50% { transform: rotate(2deg); } }
+.on-dark { --lg-stem: #a6e45c; --lg-leaf: #a6e45c; --lg-leaf-closed: #6fae2c; --lg-tab: #e8f1e4; --lg-seed: #0d1d14; }
+.on-light { --lg-stem: #3f8f2a; --lg-leaf: #3f8f2a; --lg-leaf-closed: #2f6e1e; --lg-tab: #14241a; --lg-seed: #f3efe3; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+}
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+</style>
+</head>
+<body>
+<div class="page">
+
+  <div class="top">
+    <a class="brand" href="#" aria-label="vinezip">
+      <span class="logo-holder" data-logo="44" data-sway></span>
+      <span class="wordmark">vine<span>zip</span></span>
+    </a>
+    <span class="tagline">Interactive prototype · nothing here touches real files</span>
+    <span class="spacer"></span>
+    <button class="chip-btn" id="themeBtn" type="button">◐ Theme</button>
+  </div>
+
+  <div class="layout">
+    <!-- ================= APP WINDOW ================= -->
+    <div class="window" role="application" aria-label="vinezip app prototype">
+      <div class="titlebar">
+        <span class="logo-holder" data-logo="20"></span>
+        <span class="t">vinezip</span>
+        <span class="crumb" id="crumb"></span>
+        <span class="ctrls" aria-hidden="true"><i>—</i><i>▢</i><i>✕</i></span>
+      </div>
+      <div class="app" id="app">
+
+        <!-- START -->
+        <section class="screen on" id="s-start">
+          <div class="stagger">
+            <div>
+              <h2 class="h">Prove your backup restores.</h2>
+              <p class="lede">Pick a backup, choose what to do, and vinezip checks every single file — offline.</p>
+            </div>
+
+            <div class="section">
+              <p class="label">1 · Backup</p>
+              <div id="fileSlot"></div>
+              <input type="file" id="fileInput" class="sr" tabindex="-1">
+            </div>
+
+            <div class="section" id="actionSection">
+              <p class="label">2 · What do you want to do?</p>
+              <div class="actions" id="actions">
+                <button class="action" data-act="encrypt" type="button"><b>Encrypt + verify</b><span>Make the .age file, then prove it restores. Use before uploading.</span><em class="why"></em></button>
+                <button class="action" data-act="verify" type="button"><b>Verify</b><span>Check an existing .age file restores perfectly.</span><em class="why"></em></button>
+                <button class="action" data-act="restore" type="button"><b>Restore to folder</b><span>Decrypt and extract into a folder you choose, verified.</span><em class="why"></em></button>
+              </div>
+            </div>
+
+            <div class="section" id="folderSection" hidden>
+              <p class="label">Restore into</p>
+              <div class="keyrow">
+                <span class="k"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M1.5 4.5h4l1.5 1.5h7.5v7.5h-13z"/></svg></span>
+                <div class="meta"><b id="folderName">No folder chosen</b><div class="sub" style="color:var(--mute);font-size:13px">Must be new or empty — vinezip never mixes restores.</div></div>
+                <button class="btn" id="pickFolder" type="button">Choose folder…</button>
+              </div>
+            </div>
+
+            <div class="section" id="keySection">
+              <p class="label">3 · Key</p>
+              <div id="keySlot"></div>
+            </div>
+
+            <div class="footline">
+              <span class="offline">Offline · nothing leaves this computer</span>
+              <span class="grow" style="flex:1"></span>
+              <button class="btn primary big" id="goBtn" type="button" disabled>Choose a backup</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- RUNNING -->
+        <section class="screen" id="s-run">
+          <div class="runhead">
+            <span class="logo-holder" data-logo="108" id="runLogo"></span>
+            <div>
+              <p class="label" id="runLabel">Encrypt + verify</p>
+              <h2 class="h" id="runTitle">Zipping up your backup…</h2>
+              <div class="bar"><i id="bar"></i></div>
+              <div class="row"><span class="pct" id="pct">0%</span><span class="grow"></span><span class="pct" id="runDetail"></span></div>
+            </div>
+          </div>
+          <ol class="steps" id="steps" aria-live="polite"></ol>
+          <div id="pauseSlot"></div>
+          <div class="footline">
+            <span class="offline">Temporary files live in a private folder and are always deleted</span>
+            <span class="grow" style="flex:1"></span>
+            <button class="btn" id="cancelBtn" type="button">Cancel</button>
+          </div>
+        </section>
+
+        <!-- RESULT -->
+        <section class="screen" id="s-result"><div id="resultBody" class="stagger"></div></section>
+      </div>
+    </div>
+
+    <!-- ================= SIDE PANEL ================= -->
+    <aside class="side">
+      <div class="panel">
+        <h4>Jump to a screen <small>every state</small></h4>
+        <div class="jump" id="jump"></div>
+      </div>
+      <div class="panel">
+        <h4>Scenario <small>shapes the next run</small></h4>
+        <div class="ctl">
+          <span class="cl">Run outcome</span>
+          <select class="sel" id="outcome">
+            <option value="pass">Pass</option>
+            <option value="renamed">Pass with warnings · renamed files</option>
+            <option value="wrongKey">Fail · wrong key</option>
+            <option value="mismatch">Fail · fingerprint mismatch</option>
+            <option value="damaged">Fail · damaged archive</option>
+            <option value="unsafe">Fail · unsafe entries</option>
+            <option value="space">Fail · not enough disk space</option>
+          </select>
+        </div>
+        <div class="ctl">
+          <span class="cl">Server fingerprint (.sha256) next to backup</span>
+          <div class="seg" data-ctl="sidecar"><button type="button" data-v="yes">Present</button><button type="button" data-v="no">Missing</button></div>
+        </div>
+        <div class="ctl">
+          <span class="cl">key.txt in Downloads</span>
+          <div class="seg" data-ctl="key"><button type="button" data-v="yes">Found</button><button type="button" data-v="no">Missing</button></div>
+        </div>
+        <div class="ctl">
+          <span class="cl">Key flow (your open decision)</span>
+          <div class="seg" data-ctl="flow"><button type="button" data-v="A">A · key at start</button><button type="button" data-v="B">B · asked later</button></div>
+        </div>
+      </div>
+      <div class="panel explain" id="explain"></div>
+    </aside>
+  </div>
+
+  <!-- ================= LOGO SHOWCASE ================= -->
+  <section class="showcase" aria-label="Logo">
+    <div class="head">
+      <h2>The zip-vine</h2>
+      <p>A vine whose leaves are zipper teeth. When vinezip works, the pull runs up the stem and the leaves zip shut — progress you can see.</p>
+    </div>
+    <div class="logo-grid">
+      <div class="tile hero" id="heroTile" title="Hover to zip, click to regrow">
+        <span class="logo-holder" data-logo="170" id="heroLogo"></span>
+        <span class="cap">Hover to zip it up · click to regrow</span>
+        <div class="logo-btns">
+          <button class="btn" type="button" id="zipBtn">Zip ↑</button>
+          <button class="btn" type="button" id="unzipBtn">Unzip ↓</button>
+          <button class="btn quiet" type="button" id="growBtn">Regrow</button>
+        </div>
+      </div>
+      <div class="tile appicon">
+        <div class="icon on-dark"><span class="logo-holder" data-logo="84"></span></div>
+        <span class="cap">App icon (Windows / macOS)</span>
+        <div class="sizes on-dark">
+          <div><span class="logo-holder" data-logo="32"></span>32</div>
+          <div><span class="logo-holder" data-logo="24"></span>24</div>
+          <div><span class="logo-holder" data-logo="16"></span>16</div>
+        </div>
+      </div>
+      <div class="tile">
+        <div class="lockups">
+          <div class="lockup dark on-dark"><span class="logo-holder" data-logo="36"></span><span class="wordmark">vine<span>zip</span></span></div>
+          <div class="lockup light on-light"><span class="logo-holder" data-logo="36"></span><span class="wordmark">vine<span>zip</span></span></div>
+        </div>
+        <span class="cap">Wordmark lockups · dark & light</span>
+      </div>
+    </div>
+  </section>
+</div>
+
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+/* =====================================================================
+   LOGO — a vine whose leaves are zipper teeth.
+   progress 0 = open & leafy (pull at the bottom); 1 = fully zipped (pull at top).
+   ===================================================================== */
+const LEAF = "M0 0 C3.2 -3.6 8.6 -3.8 12 0 C8.6 3.8 3.2 3.6 0 0Z";
+const STEM = "M32 6 C24 16 40 24 32 34 S26 50 32 60";
+const TEETH = 8;
+let logoId = 0;
+
+function logoSVG() {
+  const id = "vz" + (++logoId);
+  let teeth = "";
+  for (let i = 0; i < TEETH; i++) teeth += `<path class="tooth" d="${LEAF}" data-i="${i}"/>`;
+  return `<svg class="vz-logo" id="${id}" viewBox="0 0 64 66" role="img" aria-label="vinezip logo">
+    <path class="stem" d="${STEM}"/>
+    <g class="teeth">${teeth}</g>
+    <g class="pull">
+      <rect class="tab" x="-3.2" y="-1" width="6.4" height="8.5" rx="2.4"/>
+      <circle class="ring" cx="0" cy="10.6" r="3.3"/>
+      <circle class="seed" cx="0" cy="2.6" r="1.25"/>
+    </g>
+  </svg>`;
+}
+
+function setLogoProgress(svg, p) {
+  const stem = svg.querySelector(".stem");
+  const len = stem.getTotalLength();
+  svg.style.setProperty("--len", len);
+  const pullAt = 1 - p;                       // pull travels bottom -> top as p goes 0 -> 1
+  svg.querySelectorAll(".tooth").forEach(t => {
+    const i = +t.dataset.i;
+    const f = 0.12 + (i / (TEETH - 1)) * 0.80; // tooth position along the stem (0 top .. 1 bottom)
+    const pt = stem.getPointAtLength(f * len);
+    const right = i % 2 === 0;
+    const closed = f > pullAt - 0.001;
+    const open = right ? -38 : 218;
+    const shut = right ? -78 : 258;
+    t.classList.toggle("closed", closed);
+    t.style.transform = `translate(${pt.x}px, ${pt.y}px) rotate(${closed ? shut : open}deg) scale(${closed ? .82 : 1})`;
+  });
+  const pp = stem.getPointAtLength(Math.min(.96, Math.max(.04, pullAt)) * len);
+  svg.querySelector(".pull").style.transform = `translate(${pp.x}px, ${pp.y - 1}px)`;
+  svg.dataset.p = p;
+}
+
+function animateLogo(svg, to, ms = 700) {
+  const from = +(svg.dataset.p || 0), t0 = performance.now();
+  cancelAnimationFrame(svg._raf);
+  const step = now => {
+    const k = Math.min(1, (now - t0) / ms), e = 1 - Math.pow(1 - k, 3);
+    setLogoProgress(svg, from + (to - from) * e);
+    if (k < 1) svg._raf = requestAnimationFrame(step);
+  };
+  svg._raf = requestAnimationFrame(step);
+}
+
+function regrow(svg) {
+  svg.classList.remove("grow"); void svg.getBoundingClientRect(); svg.classList.add("grow");
+  setLogoProgress(svg, 0);
+  svg.querySelectorAll(".tooth").forEach((t, i) => {
+    t.animate([{ opacity: 0 }, { opacity: 0, offset: .1 + i * .08 }, { opacity: 1 }], { duration: 1100, easing: "ease-out" });
+  });
+}
+
+document.querySelectorAll(".logo-holder").forEach(h => {
+  h.innerHTML = logoSVG();
+  const svg = h.firstElementChild, size = +h.dataset.logo;
+  svg.setAttribute("width", size); svg.setAttribute("height", size * 66 / 64);
+  if (h.hasAttribute("data-sway")) svg.classList.add("sway");
+  setLogoProgress(svg, size <= 24 ? 0.5 : 0);   // tiny sizes read better half-zipped
+});
+
+// favicon from the same mark
+(() => {
+  const s = new XMLSerializer().serializeToString(document.querySelector(".appicon .icon svg"))
+    .replace('class="vz-logo"', 'class="vz-logo" style="--lg-stem:#a6e45c;--lg-leaf:#a6e45c;--lg-leaf-closed:#6fae2c;--lg-tab:#e8f1e4;--lg-seed:#0d1d14"');
+  const css = `<style>.stem{fill:none;stroke:#a6e45c;stroke-width:3.2;stroke-linecap:round}.tooth{fill:#a6e45c}.tab{fill:#e8f1e4}.ring{fill:none;stroke:#e8f1e4;stroke-width:1.6}.seed{fill:#0d1d14}</style>`;
+  const link = document.createElement("link"); link.rel = "icon";
+  link.href = "data:image/svg+xml," + encodeURIComponent(s.replace("<path", css + "<path"));
+  document.head.appendChild(link);
+})();
+
+const heroSvg = document.querySelector("#heroLogo svg");
+const heroTile = document.getElementById("heroTile");
+heroTile.addEventListener("mouseenter", () => animateLogo(heroSvg, 1, 900));
+heroTile.addEventListener("mouseleave", () => animateLogo(heroSvg, 0, 700));
+heroTile.addEventListener("click", e => { if (!e.target.closest("button")) regrow(heroSvg); });
+document.getElementById("zipBtn").onclick = e => { e.stopPropagation(); animateLogo(heroSvg, 1, 900); };
+document.getElementById("unzipBtn").onclick = e => { e.stopPropagation(); animateLogo(heroSvg, 0, 700); };
+document.getElementById("growBtn").onclick = e => { e.stopPropagation(); regrow(heroSvg); };
+document.querySelector(".brand").addEventListener("mouseenter", function () { animateLogo(this.querySelector("svg"), 1, 600); });
+document.querySelector(".brand").addEventListener("mouseleave", function () { animateLogo(this.querySelector("svg"), 0, 600); });
+document.querySelector(".brand").addEventListener("click", e => { e.preventDefault(); reset(); });
+
+/* =====================================================================
+   PROTOTYPE STATE
+   ===================================================================== */
+const SAMPLES = [
+  { name: "backup-2026-12-05.tar.gz", size: 203e6 },
+  { name: "backup-2026-12-03.zip", size: 488e6 },
+  { name: "backup-2026-12-03.zip.age", size: 488.4e6 },
+  { name: "holiday-photos.pdf", size: 4.2e6 },
+];
+const S = {
+  file: null, action: null, folder: null,
+  outcome: "pass", sidecar: true, keyFound: true, flow: "A",
+  screen: "start", run: null, cleanup: null,
+};
+
+const $ = id => document.getElementById(id);
+const fmtBytes = b => b >= 1e9 ? (b / 1e9).toFixed(1) + " GB" : Math.round(b / 1e6) + " MB";
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+function classify(name) {
+  const n = name.toLowerCase();
+  if (n.endsWith(".age")) return { kind: "age", fmt: n.includes(".tar.gz") || n.includes(".tgz") ? "tar.gz" : "zip" };
+  if (n.endsWith(".tar.gz") || n.endsWith(".tgz")) return { kind: "plain", fmt: "tar.gz" };
+  if (n.endsWith(".zip")) return { kind: "plain", fmt: "zip" };
+  return { kind: "unknown", fmt: null };
+}
+const counts = f => f && f.fmt === "zip" ? { entries: 3485, files: 3485, bytes: "652 MB", long: 83 } : { entries: 1243, files: 1013, bytes: "209 MB", long: 11 };
+const plainName = f => f.name.replace(/\.age$/i, "");
+const ageName = f => f.kind === "age" ? f.name : f.name + ".age";
+const ACTION_LABEL = { encrypt: "Encrypt + verify", verify: "Verify", restore: "Restore to folder" };
+
+function setFile(f) {
+  if (!f) { S.file = null; S.action = null; renderStart(); return; }
+  S.file = { ...f, ...classify(f.name) };
+  S.action = S.file.kind === "plain" ? "encrypt" : S.file.kind === "age" ? "verify" : null;
+  S.folder = null;
+  renderStart();
+}
+
+/* ---------- START screen ---------- */
+function renderStart() {
+  const f = S.file;
+  const slot = $("fileSlot");
+  if (!f) {
+    slot.innerHTML = `<div class="drop" id="drop" tabindex="0" role="button" aria-label="Choose a backup file">
+      <span class="logo-holder" data-logo="64"></span>
+      <div class="big">Drop a backup here</div>
+      <div class="sub">or click to browse · .zip, .tar.gz, or their .age versions</div>
+      <div class="samples" id="samples">${SAMPLES.map((s, i) => `<button class="sample" type="button" data-i="${i}">${esc(s.name)}</button>`).join("")}</div>
+    </div>`;
+    hydrateLogos(slot);
+    wireDrop();
+  } else if (f.kind === "unknown") {
+    slot.innerHTML = `${fileCard(f)}
+      <div class="inline-problem"><b>This isn't a backup vinezip understands.</b>
+        <ol><li>Choose the .zip, .tar.gz, or .age file you downloaded.</li><li>Nothing was read or changed.</li></ol></div>`;
+  } else {
+    slot.innerHTML = fileCard(f);
+  }
+  const changeBtn = slot.querySelector("[data-change]");
+  if (changeBtn) changeBtn.onclick = () => setFile(null);
+
+  // actions
+  $("actionSection").style.display = f && f.kind !== "unknown" ? "" : "none";
+  document.querySelectorAll(".action").forEach(b => {
+    const a = b.dataset.act;
+    const ok = f && ((a === "encrypt" && f.kind === "plain") || (a !== "encrypt" && f.kind === "age"));
+    b.disabled = !ok;
+    b.setAttribute("aria-pressed", String(S.action === a));
+    b.querySelector(".why").textContent = !f ? "" : ok ? "" : a === "encrypt" ? "Already encrypted" : "Needs an .age file";
+  });
+  $("folderSection").hidden = S.action !== "restore";
+  $("folderName").textContent = S.folder || "No folder chosen";
+
+  // key
+  const ks = $("keySection");
+  ks.style.display = f && f.kind !== "unknown" ? "" : "none";
+  const keyLater = S.flow === "B" && S.action === "encrypt";
+  const keyIcon = `<span class="k"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="5" cy="8" r="3"/><path d="M8 8h6.5M12 8v2.5M14.5 8v2"/></svg></span>`;
+  if (keyLater) {
+    $("keySlot").innerHTML = `<div class="keyrow info">${keyIcon}<div class="meta"><b>Not needed yet</b>
+      <div style="color:var(--mute);font-size:13px">Encrypting only uses your public key. vinezip will ask for key.txt right before verifying.</div></div></div>`;
+  } else if (S.keyFound) {
+    $("keySlot").innerHTML = `<div class="keyrow">${keyIcon}<div class="meta"><b>key.txt</b>
+      <div style="color:var(--mute);font-size:13px">Downloads · found automatically · only handed to age, never read by vinezip</div></div>
+      <button class="btn" type="button" data-key="missing">Remove</button></div>`;
+  } else {
+    $("keySlot").innerHTML = `<div class="keyrow bad">${keyIcon}<div class="meta"><b style="color:var(--fail)">key.txt not found</b>
+      <div style="font-size:13px">1. Download key.txt from your password manager into Downloads.<br>2. vinezip picks it up automatically — or choose it here.</div></div>
+      <button class="btn" type="button" data-key="found">Choose key file…</button></div>`;
+  }
+  $("keySlot").querySelectorAll("[data-key]").forEach(b => b.onclick = () => { setCtl("key", b.dataset.key === "found" ? "yes" : "no"); });
+
+  // go button
+  const go = $("goBtn");
+  let label = "Choose a backup", ok = false;
+  if (f && f.kind !== "unknown") {
+    label = ACTION_LABEL[S.action];
+    ok = true;
+    if (!keyLater && !S.keyFound) { ok = false; label = "Add key.txt to continue"; }
+    if (S.action === "restore" && !S.folder) { ok = false; label = "Choose a folder"; }
+  }
+  go.textContent = label; go.disabled = !ok;
+  $("crumb").textContent = f ? "· " + f.name : "";
+  setScreen("start", !f ? "start-empty" : f.kind === "unknown" ? "start-unsupported" : !S.keyFound && !keyLater ? "start-key" : S.action === "restore" ? "start-restore" : "start-ready");
+}
+
+function fileCard(f) {
+  const sidecarTag = f.kind === "unknown" ? "" : S.sidecar
+    ? `<span class="tag good">server fingerprint found</span>` : `<span class="tag warn">no server fingerprint</span>`;
+  const encTag = f.kind === "age" ? `<span class="tag lock">encrypted · ${f.fmt}</span>` : f.kind === "plain" ? `<span class="tag">not encrypted · ${f.fmt}</span>` : `<span class="tag">unknown type</span>`;
+  const ext = f.kind === "age" ? "AGE" : f.fmt === "tar.gz" ? "TGZ" : f.fmt === "zip" ? "ZIP" : "?";
+  return `<div class="file"><div class="ficon ${f.kind === "age" ? "age" : ""}">${ext}</div>
+    <div class="meta"><div class="name">${esc(f.name)}</div>
+      <div style="color:var(--mute);font-size:13px">Downloads · ${fmtBytes(f.size)}</div>
+      <div class="tags">${encTag}${sidecarTag}</div></div>
+    <button class="btn quiet" type="button" data-change>Change…</button></div>`;
+}
+
+function wireDrop() {
+  const drop = $("drop"), input = $("fileInput");
+  drop.addEventListener("click", e => { if (!e.target.closest(".sample")) input.click(); });
+  drop.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); input.click(); } });
+  ["dragenter", "dragover"].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add("over"); }));
+  ["dragleave", "drop"].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove("over"); }));
+  drop.addEventListener("drop", e => { const file = e.dataTransfer.files[0]; if (file) setFile({ name: file.name, size: file.size || 1e6 }); });
+  drop.querySelectorAll(".sample").forEach(b => b.onclick = () => setFile(SAMPLES[+b.dataset.i]));
+}
+$("fileInput").addEventListener("change", e => { const file = e.target.files[0]; if (file) setFile({ name: file.name, size: file.size || 1e6 }); e.target.value = ""; });
+
+document.querySelectorAll(".action").forEach(b => b.onclick = () => { S.action = b.dataset.act; renderStart(); });
+$("pickFolder").onclick = () => { S.folder = "Documents\\Restored backup " + new Date().toISOString().slice(0, 10); renderStart(); toast("Folder picker would open here — picked a new empty folder"); };
+$("goBtn").onclick = () => startRun();
+
+function hydrateLogos(root) {
+  root.querySelectorAll(".logo-holder:empty").forEach(h => {
+    h.innerHTML = logoSVG(); const svg = h.firstElementChild, size = +h.dataset.logo;
+    svg.setAttribute("width", size); svg.setAttribute("height", size * 66 / 64);
+    setLogoProgress(svg, 0); svg.classList.add("sway");
+  });
+}
+
+/* ---------- RUN ---------- */
+const FAILS = {
+  wrongKey: { at: "decrypt", title: "The key can't unlock this backup",
+    what: "key.txt doesn't match the key this backup was encrypted with.",
+    steps: ["Re-download key.txt from your password manager.", "Make sure the backup was encrypted with the public key that matches it.", "Click Try again."] },
+  mismatch: { at: "fingerprint", title: "Backup doesn't match the server's fingerprint",
+    what: "The decrypted backup differs from the server's .sha256 — something changed between the server and this computer.",
+    steps: ["Download the backup again.", "Save a fresh fingerprint from the server.", "Click Try again."] },
+  damaged: { at: "extract", title: "The backup is damaged",
+    what: "The archive's built-in checksum failed partway through, so some data is corrupted.",
+    steps: ["Download the backup again.", "Encrypt it again (or use Encrypt + verify).", "Click Try again."] },
+  unsafe: { at: "names", title: "3 unsafe entries in the backup",
+    what: "Some names try to write outside the restore folder (like ../ or C:\\). They were not extracted. Your own backups should never contain these.",
+    steps: ["Open the full report below to see which ones.", "On the server, check how they got into the backup folder.", "Make a new backup, then try again."] },
+  space: { at: "extract", title: "Not enough disk space",
+    what: "This needs about 0.7 GB of temporary space but only 0.2 GB is free.",
+    steps: ["Free up space: empty the Recycle Bin, clear old downloads.", "Click Try again."] },
+};
+
+function buildSteps() {
+  const f = S.file, c = counts(f), restore = S.action === "restore";
+  const st = [];
+  if (S.action === "encrypt") st.push({ id: "encrypt", t: `Encrypt → ${ageName(f)}`, d: "public key only", ms: 1100 });
+  if (S.action === "encrypt" && S.flow === "B") st.push({ id: "waitkey", t: "Waiting for key.txt", d: "", ms: 0, pause: true });
+  st.push({ id: "decrypt", t: "Decrypt with key.txt", d: "into a private temp folder", ms: 900 });
+  st.push({ id: "fingerprint", t: S.sidecar ? "Compare with the server's fingerprint" : "Server fingerprint", d: S.sidecar ? "sha256" : "none found - skipped", ms: 600, warn: !S.sidecar });
+  st.push({ id: "names", t: `Check ${c.entries.toLocaleString()} names`, d: "unsafe paths · Windows rules · case collisions", ms: 700 });
+  st.push({ id: "extract", t: restore ? `Extract into ${S.folder}` : "Extract every file", d: "", ms: 2000, count: c.files });
+  st.push({ id: "reread", t: "Re-read every file from disk", d: "checksum each one", ms: 1200, count: c.files });
+  st.push({ id: "cleanup", t: restore ? "Delete the temporary decrypted archive" : "Delete temporary plaintext", d: "always runs, even on failure", ms: 500, always: true });
+  return st;
+}
+
+function startRun() {
+  if (S.outcome === "mismatch" && !S.sidecar) setCtl("sidecar", "yes");
+  const steps = buildSteps();
+  S.run = { steps, i: 0, cancelled: false, failAt: FAILS[S.outcome]?.at || null, startedAt: Date.now() };
+  S.cleanup = null;
+  $("runLabel").textContent = ACTION_LABEL[S.action];
+  $("runTitle").textContent = S.action === "restore" ? "Restoring your backup…" : "Zipping up your backup…";
+  $("pauseSlot").innerHTML = "";
+  $("cancelBtn").disabled = false;
+  renderSteps();
+  setScreen("run", "running");
+  setProgress(0);
+  runNext();
+}
+
+function renderSteps() {
+  $("steps").innerHTML = S.run.steps.map(s =>
+    `<li class="${s.state || "todo"}" data-id="${s.id}"><span class="st" aria-hidden="true"></span>
+      <span class="txt">${esc(s.t)}<div class="detail">${esc(s.d || "")}</div></span></li>`).join("");
+}
+
+function setProgress(p) {
+  $("bar").style.width = (p * 100).toFixed(1) + "%";
+  $("pct").textContent = Math.round(p * 100) + "%";
+  setLogoProgress(document.querySelector("#runLogo svg"), p);
+}
+
+function runNext() {
+  const R = S.run; if (!R || R.cancelled) return;
+  const total = R.steps.length;
+  if (R.i >= total) return finishRun();
+  const s = R.steps[R.i];
+  const failedEarlier = R.steps.some(x => x.state === "failed");
+  if (failedEarlier && !s.always) { s.state = "skipped"; R.i++; renderSteps(); return runNext(); }
+
+  if (s.pause) {
+    if (S.keyFound) { s.state = "done"; s.d = "found in Downloads"; R.i++; renderSteps(); return runNext(); }
+    s.state = "now"; renderSteps();
+    $("runDetail").textContent = "paused";
+    $("pauseSlot").innerHTML = `<div class="pausecard"><h3>Encrypted. Now add your key.</h3>
+      <p style="margin:0 0 12px;color:var(--mute)">Download <b style="color:var(--ink)">key.txt</b> from your password manager into Downloads, then continue. It's only needed to prove the backup unlocks.</p>
+      <div class="row"><button class="btn primary" id="keyAdded" type="button">I've added key.txt</button>
+      <button class="btn quiet" id="keyChoose" type="button">Choose key file…</button></div></div>`;
+    const resume = () => { setCtl("key", "yes", true); $("pauseSlot").innerHTML = ""; s.state = "done"; s.d = "key.txt found"; R.i++; renderSteps(); runNext(); };
+    $("keyAdded").onclick = resume; $("keyChoose").onclick = resume;
+    return;
+  }
+
+  s.state = "now"; renderSteps();
+  const t0 = performance.now(), fail = R.failAt === s.id;
+  const dur = fail ? s.ms * 0.55 : s.ms;
+  const tick = now => {
+    if (R.cancelled) return;
+    const k = Math.min(1, (now - t0) / dur);
+    setProgress((R.i + k) / total);
+    if (s.count) {
+      const n = Math.round(k * s.count * (fail ? .42 : 1));
+      $("runDetail").textContent = `${n.toLocaleString()} / ${s.count.toLocaleString()} files`;
+      const li = $("steps").querySelector(`[data-id="${s.id}"] .detail`); if (li) li.textContent = `${n.toLocaleString()} of ${s.count.toLocaleString()}`;
+    } else $("runDetail").textContent = "";
+    if (k < 1) { R.raf = requestAnimationFrame(tick); return; }
+    if (fail) { s.state = "failed"; s.d = FAILS[S.outcome].title; }
+    else if (s.warn) s.state = "warnd";
+    else s.state = "done";
+    if (s.id === "names" && S.outcome === "renamed") s.d = "2 names renamed so nothing overwrites";
+    if (s.id === "names" && S.outcome === "unsafe") { s.state = "failed"; s.d = "3 unsafe entries blocked"; }
+    R.i++; renderSteps(); runNext();
+  };
+  R.raf = requestAnimationFrame(tick);
+}
+
+function finishRun() {
+  $("cancelBtn").disabled = true;
+  const failed = !!FAILS[S.outcome];
+  setProgress(failed ? +document.querySelector("#runLogo svg").dataset.p : 1);
+  setTimeout(() => renderResult(failed ? "fail" : (S.outcome === "renamed" || !S.sidecar) ? "warn" : "pass"), 450);
+}
+
+$("cancelBtn").onclick = () => {
+  if (!S.run) return;
+  S.run.cancelled = true; cancelAnimationFrame(S.run.raf);
+  renderResult("cancel");
+};
+
+/* ---------- RESULT ---------- */
+function renderResult(kind) {
+  const f = S.file, c = counts(f), restore = S.action === "restore", enc = S.action === "encrypt";
+  const failInfo = FAILS[S.outcome];
+  let html = "";
+  const verdict = {
+    pass: ["✓", "PASS", restore ? "Every file restored and verified." : "This backup restores perfectly. Safe to upload."],
+    warn: ["!", "PASS WITH WARNINGS", restore ? "Every file restored and verified — a couple of things to know." : "This backup restores perfectly — a couple of things to know. Safe to upload."],
+    fail: ["✕", "FAIL", restore ? "The restore didn't complete correctly." : "Don't upload this backup yet."],
+    cancel: ["■", "STOPPED", "You cancelled before it finished. Temporary plaintext was deleted."],
+  }[kind];
+  html += `<div class="verdict ${kind}"><div class="badge">${verdict[0]}</div><div><div class="word">${verdict[1]}</div><div class="msg">${verdict[2]}</div></div></div>`;
+
+  if (kind === "pass" || kind === "warn") {
+    html += `<div class="facts">
+      <div class="fact"><div class="n">${c.files.toLocaleString()}/${c.files.toLocaleString()}</div><div class="l">files verified</div></div>
+      <div class="fact"><div class="n">${c.bytes}</div><div class="l">restored &amp; checked</div></div>
+      <div class="fact"><div class="n" style="color:${S.sidecar ? "var(--pass)" : "var(--warn)"}">${S.sidecar ? "Match" : "None"}</div><div class="l">server fingerprint</div></div>
+      <div class="fact"><div class="n">${c.long}</div><div class="l">long paths handled</div></div></div>`;
+    if (!S.sidecar) html += warnCard("No server fingerprint to compare against",
+      "No .sha256 file was next to the backup, so the download itself wasn't verified. The backup still restored perfectly.",
+      ["Next time, after downloading, save the server fingerprint next to the backup."]);
+    if (S.outcome === "renamed") html += `<div class="card warncard"><h3>! 2 entries renamed so nothing was overwritten</h3>
+      <p>Your backup has folders whose names differ only by capital letters. Windows treats them as the same folder, so vinezip kept both:</p>
+      <ul class="renames"><li>projects/Demo-App/app.py → <b>projects/Demo-App (case-collision 2)/app.py</b></li>
+      <li>projects/Demo-App/README.md → <b>projects/Demo-App (case-collision 2)/README.md</b></li></ul>
+      <p style="margin-top:8px;color:var(--mute);font-size:13px">Only this restore is renamed — the backup itself is unchanged.</p></div>`;
+    if (restore) {
+      html += `<div class="card"><h3><span class="num">✓</span>Restored to</h3>
+        <p class="mono">${esc(S.folder)}</p>
+        <div class="row"><button class="btn" type="button" data-toast="Would open ${esc(S.folder)} in Explorer">Open folder</button></div></div>`;
+    }
+    html += cleanupCard(true, enc, restore);
+    if (!restore) html += `<div class="card"><h3><span class="num">${enc ? 2 : 2}</span>Next: upload</h3>
+      <p>Upload these to your cloud storage:</p>
+      <ul class="items"><li><span class="mono">${esc(ageName(f))}</span></li>${S.sidecar ? `<li><span class="mono">${esc(plainName(f))}.sha256</span><span class="why">fingerprint — no secrets in it</span></li>` : ""}</ul>
+      <div class="row"><button class="btn" type="button" data-toast="Would open Downloads with both files selected">Show in folder</button></div></div>`;
+  } else if (kind === "fail") {
+    html += `<div class="card problem"><h3>✕ ${esc(failInfo.title)}</h3>
+      <p><b>What happened:</b> ${esc(failInfo.what)}</p>
+      <p style="margin-top:10px"><b>What to do:</b></p><ol>${failInfo.steps.map(s => `<li>${esc(s)}</li>`).join("")}</ol>
+      <p style="color:var(--mute);font-size:13px;margin:10px 0 0">Nothing was deleted.${enc ? " Your plaintext file is still there for the retry." : ""} ${restore ? "The partly restored folder is kept so you can look at it." : "Don't upload this backup until it passes."}</p></div>`;
+    html += cleanupCard(false, enc, restore);
+  } else {
+    html += `<div class="card"><h3>What to do</h3><ol><li>Click <b>Run again</b> when you're ready — it starts fresh.</li></ol>
+      <p style="color:var(--mute);font-size:13px;margin:0">${enc ? "A half-written .age file was removed. Your plaintext backup wasn't touched." : "Nothing else was changed."}</p></div>`;
+  }
+
+  html += `<details class="report"><summary>Show full report</summary><pre>${esc(reportText(kind))}</pre></details>`;
+  html += `<div class="footline">
+    ${kind === "fail" || kind === "cancel" ? `<button class="btn" type="button" id="copyBtn">Copy details</button>` : `<span class="offline">Checked offline</span>`}
+    <span style="flex:1"></span>
+    <button class="btn quiet" type="button" id="homeBtn">Back to start</button>
+    ${kind === "fail" ? `<button class="btn primary" type="button" id="retryBtn">Try again</button>` : kind === "cancel" ? `<button class="btn primary" type="button" id="retryBtn">Run again</button>` : `<button class="btn primary" type="button" id="anotherBtn">Start another backup</button>`}
+  </div>`;
+
+  $("resultBody").innerHTML = html;
+  $("resultBody").querySelectorAll("[data-toast]").forEach(b => b.onclick = () => toast(b.dataset.toast));
+  const homeBtn = $("homeBtn"); if (homeBtn) homeBtn.onclick = () => { setScreen("start"); renderStart(); };
+  const retry = $("retryBtn"); if (retry) retry.onclick = () => { if (kind === "fail") setCtl("outcome", "pass"); startRun(); };
+  const another = $("anotherBtn"); if (another) another.onclick = () => reset();
+  const copy = $("copyBtn"); if (copy) copy.onclick = async () => {
+    try { await navigator.clipboard.writeText(reportText(kind)); toast("Report copied to the clipboard (stays on this computer)"); }
+    catch { toast("Couldn't reach the clipboard here — select the report text instead"); }
+  };
+  wireCleanup();
+  const key = { pass: "pass", warn: S.outcome === "renamed" ? "warn-renamed" : "warn-nosidecar", fail: "fail-" + S.outcome, cancel: "cancelled" }[kind];
+  setScreen("result", restore && kind !== "fail" && kind !== "cancel" ? "restore-done" : key);
+}
+
+function warnCard(title, body, steps) {
+  return `<div class="card warncard"><h3>! ${esc(title)}</h3><p>${esc(body)}</p>${steps.length ? `<ol>${steps.map(s => `<li>${esc(s)}</li>`).join("")}</ol>` : ""}</div>`;
+}
+
+function cleanupCard(passed, enc, restore) {
+  const items = [];
+  if (S.keyFound) items.push(["key.txt", "your password manager keeps the master copy"]);
+  if (passed && enc) items.push([plainName(S.file), "plaintext — proven identical to what's inside the backup"]);
+  if (!items.length) return "";
+  S.cleanup = { items, state: "ask", passed };
+  const dflt = passed ? "primary" : "";
+  return `<div class="card" id="cleanupCard"><h3><span class="num">1</span>Clean up</h3>
+    <p>${passed ? "Delete these now?" : "Delete the key? (The plaintext is kept — you need it to retry.)"}</p>
+    <ul class="items" id="cleanItems">${items.map(([n, w]) => `<li><span class="mono">${esc(n)}</span><span class="why">— ${esc(w)}</span></li>`).join("")}</ul>
+    <div class="row" id="cleanBtns"><button class="btn ${dflt}" type="button" id="delBtn">${items.length > 1 ? "Delete both" : "Delete key.txt"}</button>
+    <button class="btn quiet" type="button" id="keepBtn">Keep ${items.length > 1 ? "them" : "it"}</button></div></div>`;
+}
+
+function wireCleanup() {
+  const del = $("delBtn"), keep = $("keepBtn"); if (!del) return;
+  del.onclick = () => {
+    const lis = [...$("cleanItems").children];
+    lis.forEach((li, i) => setTimeout(() => li.classList.add("gone"), i * 220));
+    setTimeout(() => {
+      $("cleanBtns").innerHTML = `<span class="done-line">✓ Deleted ${lis.length} file${lis.length > 1 ? "s" : ""}.</span>`;
+      if (lis.some(li => li.textContent.includes("key.txt"))) setCtl("key", "no", true);
+    }, lis.length * 220 + 150);
+  };
+  keep.onclick = () => {
+    $("cleanBtns").innerHTML = `<span class="kept-line">Kept. Reminder: delete ${S.cleanup.items.map(i => i[0]).join(" and ")} when you're done.</span>`;
+  };
+}
+
+function reportText(kind) {
+  const f = S.file, c = counts(f), v = { pass: "PASS", warn: "PASS WITH WARNINGS", fail: "FAIL", cancel: "FAIL" }[kind];
+  const lines = [`RESTORE DRILL - ${ageName(f)}   ${v}`, ""];
+  lines.push("  age used ....... (bundled) age 1.3.2");
+  if (kind === "cancel") lines.push("  stopped ........ interrupted");
+  if (kind === "fail" && S.outcome === "wrongKey") lines.push("  stopped ........ age refused to decrypt with key.txt");
+  else if (kind !== "cancel") lines.push("  decrypt ........ ok (sha256 9f2c1e07ab53d4e8…5b71c0de)");
+  if (S.sidecar && kind !== "cancel" && S.outcome !== "wrongKey") lines.push(`  server hash .... ${S.outcome === "mismatch" ? "DOES NOT MATCH" : "MATCHES"} (${plainName(f)}.sha256)`);
+  lines.push(`  format ......... ${f.fmt}`);
+  if (kind === "pass" || kind === "warn") lines.push(`  entries ........ ${c.files}/${c.files} files verified`, `  long paths ..... ${c.long} over 260 chars (handled)`);
+  if (S.outcome === "renamed" && kind === "warn") lines.push("  renamed 2 entries so nothing was overwritten:", "    - projects/Demo-App/app.py  ->  projects/Demo-App (case-collision 2)/app.py");
+  if (S.outcome === "unsafe" && kind === "fail") lines.push("  BLOCKED 3 unsafe entries (not extracted):", "    - ../../.ssh/authorized_keys  [parent-directory (..) component]", "    - /etc/cron.d/job  [absolute path]", "    - C:/Windows/evil.dll  [drive-letter path]");
+  if (S.outcome === "damaged" && kind === "fail") lines.push("  stopped ........ gzip checksum failed - the archive is damaged");
+  if (S.outcome === "space" && kind === "fail") lines.push("  stopped ........ needs 0.7 GB, 0.2 GB free");
+  lines.push(S.action === "restore" && kind !== "fail" ? `  restored to .... ${S.folder}` : "  temp plaintext . cleaned up");
+  return lines.join("\n");
+}
+
+/* ---------- screen switching, jump list, explanations ---------- */
+const JUMPS = [
+  ["Start", [["start-empty", "Empty — drop a backup"], ["start-ready", "Ready — plain backup picked"], ["start-key", "Key missing"], ["start-unsupported", "Unsupported file"], ["start-restore", "Restore to folder setup"]]],
+  ["Running", [["running", "Encrypt + verify in progress"], ["keyprompt", "Paused for key (flow B)"]]],
+  ["Results", [["pass", "Pass", "p"], ["warn-renamed", "Pass · renamed files", "w"], ["warn-nosidecar", "Pass · no fingerprint", "w"], ["restore-done", "Restore done", "p"], ["cancelled", "Cancelled"]]],
+  ["Failures", [["fail-wrongKey", "Wrong key", "f"], ["fail-mismatch", "Fingerprint mismatch", "f"], ["fail-damaged", "Damaged archive", "f"], ["fail-unsafe", "Unsafe entries", "f"], ["fail-space", "Not enough space", "f"]]],
+];
+const EXPLAIN = {
+  "start-empty": "<b>Start, empty.</b> Drop any file on the dashed area, click it to browse, or try a sample. Real files you pick are only looked at by name; nothing is read.",
+  "start-ready": "<b>Ready.</b> vinezip picked the right action from the file type and found key.txt by itself. The big button's label always says exactly what it will do.",
+  "start-key": "<b>Key missing.</b> Start stays disabled, and the key row tells you exactly what to do. Click <b>Choose key file…</b> to fix it.",
+  "start-unsupported": "<b>Unsupported file.</b> A clear message, nothing read or changed. Click <b>Change…</b> to pick another.",
+  "start-restore": "<b>Restore to folder.</b> Pick an encrypted backup and a new empty folder. The restored files are kept and verified.",
+  "running": "<b>Running.</b> Every step from the command-line drill, ticked off live. Watch the logo: the pull climbs the vine and the leaves zip shut as it goes. Try <b>Cancel</b>.",
+  "keyprompt": "<b>Flow B pause.</b> With option B, encrypting happens first using your public key, then vinezip stops and asks for key.txt.",
+  "pass": "<b>Pass.</b> The verdict first, then the facts, then the clean-up offer (try <b>Delete both</b>), then exactly what to upload.",
+  "warn-renamed": "<b>Pass with warnings.</b> Safe to upload. It tells you exactly what was renamed and why.",
+  "warn-nosidecar": "<b>Pass with warnings.</b> No server fingerprint was found, so the download wasn't verified. Shown loudly, never skipped quietly.",
+  "restore-done": "<b>Restore done.</b> The files are kept in the folder you chose. Only the key is offered for deletion.",
+  "cancelled": "<b>Cancelled.</b> It stops safely: temp plaintext is deleted and a half-written .age is removed.",
+};
+const FAIL_EXPLAIN = "<b>Failure.</b> The same messages as the command line: what happened, numbered steps, and whether anything was deleted (never the plaintext after a fail). <b>Try again</b> reruns it with the outcome reset to Pass.";
+
+function setScreen(name, key) {
+  S.screen = name;
+  document.querySelectorAll(".screen").forEach(s => s.classList.toggle("on", s.id === "s-" + name));
+  if (key) {
+    S.key = key;
+    document.querySelectorAll(".jump button").forEach(b => b.classList.toggle("cur", b.dataset.k === key));
+    $("explain").innerHTML = EXPLAIN[key] || (key.startsWith("fail") ? FAIL_EXPLAIN : "");
+  }
+  if (name !== "start") $("crumb").textContent = S.file ? "· " + S.file.name : "";
+}
+
+function renderJump() {
+  $("jump").innerHTML = JUMPS.map(([g, items]) => `<div class="grp">${g}</div>` +
+    items.map(([k, label, dot]) => `<button type="button" data-k="${k}"><span class="dot ${dot || ""}"></span>${label}</button>`).join("")).join("");
+  $("jump").querySelectorAll("button").forEach(b => b.onclick = () => jumpTo(b.dataset.k));
+}
+
+function stopRun() { if (S.run) { S.run.cancelled = true; cancelAnimationFrame(S.run.raf); } }
+
+function jumpTo(k) {
+  stopRun();
+  const plain = SAMPLES[0], age = SAMPLES[2];
+  if (k === "start-empty") { setCtl("key", "yes", true); return setFile(null); }
+  if (k === "start-ready") { setCtl("key", "yes", true); setCtl("flow", "A", true); return setFile(plain); }
+  if (k === "start-key") { setCtl("key", "no", true); setCtl("flow", "A", true); return setFile(plain); }
+  if (k === "start-unsupported") return setFile(SAMPLES[3]);
+  if (k === "start-restore") { setCtl("key", "yes", true); setFile(age); S.action = "restore"; return renderStart(); }
+  if (k === "running") { setCtl("key", "yes", true); setCtl("outcome", "pass"); setFile(plain); return startRun(); }
+  if (k === "keyprompt") { setCtl("flow", "B", true); setCtl("key", "no", true); setCtl("outcome", "pass"); setFile(plain); startRun(); return setScreen("run", "keyprompt"); }
+
+  // result screens render directly (no animation)
+  setCtl("key", "yes", true);
+  if (k === "restore-done") { setFile(age); S.action = "restore"; S.folder = "Documents\\Restored backup 2026-12-05"; setCtl("outcome", "pass"); setCtl("sidecar", "yes", true); }
+  else {
+    setFile(plain);
+    if (k === "pass") { setCtl("outcome", "pass"); setCtl("sidecar", "yes", true); }
+    if (k === "warn-renamed") { setCtl("outcome", "renamed"); setCtl("sidecar", "yes", true); }
+    if (k === "warn-nosidecar") { setCtl("outcome", "pass"); setCtl("sidecar", "no", true); }
+    if (k.startsWith("fail-")) { setCtl("outcome", k.slice(5)); setCtl("sidecar", "yes", true); }
+  }
+  if (k === "cancelled") { setCtl("outcome", "pass"); return renderResult("cancel"); }
+  renderResult(k.startsWith("fail") ? "fail" : k.startsWith("warn") ? "warn" : "pass");
+}
+
+/* ---------- side controls ---------- */
+function setCtl(name, v, silent) {
+  if (name === "outcome") { $("outcome").value = v; S.outcome = v; return; }
+  const seg = document.querySelector(`.seg[data-ctl="${name}"]`);
+  seg.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.v === v)));
+  if (name === "sidecar") S.sidecar = v === "yes";
+  if (name === "key") S.keyFound = v === "yes";
+  if (name === "flow") S.flow = v;
+  if (!silent && S.screen === "start") renderStart();
+}
+document.querySelectorAll(".seg").forEach(seg => seg.querySelectorAll("button").forEach(b =>
+  b.onclick = () => setCtl(seg.dataset.ctl, b.dataset.v)));
+$("outcome").onchange = e => { S.outcome = e.target.value; };
+
+function reset() { stopRun(); setCtl("key", "yes", true); setFile(null); }
+
+/* ---------- misc ---------- */
+let toastT;
+function toast(msg) { const t = $("toast"); t.textContent = msg; t.classList.add("on"); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove("on"), 2600); }
+
+$("themeBtn").onclick = () => {
+  const r = document.documentElement, cur = r.dataset.theme || (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark");
+  r.dataset.theme = cur === "light" ? "dark" : "light";
+};
+
+setCtl("sidecar", "yes", true); setCtl("key", "yes", true); setCtl("flow", "A", true);
+renderJump();
+setFile(null);
+// open straight to a screen with e.g. vinezip-prototype.html#fail-wrongKey
+const startKey = decodeURIComponent(location.hash.slice(1));
+if (JUMPS.some(([, items]) => items.some(([k]) => k === startKey))) jumpTo(startKey);
+</script>
+</body>
+</html>

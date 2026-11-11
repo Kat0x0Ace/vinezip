@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>vinezip wireframe</title>
+<style>
+  :root {
+    --bg: #f4f4f2; --win: #ffffff; --line: #c9c9c4; --ink: #222; --mute: #777; --soft: #ecebe7;
+    --note: #fff4c2; --note-ink: #6b5a00; --pass: #2f7d4f; --warn: #a76a00; --fail: #b3261e;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  header { padding: 20px 16px 8px; max-width: 1120px; margin: 0 auto; }
+  h1 { font-size: 18px; margin: 0 0 4px; }
+  header p { margin: 0; color: var(--mute); }
+  nav { display: flex; gap: 6px; flex-wrap: wrap; padding: 12px 16px; max-width: 1120px; margin: 0 auto; }
+  nav button { border: 1px solid var(--line); background: var(--win); padding: 6px 12px; border-radius: 6px; cursor: pointer; font: inherit; }
+  nav button[aria-selected="true"] { background: var(--ink); color: #fff; border-color: var(--ink); }
+  main { max-width: 1120px; margin: 0 auto; padding: 8px 16px 40px; display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 20px; }
+  @media (max-width: 860px) { main { grid-template-columns: 1fr; } }
+  .screen { display: none; } .screen.on { display: block; }
+  .notes { display: none; } .notes.on { display: block; }
+
+  /* the window */
+  .window { background: var(--win); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; box-shadow: 0 2px 10px rgba(0,0,0,.05); }
+  .titlebar { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--line); background: var(--soft); font-size: 13px; }
+  .titlebar .dots { display: flex; gap: 5px; } .titlebar .dots i { width: 10px; height: 10px; border-radius: 50%; background: var(--line); display: block; }
+  .titlebar b { margin-left: 4px; }
+  .body { padding: 20px; }
+
+  .box { border: 1px solid var(--line); border-radius: 8px; padding: 14px; }
+  .drop { border: 2px dashed var(--line); border-radius: 10px; padding: 34px 16px; text-align: center; color: var(--mute); }
+  .drop strong { display: block; color: var(--ink); font-size: 16px; margin-bottom: 4px; }
+  .file { display: flex; align-items: center; gap: 12px; }
+  .icon { width: 36px; height: 44px; border: 1px solid var(--line); border-radius: 4px; background: var(--soft); flex: none; }
+  .file .meta { flex: 1; min-width: 0; } .file .meta div:first-child { font-weight: 600; overflow-wrap: anywhere; }
+  .sub { color: var(--mute); font-size: 12.5px; }
+  .tag { display: inline-block; font-size: 11.5px; padding: 1px 7px; border-radius: 10px; background: var(--soft); border: 1px solid var(--line); }
+  .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .gap { height: 14px; }
+  .label { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--mute); margin-bottom: 6px; }
+
+  .actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+  @media (max-width: 620px) { .actions { grid-template-columns: 1fr; } }
+  .action { border: 1px solid var(--line); border-radius: 8px; padding: 12px; }
+  .action.pick { border: 2px solid var(--ink); }
+  .action.off { opacity: .45; }
+  .action b { display: block; margin-bottom: 2px; }
+
+  .btn { display: inline-block; border: 1px solid var(--ink); background: var(--win); color: var(--ink); padding: 8px 14px; border-radius: 6px; font-weight: 600; }
+  .btn.primary { background: var(--ink); color: #fff; }
+  .btn.ghost { border-color: var(--line); font-weight: 500; }
+  .right { margin-left: auto; }
+
+  .steps { list-style: none; margin: 0; padding: 0; }
+  .steps li { display: flex; gap: 10px; align-items: baseline; padding: 7px 0; border-bottom: 1px solid var(--soft); }
+  .steps li:last-child { border-bottom: 0; }
+  .steps .st { width: 18px; text-align: center; flex: none; }
+  .done .st::before { content: "✓"; color: var(--pass); font-weight: 700; }
+  .now .st::before { content: "●"; color: var(--ink); }
+  .todo { color: var(--mute); } .todo .st::before { content: "○"; }
+  .bar { height: 8px; background: var(--soft); border-radius: 4px; overflow: hidden; } .bar i { display: block; height: 100%; width: 58%; background: var(--ink); }
+
+  .verdict { display: flex; align-items: center; gap: 12px; padding: 14px; border-radius: 8px; border: 1px solid var(--line); }
+  .verdict .big { font-size: 20px; font-weight: 800; letter-spacing: .02em; }
+  .verdict.pass { border-color: var(--pass); } .verdict.pass .big { color: var(--pass); }
+  .verdict.warn { border-color: var(--warn); } .verdict.warn .big { color: var(--warn); }
+  .verdict.fail { border-color: var(--fail); } .verdict.fail .big { color: var(--fail); }
+  .facts { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margin: 0; }
+  .facts dt { color: var(--mute); } .facts dd { margin: 0; overflow-wrap: anywhere; }
+  details { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
+  summary { cursor: pointer; font-weight: 600; }
+  ol.fix { margin: 6px 0 0; padding-left: 20px; } ol.fix li { margin: 3px 0; }
+
+  /* annotation notes */
+  .note { background: var(--note); color: var(--note-ink); border-radius: 8px; padding: 10px 12px; margin-bottom: 10px; font-size: 13px; }
+  .note b { color: #4a3e00; }
+  .pin { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; border-radius: 50%; background: #e8c94a; color: #3d3300; font-size: 11px; font-weight: 700; margin-right: 4px; vertical-align: 1px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>vinezip wireframe</h1>
+  <p>Low-fidelity layout only. Grey boxes = structure, not final styling. Yellow notes explain each part.</p>
+</header>
+
+<nav role="tablist">
+  <button role="tab" aria-selected="true" data-s="home">1 · Start</button>
+  <button role="tab" aria-selected="false" data-s="run">2 · Running</button>
+  <button role="tab" aria-selected="false" data-s="pass">3 · Passed</button>
+  <button role="tab" aria-selected="false" data-s="fail">4 · Failed</button>
+</nav>
+
+<main>
+  <div>
+    <!-- 1 START -->
+    <section class="screen on" id="home">
+      <div class="window">
+        <div class="titlebar"><span class="dots"><i></i><i></i><i></i></span><b>vinezip</b></div>
+        <div class="body">
+          <div class="label"><span class="pin">1</span>Backup</div>
+          <div class="box file">
+            <div class="icon"></div>
+            <div class="meta">
+              <div>backup-2026-12-05.tar.gz</div>
+              <div class="sub">Downloads · 203 MB · <span class="tag">not encrypted</span> <span class="tag">server fingerprint found</span></div>
+            </div>
+            <span class="btn ghost">Change…</span>
+          </div>
+          <div class="sub" style="margin-top:6px">Or drop a different file anywhere on this window.</div>
+
+          <div class="gap"></div>
+          <div class="label"><span class="pin">2</span>What do you want to do?</div>
+          <div class="actions">
+            <div class="action pick"><b>Encrypt + verify</b><span class="sub">Make the .age file, then prove it restores. Use before uploading.</span></div>
+            <div class="action off"><b>Verify</b><span class="sub">Check an existing .age file restores correctly.</span></div>
+            <div class="action off"><b>Restore to folder</b><span class="sub">Decrypt and extract into a folder you pick, verified.</span></div>
+          </div>
+
+          <div class="gap"></div>
+          <div class="label"><span class="pin">3</span>Key</div>
+          <div class="box row">
+            <div class="icon" style="width:28px;height:34px"></div>
+            <div style="flex:1;min-width:0"><b>key.txt</b><div class="sub">Downloads · found automatically</div></div>
+            <span class="btn ghost">Choose…</span>
+          </div>
+
+          <div class="gap"></div>
+          <div class="row"><span class="sub">Nothing leaves this computer.</span><span class="btn primary right">Encrypt + verify</span></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2 RUNNING -->
+    <section class="screen" id="run">
+      <div class="window">
+        <div class="titlebar"><span class="dots"><i></i><i></i><i></i></span><b>vinezip</b> · backup-2026-12-05.tar.gz</div>
+        <div class="body">
+          <div class="label">Encrypt + verify</div>
+          <div class="bar"><i></i></div>
+          <div class="sub" style="margin:6px 0 12px">Extracting 612 of 1,013 files…</div>
+          <ul class="steps">
+            <li class="done"><span class="st"></span><span>Encrypted → backup-2026-12-05.tar.gz.age</span></li>
+            <li class="done"><span class="st"></span><span>Decrypted with key.txt</span></li>
+            <li class="done"><span class="st"></span><span>Fingerprint matches the server</span></li>
+            <li class="done"><span class="st"></span><span>Checked 1,243 names · nothing unsafe</span></li>
+            <li class="now"><span class="st"></span><span>Extracting to a private temp folder</span></li>
+            <li class="todo"><span class="st"></span><span>Re-reading every file from disk</span></li>
+            <li class="todo"><span class="st"></span><span>Deleting temporary plaintext</span></li>
+          </ul>
+          <div class="gap"></div>
+          <div class="row"><span class="btn ghost right">Cancel</span></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3 PASSED -->
+    <section class="screen" id="pass">
+      <div class="window">
+        <div class="titlebar"><span class="dots"><i></i><i></i><i></i></span><b>vinezip</b> · backup-2026-12-05.tar.gz</div>
+        <div class="body">
+          <div class="verdict pass"><span class="big">PASS</span><span>This backup restores perfectly. Safe to upload.</span></div>
+          <div class="gap"></div>
+          <dl class="facts">
+            <dt>Files</dt><dd>1,013 of 1,013 verified · 209 MB</dd>
+            <dt>Server fingerprint</dt><dd>Matches</dd>
+            <dt>Long paths</dt><dd>11 handled</dd>
+            <dt>Temp plaintext</dt><dd>Deleted</dd>
+          </dl>
+          <div class="gap"></div>
+          <details><summary>Show full report</summary><div class="sub" style="margin-top:6px">Same text the command line prints, for copy/paste.</div></details>
+
+          <div class="gap"></div>
+          <div class="box">
+            <div class="label"><span class="pin">4</span>Clean up</div>
+            <div>Delete these now?</div>
+            <ul style="margin:6px 0 10px; padding-left:18px">
+              <li>key.txt <span class="sub">- your password manager keeps the master copy</span></li>
+              <li>backup-2026-12-05.tar.gz <span class="sub">- plaintext, proven identical to the backup</span></li>
+            </ul>
+            <div class="row"><span class="btn primary">Delete both</span><span class="btn ghost">Keep them</span></div>
+          </div>
+
+          <div class="gap"></div>
+          <div class="box">
+            <div class="label"><span class="pin">5</span>Next</div>
+            <div>Upload these to your cloud storage:</div>
+            <div class="sub" style="margin:4px 0 10px">backup-2026-12-05.tar.gz.age · backup-2026-12-05.tar.gz.sha256</div>
+            <div class="row"><span class="btn">Show in folder</span><span class="btn ghost right">Start another backup</span></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4 FAILED -->
+    <section class="screen" id="fail">
+      <div class="window">
+        <div class="titlebar"><span class="dots"><i></i><i></i><i></i></span><b>vinezip</b> · backup-2026-12-05.tar.gz</div>
+        <div class="body">
+          <div class="verdict fail"><span class="big">FAIL</span><span>Don't upload this backup yet.</span></div>
+          <div class="gap"></div>
+          <div class="box">
+            <b>Backup doesn't match the server's fingerprint</b>
+            <div class="sub" style="margin-top:4px">Something changed between the server and this computer.</div>
+            <ol class="fix">
+              <li>Download the backup again.</li>
+              <li>Save a fresh fingerprint from the server.</li>
+              <li>Click <b>Try again</b>.</li>
+            </ol>
+            <div class="sub" style="margin-top:8px">Nothing was deleted. Your plaintext file is still there for the retry.</div>
+          </div>
+          <div class="gap"></div>
+          <details><summary>Show full report</summary><div class="sub" style="margin-top:6px">Technical detail for troubleshooting.</div></details>
+          <div class="gap"></div>
+          <div class="row"><span class="btn ghost">Copy details</span><span class="btn primary right">Try again</span></div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <aside>
+    <div class="notes on" data-for="home">
+      <div class="note"><span class="pin">1</span><b>Backup.</b> Drag a file in or click Change. vinezip reads the file type and shows tags: encrypted or not, and whether a server fingerprint sits next to it.</div>
+      <div class="note"><span class="pin">2</span><b>Actions.</b> The right one is pre-selected from the file type. A plain .zip/.tar.gz offers Encrypt + verify; an .age file offers Verify or Restore to folder. Actions that don't apply are greyed out.</div>
+      <div class="note"><span class="pin">3</span><b>Key.</b> Picked up from Downloads automatically if it's there. This wireframe shows <b>option A</b> (key provided at the start). With option B, this row disappears and the run pauses to ask for the key after encrypting.</div>
+      <div class="note">One primary button whose label matches the chosen action - no guessing what it will do.</div>
+    </div>
+    <div class="notes" data-for="run">
+      <div class="note">Every step from the command-line drill, ticked off live, so you can see exactly where it is.</div>
+      <div class="note"><b>Cancel</b> stops safely: temp plaintext is still deleted, and a half-written .age file is removed.</div>
+    </div>
+    <div class="notes" data-for="pass">
+      <div class="note">The verdict comes first, in one sentence. The details sit below, and the full text report is tucked under "Show full report".</div>
+      <div class="note"><span class="pin">4</span><b>Clean up.</b> The same offer as the command line. The plaintext only shows up here if it's proven identical. "Keep them" leaves a reminder.</div>
+      <div class="note"><span class="pin">5</span><b>Next.</b> Tells you exactly which two files to upload. "Show in folder" opens Explorer / Finder with them selected.</div>
+      <div class="note">PASS WITH WARNINGS looks the same, with an amber badge and the warnings listed above Clean up (e.g. renamed files).</div>
+    </div>
+    <div class="notes" data-for="fail">
+      <div class="note">Uses the same messages as the command line: what happened, numbered steps, and a safety note.</div>
+      <div class="note">There is never a delete offer for the plaintext after a fail, because you need it to retry.</div>
+      <div class="note">"Copy details" copies the full report to the clipboard (local only) in case you want help.</div>
+    </div>
+  </aside>
+</main>
+
+<script>
+  const tabs = document.querySelectorAll("nav button");
+  tabs.forEach(t => t.addEventListener("click", () => {
+    tabs.forEach(x => x.setAttribute("aria-selected", x === t));
+    document.querySelectorAll(".screen").forEach(s => s.classList.toggle("on", s.id === t.dataset.s));
+    document.querySelectorAll(".notes").forEach(n => n.classList.toggle("on", n.dataset.for === t.dataset.s));
+  }));
+</script>
+</body>
+</html>
