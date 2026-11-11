@@ -235,6 +235,59 @@ details.report pre { margin: 0; padding: 0 14px 14px; font: 12px/1.55 var(--mono
 .toast { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%) translateY(30px); opacity: 0; background: var(--ink); color: var(--bg); padding: 10px 16px; border-radius: 10px; font-size: 14px; transition: all .25s; z-index: 50; pointer-events: none; max-width: calc(100% - 32px); }
 .toast.on { opacity: 1; transform: translateX(-50%); }
 
+/* stepper + file problems */
+.stepper { list-style: none; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: -4px 0 22px; padding: 0; }
+.stepper li { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; color: var(--faint); font-weight: 700; padding: 5px 10px 5px 5px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface2); }
+.stepper li .n { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; background: var(--surface); border: 1px solid var(--line2); }
+.stepper li.done { color: var(--mute); }
+.stepper li.done .n { background: var(--pass); border-color: var(--pass); color: var(--vine-ink); }
+.stepper li.cur { color: var(--ink); border-color: var(--vine); }
+.stepper li.cur .n { background: var(--vine); border-color: var(--vine); color: var(--vine-ink); }
+.stepper li.ready { background: color-mix(in srgb, var(--vine) 12%, var(--surface2)); }
+.file.bad { border-color: color-mix(in srgb, var(--fail) 55%, transparent); background: var(--fail-bg); align-items: flex-start; flex-wrap: wrap; }
+.fileproblem { margin-top: 10px; font-size: 14px; }
+.ficon.unk { font-size: 22px; padding-bottom: 9px; }
+.file .name .tag { font-weight: 400; margin-left: 8px; vertical-align: 2px; }
+.action .why .sugg { font-style: normal; font-weight: 700; font-size: 11px; letter-spacing: .07em; text-transform: uppercase; color: var(--vine); }
+.fileproblem b { display: block; color: var(--fail); margin-bottom: 2px; }
+
+/* settings */
+.tabs .gear { margin-left: auto; }
+.seg.wide { flex-wrap: wrap; }
+.seg.wide button { padding: 8px 12px; font-size: 13px; flex: 1 1 auto; }
+.sethelp { color: var(--mute); font-size: 13px; margin: 0 0 14px; }
+.card h3 #clearBtn { margin-left: auto; font: 700 13px var(--body); padding: 6px 12px; }
+.sethelp.warn { color: var(--warn); }
+#clearRow { margin-top: 12px; }
+
+/* tabs, modes, history */
+.tabs { display: flex; gap: 4px; margin: -8px 0 20px; border-bottom: 1px solid var(--line); }
+.tabs button { border: 0; background: transparent; padding: 8px 12px; cursor: pointer; color: var(--mute); font-weight: 700; border-bottom: 2px solid transparent; margin-bottom: -1px; display: inline-flex; align-items: center; gap: 6px; }
+.tabs button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--vine); }
+.tabs button:disabled { opacity: .4; cursor: not-allowed; }
+.tabs .count { font: 600 11px var(--mono); background: var(--surface2); border: 1px solid var(--line); border-radius: 999px; padding: 0 7px; }
+.modes { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+@media (max-width: 680px) { .modes { grid-template-columns: 1fr; } }
+.newpill { font: 700 9.5px var(--body); letter-spacing: .06em; background: var(--vine); color: var(--vine-ink); border-radius: 999px; padding: 1px 6px; margin-left: auto; flex: none; }
+.lastv { display: flex; gap: 18px; align-items: center; padding: 18px; border-radius: 14px; border: 1px solid var(--line); background: var(--surface2); margin-bottom: 16px; flex-wrap: wrap; }
+.lastv .big { font-family: var(--display); font-weight: 800; font-size: 30px; line-height: 1; letter-spacing: -.02em; }
+.lastv .sub { color: var(--mute); font-size: 13px; }
+.tablewrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 12px; margin-bottom: 16px; }
+.htable { width: 100%; border-collapse: collapse; font-size: 13.5px; min-width: 560px; }
+.htable th { text-align: left; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--mute); padding: 9px 12px; border-bottom: 1px solid var(--line); background: var(--surface2); }
+.htable td { padding: 10px 12px; border-bottom: 1px solid var(--line); }
+.htable tr:last-child td { border-bottom: 0; }
+.htable tr.fresh td { animation: flash 1.6s ease; }
+@keyframes flash { from { background: color-mix(in srgb, var(--vine) 18%, transparent); } to { background: transparent; } }
+.chip { font-size: 11.5px; font-weight: 700; padding: 2px 8px; border-radius: 999px; white-space: nowrap; }
+.chip.p { color: var(--pass); background: var(--pass-bg); } .chip.w { color: var(--warn); background: var(--warn-bg); } .chip.f { color: var(--fail); background: var(--fail-bg); }
+.checkres { margin-top: 12px; padding: 14px; border-radius: 12px; border: 1.5px solid; animation: rise .3s ease both; }
+.checkres.ok { border-color: color-mix(in srgb, var(--pass) 60%, transparent); background: var(--pass-bg); }
+.checkres.bad { border-color: color-mix(in srgb, var(--fail) 60%, transparent); background: var(--fail-bg); }
+.checkres b.word { font-family: var(--display); font-size: 18px; display: block; margin-bottom: 4px; }
+.checkres.ok b.word { color: var(--pass); } .checkres.bad b.word { color: var(--fail); }
+.linkbtn { border: 0; background: none; color: var(--vine); cursor: pointer; padding: 0; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+
 /* ---------- side panel ---------- */
 .side { display: grid; gap: 14px; position: sticky; top: 16px; }
 @media (max-width: 1000px) { .side { position: static; } }
@@ -325,6 +378,11 @@ select.sel { width: 100%; background: var(--surface2); color: var(--ink); border
         <span class="ctrls" aria-hidden="true"><i>—</i><i>▢</i><i>✕</i></span>
       </div>
       <div class="app" id="app">
+        <div class="tabs" role="tablist">
+          <button type="button" role="tab" data-tab="start" aria-selected="true">Backup</button>
+          <button type="button" role="tab" data-tab="history" aria-selected="false">History <span class="count" id="logCount">3</span></button>
+          <button type="button" role="tab" data-tab="settings" aria-selected="false" class="gear">⚙ Settings</button>
+        </div>
 
         <!-- START -->
         <section class="screen on" id="s-start">
@@ -333,19 +391,28 @@ select.sel { width: 100%; background: var(--surface2); color: var(--ink); border
               <h2 class="h">Prove your backup restores.</h2>
               <p class="lede">Pick a backup, choose what to do, and vinezip checks every single file — offline.</p>
             </div>
+            <ol class="stepper" id="stepper" aria-label="Progress"></ol>
 
             <div class="section">
-              <p class="label">1 · Backup</p>
+              <p class="label">Backup</p>
               <div id="fileSlot"></div>
               <input type="file" id="fileInput" class="sr" tabindex="-1">
             </div>
 
             <div class="section" id="actionSection">
-              <p class="label">2 · What do you want to do?</p>
+              <p class="label">What do you want to do?</p>
               <div class="actions" id="actions">
                 <button class="action" data-act="encrypt" type="button"><b>Encrypt + verify</b><span>Make the .age file, then prove it restores. Use before uploading.</span><em class="why"></em></button>
                 <button class="action" data-act="verify" type="button"><b>Verify</b><span>Check an existing .age file restores perfectly.</span><em class="why"></em></button>
                 <button class="action" data-act="restore" type="button"><b>Restore to folder</b><span>Decrypt and extract into a folder you choose, verified.</span><em class="why"></em></button>
+              </div>
+            </div>
+
+            <div class="section" id="modeSection" hidden>
+              <p class="label">How thorough?</p>
+              <div class="modes">
+                <button class="action" data-mode="full" type="button"><b>Full test-restore</b><span>Extracts every file into a private temp folder and re-reads it. Catches Windows filename problems. Do this at least monthly.</span></button>
+                <button class="action" data-mode="quick" type="button"><b>Quick check</b><span>Checks every file's contents without extracting anything. For .tar.gz, nothing unencrypted ever touches the disk.</span></button>
               </div>
             </div>
 
@@ -359,7 +426,7 @@ select.sel { width: 100%; background: var(--surface2); color: var(--ink); border
             </div>
 
             <div class="section" id="keySection">
-              <p class="label">3 · Key</p>
+              <p class="label">Key</p>
               <div id="keySlot"></div>
             </div>
 
@@ -393,6 +460,12 @@ select.sel { width: 100%; background: var(--surface2); color: var(--ink); border
 
         <!-- RESULT -->
         <section class="screen" id="s-result"><div id="resultBody" class="stagger"></div></section>
+
+        <!-- HISTORY -->
+        <section class="screen" id="s-history"><div id="historyBody" class="stagger"></div></section>
+
+        <!-- SETTINGS -->
+        <section class="screen" id="s-settings"><div id="settingsBody" class="stagger"></div></section>
       </div>
     </div>
 
@@ -414,6 +487,9 @@ select.sel { width: 100%; background: var(--surface2); color: var(--ink); border
             <option value="damaged">Fail · damaged archive</option>
             <option value="unsafe">Fail · unsafe entries</option>
             <option value="space">Fail · not enough disk space</option>
+            <option value="encryptFailed">Fail · encryption didn't finish (encrypt only)</option>
+            <option value="differs">Fail · restore differs from original (folders only)</option>
+            <option value="skipped">Pass with warnings · items not backed up (folders only)</option>
           </select>
         </div>
         <div class="ctl">
@@ -423,10 +499,6 @@ select.sel { width: 100%; background: var(--surface2); color: var(--ink); border
         <div class="ctl">
           <span class="cl">key.txt in Downloads</span>
           <div class="seg" data-ctl="key"><button type="button" data-v="yes">Found</button><button type="button" data-v="no">Missing</button></div>
-        </div>
-        <div class="ctl">
-          <span class="cl">Key flow (your open decision)</span>
-          <div class="seg" data-ctl="flow"><button type="button" data-v="A">A · key at start</button><button type="button" data-v="B">B · asked later</button></div>
         </div>
       </div>
       <div class="panel explain" id="explain"></div>
@@ -569,23 +641,33 @@ document.querySelector(".brand").addEventListener("click", e => { e.preventDefau
 /* =====================================================================
    PROTOTYPE STATE
    ===================================================================== */
+const DAY = 864e5;
+const dstr = days => new Date(Date.now() + days * DAY).toISOString().slice(0, 10);
 const SAMPLES = [
-  { name: "backup-2026-12-05.tar.gz", size: 203e6 },
-  { name: "backup-2026-12-03.zip", size: 488e6 },
-  { name: "backup-2026-12-03.zip.age", size: 488.4e6 },
+  { name: `backup-${dstr(0)}.tar.gz`, size: 203e6 },
+  { name: `backup-${dstr(-3)}.zip.age`, size: 488.4e6 },
+  { name: "My Notes", size: 209e6, folder: true },
   { name: "holiday-photos.pdf", size: 4.2e6 },
 ];
 const S = {
-  file: null, action: null, folder: null,
-  outcome: "pass", sidecar: true, keyFound: true, flow: "A",
-  screen: "start", run: null, cleanup: null,
+  file: null, action: null, folder: null, quick: false, targetExists: false,
+  outcome: "pass", sidecar: true, keyFound: true,
+  screen: "start", tab: "start", run: null, cleanup: null, key: null,
 };
+const LOG = [
+  { when: Date.now() - 33 * DAY, action: "verify", verdict: "PASS WITH WARNINGS", files: 3485, name: `backup-${dstr(-33)}.zip.age` },
+  { when: Date.now() - 31 * DAY, action: "encrypt", verdict: "PASS", files: 1013, name: `backup-${dstr(-31)}.tar.gz.age` },
+  { when: Date.now() - 3 * DAY, action: "verify", verdict: "PASS", files: 3485, name: `backup-${dstr(-3)}.zip.age` },
+];
 
 const $ = id => document.getElementById(id);
 const fmtBytes = b => b >= 1e9 ? (b / 1e9).toFixed(1) + " GB" : Math.round(b / 1e6) + " MB";
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const today = () => new Date().toISOString().slice(0, 10);
+const fmtWhen = t => { const d = new Date(t); return d.toISOString().slice(0, 10) + " " + d.toTimeString().slice(0, 5); };
 
-function classify(name) {
+function classify(name, folder) {
+  if (folder) return { kind: "folder", fmt: "tar.gz" };
   const n = name.toLowerCase();
   if (n.endsWith(".age")) return { kind: "age", fmt: n.includes(".tar.gz") || n.includes(".tgz") ? "tar.gz" : "zip" };
   if (n.endsWith(".tar.gz") || n.endsWith(".tgz")) return { kind: "plain", fmt: "tar.gz" };
@@ -594,95 +676,155 @@ function classify(name) {
 }
 const counts = f => f && f.fmt === "zip" ? { entries: 3485, files: 3485, bytes: "652 MB", long: 83 } : { entries: 1243, files: 1013, bytes: "209 MB", long: 11 };
 const plainName = f => f.name.replace(/\.age$/i, "");
-const ageName = f => f.kind === "age" ? f.name : f.name + ".age";
-const ACTION_LABEL = { encrypt: "Encrypt + verify", verify: "Verify", restore: "Restore to folder" };
+const ageName = f => f.kind === "age" ? f.name : f.kind === "folder" ? `${f.name}-${today()}.tar.gz.age` : f.name + ".age";
+const isFolderRun = () => S.file && S.file.kind === "folder" && S.action === "encrypt";
+const isQuickRun = () => S.action === "verify" && S.quick;
+function actionLabel() {
+  if (S.action === "encrypt") return S.file && S.file.kind === "folder" ? "Encrypt folder + verify" : "Encrypt + verify";
+  if (S.action === "verify") return S.quick ? "Quick check" : "Verify";
+  return "Restore to folder";
+}
 
-function setFile(f) {
-  if (!f) { S.file = null; S.action = null; renderStart(); return; }
-  S.file = { ...f, ...classify(f.name) };
-  S.action = S.file.kind === "plain" ? "encrypt" : S.file.kind === "age" ? "verify" : null;
+function setFile(f, autoAction = false) {
+  S.targetExists = false;
+  if (!f) { S.file = null; S.action = null; S.suggested = null; renderStart(); return; }
+  S.file = { ...f, ...classify(f.name, f.folder) };
+  S.suggested = S.file.kind === "plain" || S.file.kind === "folder" ? "encrypt" : S.file.kind === "age" ? "verify" : null;
+  S.action = autoAction ? S.suggested : null;  // the user chooses; jump links pre-fill for demo states
+  S.quick = S.file.kind !== "age" ? false : SET.check === "ask" ? null : SET.check === "quick";  // null = not chosen yet
   S.folder = null;
   renderStart();
 }
 
+/* ---------- tabs ---------- */
+document.querySelectorAll(".tabs button").forEach(b => b.onclick = () => showTab(b.dataset.tab));
+function showTab(tab) {
+  S.tab = tab;
+  document.querySelectorAll(".tabs button").forEach(b => b.setAttribute("aria-selected", String(b.dataset.tab === tab)));
+  if (tab === "history") { renderHistory(); setScreen("history", SET.log === "none" ? "history-off" : "history"); }
+  else if (tab === "settings") { renderSettings(); setScreen("settings", settingsKey()); }
+  else renderStart();
+}
+function lockTabs(locked) { document.querySelectorAll(".tabs button").forEach(b => b.disabled = locked); }
+
 /* ---------- START screen ---------- */
 function renderStart() {
+  S.tab = "start";
+  document.querySelectorAll(".tabs button").forEach(b => b.setAttribute("aria-selected", String(b.dataset.tab === "start")));
   const f = S.file;
   const slot = $("fileSlot");
   if (!f) {
-    slot.innerHTML = `<div class="drop" id="drop" tabindex="0" role="button" aria-label="Choose a backup file">
+    slot.innerHTML = `<div class="drop" id="drop" tabindex="0" role="button" aria-label="Choose a backup file or folder">
       <span class="logo-holder" data-logo="64"></span>
-      <div class="big">Drop a backup here</div>
-      <div class="sub">or click to browse · .zip, .tar.gz, or their .age versions</div>
-      <div class="samples" id="samples">${SAMPLES.map((s, i) => `<button class="sample" type="button" data-i="${i}">${esc(s.name)}</button>`).join("")}</div>
+      <div class="big">Drop a backup or a folder here</div>
+      <div class="sub">or click to browse · .zip, .tar.gz, their .age versions, or any folder</div>
+      <div class="samples" id="samples">${SAMPLES.map((s, i) => `<button class="sample" type="button" data-i="${i}">${s.folder ? "📁 " : ""}${esc(s.name)}</button>`).join("")}</div>
     </div>`;
     hydrateLogos(slot);
     wireDrop();
   } else if (f.kind === "unknown") {
-    slot.innerHTML = `${fileCard(f)}
-      <div class="inline-problem"><b>This isn't a backup vinezip understands.</b>
-        <ol><li>Choose the .zip, .tar.gz, or .age file you downloaded.</li><li>Nothing was read or changed.</li></ol></div>`;
+    slot.innerHTML = fileCard(f, { title: "vinezip can't use this file.",
+      body: "Choose a .zip / .tar.gz backup, an .age file, or a folder. Nothing was read or changed." });
+  } else if (S.targetExists && S.action === "encrypt") {
+    slot.innerHTML = fileCard(f, { title: "An encrypted copy already exists.",
+      body: `${esc(ageName(f))} is already there, and vinezip never overwrites files. Delete or rename the old copy — or choose it instead and pick <b>Verify</b>.` });
   } else {
     slot.innerHTML = fileCard(f);
   }
-  const changeBtn = slot.querySelector("[data-change]");
-  if (changeBtn) changeBtn.onclick = () => setFile(null);
+  slot.querySelectorAll("[data-change], [data-back]").forEach(b => b.onclick = () => setFile(null));
 
-  // actions
-  $("actionSection").style.display = f && f.kind !== "unknown" ? "" : "none";
-  document.querySelectorAll(".action").forEach(b => {
+  const usable = f && f.kind !== "unknown";
+  $("actionSection").style.display = usable ? "" : "none";
+  document.querySelectorAll("#actions .action").forEach(b => {
     const a = b.dataset.act;
-    const ok = f && ((a === "encrypt" && f.kind === "plain") || (a !== "encrypt" && f.kind === "age"));
+    const ok = f && ((a === "encrypt" && (f.kind === "plain" || f.kind === "folder")) || (a !== "encrypt" && f.kind === "age"));
     b.disabled = !ok;
     b.setAttribute("aria-pressed", String(S.action === a));
-    b.querySelector(".why").textContent = !f ? "" : ok ? "" : a === "encrypt" ? "Already encrypted" : "Needs an .age file";
+    b.querySelector(".why").innerHTML = !f ? "" : ok ? (a === S.suggested && S.action !== a ? '<span class="sugg">Suggested</span>' : "")
+      : a === "encrypt" ? "Already encrypted" : f.kind === "folder" ? "Folders get encrypted first" : "Needs an .age file";
   });
+  const encBtn = document.querySelector('#actions [data-act="encrypt"] span');
+  encBtn.textContent = f && f.kind === "folder"
+    ? "Pack the folder and encrypt it in one go, then prove every file comes back identical."
+    : "Make the .age file, then prove it restores. Use before uploading.";
+  $("modeSection").hidden = !(usable && S.action === "verify");
+  document.querySelectorAll("#modeSection .action").forEach(b => b.setAttribute("aria-pressed", String(S.quick !== null && (b.dataset.mode === "quick") === S.quick)));
   $("folderSection").hidden = S.action !== "restore";
   $("folderName").textContent = S.folder || "No folder chosen";
 
-  // key
-  const ks = $("keySection");
-  ks.style.display = f && f.kind !== "unknown" ? "" : "none";
-  const keyLater = S.flow === "B" && S.action === "encrypt";
+  $("keySection").style.display = usable ? "" : "none";
   const keyIcon = `<span class="k"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="5" cy="8" r="3"/><path d="M8 8h6.5M12 8v2.5M14.5 8v2"/></svg></span>`;
-  if (keyLater) {
-    $("keySlot").innerHTML = `<div class="keyrow info">${keyIcon}<div class="meta"><b>Not needed yet</b>
-      <div style="color:var(--mute);font-size:13px">Encrypting only uses your public key. vinezip will ask for key.txt right before verifying.</div></div></div>`;
-  } else if (S.keyFound) {
-    $("keySlot").innerHTML = `<div class="keyrow">${keyIcon}<div class="meta"><b>key.txt</b>
-      <div style="color:var(--mute);font-size:13px">Downloads · found automatically · only handed to age, never read by vinezip</div></div>
-      <button class="btn" type="button" data-key="missing">Remove</button></div>`;
-  } else {
-    $("keySlot").innerHTML = `<div class="keyrow bad">${keyIcon}<div class="meta"><b style="color:var(--fail)">key.txt not found</b>
-      <div style="font-size:13px">1. Download key.txt from your password manager into Downloads.<br>2. vinezip picks it up automatically — or choose it here.</div></div>
-      <button class="btn" type="button" data-key="found">Choose key file…</button></div>`;
-  }
-  $("keySlot").querySelectorAll("[data-key]").forEach(b => b.onclick = () => { setCtl("key", b.dataset.key === "found" ? "yes" : "no"); });
+  const keyUse = S.action === "encrypt" ? "your public key is worked out from it, then it unlocks the test" : "only handed to age, never read by vinezip";
+  $("keySlot").innerHTML = S.keyFound
+    ? `<div class="keyrow">${keyIcon}<div class="meta"><b>key.txt</b>
+        <div style="color:var(--mute);font-size:13px">Downloads · found automatically · ${keyUse}</div></div>
+        <button class="btn" type="button" data-key="missing">Remove</button></div>`
+    : `<div class="keyrow bad">${keyIcon}<div class="meta"><b style="color:var(--fail)">key.txt not found</b>
+        <div style="font-size:13px">1. Download key.txt from your password manager into Downloads.<br>2. vinezip picks it up automatically — or choose it here.</div></div>
+        <button class="btn" type="button" data-key="found">Choose key file…</button></div>`;
+  $("keySlot").querySelectorAll("[data-key]").forEach(b => b.onclick = () => setCtl("key", b.dataset.key === "found" ? "yes" : "no"));
 
-  // go button
   const go = $("goBtn");
   let label = "Choose a backup", ok = false;
-  if (f && f.kind !== "unknown") {
-    label = ACTION_LABEL[S.action];
-    ok = true;
-    if (!keyLater && !S.keyFound) { ok = false; label = "Add key.txt to continue"; }
+  if (usable) {
+    label = S.action ? actionLabel() : "Choose what to do"; ok = !!S.action;
+    if (S.action === "verify" && S.quick === null) { ok = false; label = "Choose how thorough"; }
+    if (!S.keyFound) { ok = false; label = "Add key.txt to continue"; }
     if (S.action === "restore" && !S.folder) { ok = false; label = "Choose a folder"; }
+    if (S.targetExists && S.action === "encrypt") { ok = false; label = "Already encrypted"; }
   }
   go.textContent = label; go.disabled = !ok;
   $("crumb").textContent = f ? "· " + f.name : "";
-  setScreen("start", !f ? "start-empty" : f.kind === "unknown" ? "start-unsupported" : !S.keyFound && !keyLater ? "start-key" : S.action === "restore" ? "start-restore" : "start-ready");
+  renderStepper(usable);
+  setScreen("start", startKey());
 }
 
-function fileCard(f) {
+function renderStepper(usable) {
+  const done = [
+    !!usable && !(S.targetExists && S.action === "encrypt"),
+    !!usable && !!S.action && !(S.action === "restore" && !S.folder) && !(S.action === "verify" && S.quick === null),
+    !!usable && S.keyFound,
+  ];
+  const cur = done.indexOf(false);
+  const names = ["Backup", "What to do", "Key"];
+  $("stepper").innerHTML = names.map((n, i) => {
+    const st = done[i] ? "done" : i === cur ? "cur" : "todo";
+    return `<li class="${st}" ${st === "cur" ? 'aria-current="step"' : ""}><span class="n">${st === "done" ? "✓" : i + 1}</span>${n}</li>`;
+  }).join("") + `<li class="${cur === -1 ? "cur ready" : "todo"}"><span class="n">→</span>${cur === -1 ? "Ready" : "Start"}</li>`;
+}
+
+function startKey() {
+  const f = S.file;
+  if (!f) return "start-empty";
+  if (f.kind === "unknown") return "start-unsupported";
+  if (S.targetExists && S.action === "encrypt") return "start-exists";
+  if (!S.action) return "start-picked";
+  if (!S.keyFound) return "start-key";
+  if (S.action === "restore") return "start-restore";
+  if (S.action === "verify") return "start-verify";
+  return f.kind === "folder" ? "start-folder" : "start-ready";
+}
+
+function fileCard(f, problem) {
+  const btn = `<button class="btn" type="button" data-change>${problem ? "← Back" : "Change…"}</button>`;
+  const prob = problem ? `<div class="fileproblem"><b>${problem.title}</b>${problem.body}</div>` : "";
+  if (f.kind === "folder") {
+    return `<div class="file"><div class="ficon">DIR</div>
+      <div class="meta"><div class="name">📁 ${esc(f.name)}</div>
+        <div style="color:var(--mute);font-size:13px">Documents · 1,013 files · ${fmtBytes(f.size)}</div>
+        <div class="tags"><span class="tag">folder · becomes ${esc(ageName(f))}</span><span class="tag good">fingerprint taken while encrypting</span></div>${prob}</div>
+      ${btn}</div>`;
+  }
   const sidecarTag = f.kind === "unknown" ? "" : S.sidecar
     ? `<span class="tag good">server fingerprint found</span>` : `<span class="tag warn">no server fingerprint</span>`;
   const encTag = f.kind === "age" ? `<span class="tag lock">encrypted · ${f.fmt}</span>` : f.kind === "plain" ? `<span class="tag">not encrypted · ${f.fmt}</span>` : `<span class="tag">unknown type</span>`;
   const ext = f.kind === "age" ? "AGE" : f.fmt === "tar.gz" ? "TGZ" : f.fmt === "zip" ? "ZIP" : "?";
-  return `<div class="file"><div class="ficon ${f.kind === "age" ? "age" : ""}">${ext}</div>
-    <div class="meta"><div class="name">${esc(f.name)}</div>
+  const unk = f.kind === "unknown";
+  return `<div class="file ${problem ? "bad" : ""}"><div class="ficon ${f.kind === "age" ? "age" : ""} ${unk ? "unk" : ""}">${ext}</div>
+    <div class="meta"><div class="name">${esc(f.name)}${unk ? " " + encTag : ""}</div>
       <div style="color:var(--mute);font-size:13px">Downloads · ${fmtBytes(f.size)}</div>
-      <div class="tags">${encTag}${sidecarTag}</div></div>
-    <button class="btn quiet" type="button" data-change>Change…</button></div>`;
+      ${unk ? "" : `<div class="tags">${encTag}${problem ? "" : sidecarTag}</div>`}${prob}</div>
+    ${btn}</div>`;
 }
 
 function wireDrop() {
@@ -691,13 +833,19 @@ function wireDrop() {
   drop.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); input.click(); } });
   ["dragenter", "dragover"].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add("over"); }));
   ["dragleave", "drop"].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove("over"); }));
-  drop.addEventListener("drop", e => { const file = e.dataTransfer.files[0]; if (file) setFile({ name: file.name, size: file.size || 1e6 }); });
+  drop.addEventListener("drop", e => {
+    const item = e.dataTransfer.items && e.dataTransfer.items[0];
+    const entry = item && item.webkitGetAsEntry ? item.webkitGetAsEntry() : null;
+    const file = e.dataTransfer.files[0];
+    if (file) setFile({ name: file.name, size: file.size || 1e6, folder: !!(entry && entry.isDirectory) });
+  });
   drop.querySelectorAll(".sample").forEach(b => b.onclick = () => setFile(SAMPLES[+b.dataset.i]));
 }
 $("fileInput").addEventListener("change", e => { const file = e.target.files[0]; if (file) setFile({ name: file.name, size: file.size || 1e6 }); e.target.value = ""; });
 
-document.querySelectorAll(".action").forEach(b => b.onclick = () => { S.action = b.dataset.act; renderStart(); });
-$("pickFolder").onclick = () => { S.folder = "Documents\\Restored backup " + new Date().toISOString().slice(0, 10); renderStart(); toast("Folder picker would open here — picked a new empty folder"); };
+document.querySelectorAll("#actions .action").forEach(b => b.onclick = () => { S.action = b.dataset.act; renderStart(); });
+document.querySelectorAll("#modeSection .action").forEach(b => b.onclick = () => { S.quick = b.dataset.mode === "quick"; renderStart(); });
+$("pickFolder").onclick = () => { S.folder = "Documents\\Restored backup " + today(); renderStart(); toast("Folder picker would open here — picked a new empty folder"); };
 $("goBtn").onclick = () => startRun();
 
 function hydrateLogos(root) {
@@ -725,33 +873,48 @@ const FAILS = {
   space: { at: "extract", title: "Not enough disk space",
     what: "This needs about 0.7 GB of temporary space but only 0.2 GB is free.",
     steps: ["Free up space: empty the Recycle Bin, clear old downloads.", "Click Try again."] },
+  encryptFailed: { at: "encrypt", title: "Encryption didn't finish",
+    what: "The drive filled up while writing the .age file. No .age file was created — the half-written one was removed.",
+    steps: ["Free up space on that drive.", "Click Try again."] },
+  differs: { at: "compare", title: "3 restored files don't match the originals",
+    what: "The backup decrypted, but three files that came out aren't identical to the ones in your folder — they were probably being edited while vinezip packed them.",
+    steps: ["Close programs that might be editing those files.", "Delete the new .age file and encrypt the folder again."] },
 };
 
 function buildSteps() {
-  const f = S.file, c = counts(f), restore = S.action === "restore";
+  const f = S.file, c = counts(f), restore = S.action === "restore", folder = isFolderRun(), quick = isQuickRun();
   const st = [];
-  if (S.action === "encrypt") st.push({ id: "encrypt", t: `Encrypt → ${ageName(f)}`, d: "public key only", ms: 1100 });
-  if (S.action === "encrypt" && S.flow === "B") st.push({ id: "waitkey", t: "Waiting for key.txt", d: "", ms: 0, pause: true });
-  st.push({ id: "decrypt", t: "Decrypt with key.txt", d: "into a private temp folder", ms: 900 });
-  st.push({ id: "fingerprint", t: S.sidecar ? "Compare with the server's fingerprint" : "Server fingerprint", d: S.sidecar ? "sha256" : "none found - skipped", ms: 600, warn: !S.sidecar });
+  if (folder) st.push({ id: "encrypt", t: `Pack & encrypt ${f.name} → ${ageName(f)}`, d: "one stream — no unencrypted archive on disk", ms: 1500, count: c.files, isNew: true });
+  else if (S.action === "encrypt") st.push({ id: "encrypt", t: `Encrypt → ${ageName(f)}`, d: "public key worked out from key.txt", ms: 1100 });
+  st.push(quick
+    ? { id: "decrypt", t: "Decrypt as a stream", d: "nothing unencrypted written to disk", ms: 700, isNew: true }
+    : { id: "decrypt", t: "Decrypt with key.txt", d: "into a private temp folder", ms: 900 });
+  if (folder) st.push({ id: "fingerprint", t: "Compare with the fingerprint taken while encrypting", d: "sha256", ms: 600 });
+  else st.push({ id: "fingerprint", t: S.sidecar ? "Compare with the server's fingerprint" : "Server fingerprint", d: S.sidecar ? "sha256" : "none found - skipped", ms: 600, warn: !S.sidecar });
   st.push({ id: "names", t: `Check ${c.entries.toLocaleString()} names`, d: "unsafe paths · Windows rules · case collisions", ms: 700 });
-  st.push({ id: "extract", t: restore ? `Extract into ${S.folder}` : "Extract every file", d: "", ms: 2000, count: c.files });
-  st.push({ id: "reread", t: "Re-read every file from disk", d: "checksum each one", ms: 1200, count: c.files });
-  st.push({ id: "cleanup", t: restore ? "Delete the temporary decrypted archive" : "Delete temporary plaintext", d: "always runs, even on failure", ms: 500, always: true });
+  if (quick) {
+    st.push({ id: "extract", t: "Check every file in place", d: "contents and sizes · nothing extracted", ms: 1600, count: c.files, isNew: true });
+  } else {
+    st.push({ id: "extract", t: restore ? `Extract into ${S.folder}` : "Extract every file", d: "", ms: 2000, count: c.files });
+    st.push({ id: "reread", t: "Re-read every file from disk", d: "checksum each one", ms: 1200, count: c.files });
+  }
+  if (folder) st.push({ id: "compare", t: "Compare with your original folder", d: "byte for byte", ms: 1000, count: c.files, isNew: true });
+  st.push({ id: "cleanup", t: restore ? "Delete the temporary decrypted archive" : quick ? "Delete temporary data" : "Delete temporary plaintext", d: "always runs, even on failure", ms: 500, always: true });
   return st;
 }
 
 function startRun() {
-  if (S.outcome === "mismatch" && !S.sidecar) setCtl("sidecar", "yes");
+  if (S.outcome === "mismatch" && !S.sidecar && !isFolderRun()) setCtl("sidecar", "yes");
   const steps = buildSteps();
-  S.run = { steps, i: 0, cancelled: false, failAt: FAILS[S.outcome]?.at || null, startedAt: Date.now() };
+  S.run = { steps, i: 0, cancelled: false, failAt: FAILS[S.outcome]?.at || null };
   S.cleanup = null;
-  $("runLabel").textContent = ACTION_LABEL[S.action];
-  $("runTitle").textContent = S.action === "restore" ? "Restoring your backup…" : "Zipping up your backup…";
+  $("runLabel").textContent = actionLabel();
+  $("runTitle").textContent = S.action === "restore" ? "Restoring your backup…" : isQuickRun() ? "Checking every file…" : "Zipping up your backup…";
   $("pauseSlot").innerHTML = "";
   $("cancelBtn").disabled = false;
+  lockTabs(true);
   renderSteps();
-  setScreen("run", "running");
+  setScreen("run", isFolderRun() ? "running-folder" : isQuickRun() ? "running-quick" : "running");
   setProgress(0);
   runNext();
 }
@@ -759,7 +922,7 @@ function startRun() {
 function renderSteps() {
   $("steps").innerHTML = S.run.steps.map(s =>
     `<li class="${s.state || "todo"}" data-id="${s.id}"><span class="st" aria-hidden="true"></span>
-      <span class="txt">${esc(s.t)}<div class="detail">${esc(s.d || "")}</div></span></li>`).join("");
+      <span class="txt">${esc(s.t)}${s.isNew ? ' <span class="newpill" style="margin-left:6px">NEW</span>' : ""}<div class="detail">${esc(s.d || "")}</div></span></li>`).join("");
 }
 
 function setProgress(p) {
@@ -773,21 +936,7 @@ function runNext() {
   const total = R.steps.length;
   if (R.i >= total) return finishRun();
   const s = R.steps[R.i];
-  const failedEarlier = R.steps.some(x => x.state === "failed");
-  if (failedEarlier && !s.always) { s.state = "skipped"; R.i++; renderSteps(); return runNext(); }
-
-  if (s.pause) {
-    if (S.keyFound) { s.state = "done"; s.d = "found in Downloads"; R.i++; renderSteps(); return runNext(); }
-    s.state = "now"; renderSteps();
-    $("runDetail").textContent = "paused";
-    $("pauseSlot").innerHTML = `<div class="pausecard"><h3>Encrypted. Now add your key.</h3>
-      <p style="margin:0 0 12px;color:var(--mute)">Download <b style="color:var(--ink)">key.txt</b> from your password manager into Downloads, then continue. It's only needed to prove the backup unlocks.</p>
-      <div class="row"><button class="btn primary" id="keyAdded" type="button">I've added key.txt</button>
-      <button class="btn quiet" id="keyChoose" type="button">Choose key file…</button></div></div>`;
-    const resume = () => { setCtl("key", "yes", true); $("pauseSlot").innerHTML = ""; s.state = "done"; s.d = "key.txt found"; R.i++; renderSteps(); runNext(); };
-    $("keyAdded").onclick = resume; $("keyChoose").onclick = resume;
-    return;
-  }
+  if (R.steps.some(x => x.state === "failed") && !s.always) { s.state = "skipped"; R.i++; renderSteps(); return runNext(); }
 
   s.state = "now"; renderSteps();
   const t0 = performance.now(), fail = R.failAt === s.id;
@@ -807,6 +956,7 @@ function runNext() {
     else s.state = "done";
     if (s.id === "names" && S.outcome === "renamed") s.d = "2 names renamed so nothing overwrites";
     if (s.id === "names" && S.outcome === "unsafe") { s.state = "failed"; s.d = "3 unsafe entries blocked"; }
+    if (s.id === "encrypt" && isFolderRun() && S.outcome === "skipped" && !fail) { s.state = "warnd"; s.d = "2 items skipped (a link and a file in use)"; }
     R.i++; renderSteps(); runNext();
   };
   R.raf = requestAnimationFrame(tick);
@@ -814,9 +964,16 @@ function runNext() {
 
 function finishRun() {
   $("cancelBtn").disabled = true;
-  const failed = !!FAILS[S.outcome];
-  setProgress(failed ? +document.querySelector("#runLogo svg").dataset.p : 1);
-  setTimeout(() => renderResult(failed ? "fail" : (S.outcome === "renamed" || !S.sidecar) ? "warn" : "pass"), 450);
+  const failed = S.run.steps.some(s => s.state === "failed");
+  if (!failed) setProgress(1);
+  setTimeout(() => renderResult(failed ? "fail" : warnKind() ? "warn" : "pass"), 450);
+}
+
+function warnKind() {
+  if (S.outcome === "renamed" && !isFolderRun()) return "renamed";
+  if (S.outcome === "skipped" && isFolderRun()) return "skipped";
+  if (!S.sidecar && !isFolderRun()) return "nosidecar";
+  return null;
 }
 
 $("cancelBtn").onclick = () => {
@@ -827,63 +984,86 @@ $("cancelBtn").onclick = () => {
 
 /* ---------- RESULT ---------- */
 function renderResult(kind) {
+  lockTabs(false);
   const f = S.file, c = counts(f), restore = S.action === "restore", enc = S.action === "encrypt";
+  const folder = isFolderRun(), quick = isQuickRun();
   const failInfo = FAILS[S.outcome];
+  const wk = kind === "warn" ? warnKind() : null;
   let html = "";
   const verdict = {
-    pass: ["✓", "PASS", restore ? "Every file restored and verified." : "This backup restores perfectly. Safe to upload."],
-    warn: ["!", "PASS WITH WARNINGS", restore ? "Every file restored and verified — a couple of things to know." : "This backup restores perfectly — a couple of things to know. Safe to upload."],
+    pass: ["✓", "PASS", restore ? "Every file restored and verified." : folder ? "Every file comes back identical to your folder. Safe to upload." : quick ? "Every file checked. Safe to upload." : "This backup restores perfectly. Safe to upload."],
+    warn: ["!", "PASS WITH WARNINGS", "Everything that's in the backup checks out — a couple of things to know. Safe to upload."],
     fail: ["✕", "FAIL", restore ? "The restore didn't complete correctly." : "Don't upload this backup yet."],
     cancel: ["■", "STOPPED", "You cancelled before it finished. Temporary plaintext was deleted."],
   }[kind];
   html += `<div class="verdict ${kind}"><div class="badge">${verdict[0]}</div><div><div class="word">${verdict[1]}</div><div class="msg">${verdict[2]}</div></div></div>`;
 
   if (kind === "pass" || kind === "warn") {
+    const filesShown = wk === "skipped" ? c.files - 2 : c.files;
+    const third = folder
+      ? `<div class="fact"><div class="n" style="color:var(--pass)">Identical</div><div class="l">to your original folder</div></div>`
+      : `<div class="fact"><div class="n" style="color:${S.sidecar ? "var(--pass)" : "var(--warn)"}">${S.sidecar ? "Match" : "None"}</div><div class="l">server fingerprint</div></div>`;
     html += `<div class="facts">
-      <div class="fact"><div class="n">${c.files.toLocaleString()}/${c.files.toLocaleString()}</div><div class="l">files verified</div></div>
-      <div class="fact"><div class="n">${c.bytes}</div><div class="l">restored &amp; checked</div></div>
-      <div class="fact"><div class="n" style="color:${S.sidecar ? "var(--pass)" : "var(--warn)"}">${S.sidecar ? "Match" : "None"}</div><div class="l">server fingerprint</div></div>
+      <div class="fact"><div class="n">${filesShown.toLocaleString()}/${filesShown.toLocaleString()}</div><div class="l">${quick ? "files checked in place" : "files verified"}</div></div>
+      <div class="fact"><div class="n">${c.bytes}</div><div class="l">${quick ? "checked, nothing extracted" : "restored &amp; checked"}</div></div>
+      ${third}
       <div class="fact"><div class="n">${c.long}</div><div class="l">long paths handled</div></div></div>`;
-    if (!S.sidecar) html += warnCard("No server fingerprint to compare against",
+    if (wk === "nosidecar") html += warnCard("No server fingerprint to compare against",
       "No .sha256 file was next to the backup, so the download itself wasn't verified. The backup still restored perfectly.",
       ["Next time, after downloading, save the server fingerprint next to the backup."]);
-    if (S.outcome === "renamed") html += `<div class="card warncard"><h3>! 2 entries renamed so nothing was overwritten</h3>
+    if (wk === "renamed") html += `<div class="card warncard"><h3>! 2 entries renamed so nothing was overwritten</h3>
       <p>Your backup has folders whose names differ only by capital letters. Windows treats them as the same folder, so vinezip kept both:</p>
       <ul class="renames"><li>projects/Demo-App/app.py → <b>projects/Demo-App (case-collision 2)/app.py</b></li>
       <li>projects/Demo-App/README.md → <b>projects/Demo-App (case-collision 2)/README.md</b></li></ul>
-      <p style="margin-top:8px;color:var(--mute);font-size:13px">Only this restore is renamed — the backup itself is unchanged.</p></div>`;
+      <p style="margin-top:8px;color:var(--mute);font-size:13px">Only restores are renamed — the backup itself is unchanged.</p></div>`;
+    if (wk === "skipped") html += `<div class="card warncard"><h3>! 2 items are NOT in this backup</h3>
+      <p>Everything else was backed up and verified. These weren't:</p>
+      <ul class="renames"><li><b>Shortcuts/Old project</b> — link (not followed: links can point outside the folder)</li>
+      <li><b>Mail/archive.pst</b> — couldn't read (another program has it open)</li></ul>
+      <ol><li>If they matter, close the program using them and encrypt again.</li></ol></div>`;
+    if (quick) html += `<div class="card"><h3><span class="num">i</span>Quick check</h3>
+      <p>Every file's contents were checked without extracting anything. Do a <b>full test-restore</b> at least monthly — only it catches Windows filename problems like long paths and case collisions.</p></div>`;
     if (restore) {
       html += `<div class="card"><h3><span class="num">✓</span>Restored to</h3>
         <p class="mono">${esc(S.folder)}</p>
         <div class="row"><button class="btn" type="button" data-toast="Would open ${esc(S.folder)} in Explorer">Open folder</button></div></div>`;
     }
-    html += cleanupCard(true, enc, restore);
-    if (!restore) html += `<div class="card"><h3><span class="num">${enc ? 2 : 2}</span>Next: upload</h3>
-      <p>Upload these to your cloud storage:</p>
-      <ul class="items"><li><span class="mono">${esc(ageName(f))}</span></li>${S.sidecar ? `<li><span class="mono">${esc(plainName(f))}.sha256</span><span class="why">fingerprint — no secrets in it</span></li>` : ""}</ul>
-      <div class="row"><button class="btn" type="button" data-toast="Would open Downloads with both files selected">Show in folder</button></div></div>`;
+    if (!restore) html += `<div class="card"><h3><span class="num">↑</span>Next: upload</h3>
+      <p>Upload ${folder || !S.sidecar ? "this" : "these"} to your cloud storage:</p>
+      <ul class="items"><li><span class="mono">${esc(ageName(f))}</span></li>${S.sidecar && !folder ? `<li><span class="mono">${esc(plainName(f))}.sha256</span><span class="why">fingerprint — no secrets in it</span></li>` : ""}</ul>
+      <div class="row"><button class="btn" type="button" data-toast="Would open the folder with the file selected">Show in folder</button></div></div>`;
+    html += cleanupCard(true, enc && f.kind === "plain", folder);
   } else if (kind === "fail") {
     html += `<div class="card problem"><h3>✕ ${esc(failInfo.title)}</h3>
       <p><b>What happened:</b> ${esc(failInfo.what)}</p>
       <p style="margin-top:10px"><b>What to do:</b></p><ol>${failInfo.steps.map(s => `<li>${esc(s)}</li>`).join("")}</ol>
-      <p style="color:var(--mute);font-size:13px;margin:10px 0 0">Nothing was deleted.${enc ? " Your plaintext file is still there for the retry." : ""} ${restore ? "The partly restored folder is kept so you can look at it." : "Don't upload this backup until it passes."}</p></div>`;
-    html += cleanupCard(false, enc, restore);
+      <p style="color:var(--mute);font-size:13px;margin:10px 0 0">Nothing was deleted.${enc && !folder ? " Your plaintext file is still there for the retry." : ""}${folder ? " Your folder wasn't touched." : ""} ${restore ? "The partly restored folder is kept so you can look at it." : "Don't upload this backup until it passes."}</p></div>`;
+    html += cleanupCard(false, false, folder);
   } else {
     html += `<div class="card"><h3>What to do</h3><ol><li>Click <b>Run again</b> when you're ready — it starts fresh.</li></ol>
-      <p style="color:var(--mute);font-size:13px;margin:0">${enc ? "A half-written .age file was removed. Your plaintext backup wasn't touched." : "Nothing else was changed."}</p></div>`;
+      <p style="color:var(--mute);font-size:13px;margin:0">${enc ? "A half-written .age file was removed. Your originals weren't touched." : "Nothing else was changed."}</p></div>`;
   }
 
   html += `<details class="report"><summary>Show full report</summary><pre>${esc(reportText(kind))}</pre></details>`;
+  const logged = SET.log !== "none" && kind !== "cancel" && !(kind === "fail" && S.outcome === "encryptFailed");
   html += `<div class="footline">
-    ${kind === "fail" || kind === "cancel" ? `<button class="btn" type="button" id="copyBtn">Copy details</button>` : `<span class="offline">Checked offline</span>`}
+    ${kind === "fail" || kind === "cancel" ? `<button class="btn" type="button" id="copyBtn">Copy details</button>` : ""}
+    ${logged ? `<span class="offline">Saved to <button class="linkbtn" type="button" id="toHistory">History</button></span>` : ""}
+    ${SET.log === "none" && kind !== "cancel" ? `<span class="offline">Not logged — the log is off in Settings</span>` : ""}
     <span style="flex:1"></span>
-    <button class="btn quiet" type="button" id="homeBtn">Back to start</button>
+    ${kind === "fail" || kind === "cancel" ? `<button class="btn quiet" type="button" id="homeBtn">Back to start</button>` : ""}
     ${kind === "fail" ? `<button class="btn primary" type="button" id="retryBtn">Try again</button>` : kind === "cancel" ? `<button class="btn primary" type="button" id="retryBtn">Run again</button>` : `<button class="btn primary" type="button" id="anotherBtn">Start another backup</button>`}
   </div>`;
 
+  if (logged) {
+    LOG.push({ when: Date.now(), action: S.action, verdict: verdict[1], files: kind === "fail" ? null : c.files, name: ageName(f), fresh: true });
+    updateLogCount();
+  }
+
   $("resultBody").innerHTML = html;
   $("resultBody").querySelectorAll("[data-toast]").forEach(b => b.onclick = () => toast(b.dataset.toast));
-  const homeBtn = $("homeBtn"); if (homeBtn) homeBtn.onclick = () => { setScreen("start"); renderStart(); };
+  const home = $("homeBtn"); if (home) home.onclick = () => renderStart();  // keeps the file loaded to retry differently
+  const toH = $("toHistory"); if (toH) toH.onclick = () => showTab("history");
   const retry = $("retryBtn"); if (retry) retry.onclick = () => { if (kind === "fail") setCtl("outcome", "pass"); startRun(); };
   const another = $("anotherBtn"); if (another) another.onclick = () => reset();
   const copy = $("copyBtn"); if (copy) copy.onclick = async () => {
@@ -891,25 +1071,35 @@ function renderResult(kind) {
     catch { toast("Couldn't reach the clipboard here — select the report text instead"); }
   };
   wireCleanup();
-  const key = { pass: "pass", warn: S.outcome === "renamed" ? "warn-renamed" : "warn-nosidecar", fail: "fail-" + S.outcome, cancel: "cancelled" }[kind];
-  setScreen("result", restore && kind !== "fail" && kind !== "cancel" ? "restore-done" : key);
+  let key = { pass: folder ? "pass-folder" : quick ? "pass-quick" : "pass", warn: "warn-" + wk, fail: "fail-" + S.outcome, cancel: "cancelled" }[kind];
+  if (restore && kind === "pass") key = "restore-done";
+  setScreen("result", key);
 }
 
 function warnCard(title, body, steps) {
   return `<div class="card warncard"><h3>! ${esc(title)}</h3><p>${esc(body)}</p>${steps.length ? `<ol>${steps.map(s => `<li>${esc(s)}</li>`).join("")}</ol>` : ""}</div>`;
 }
 
-function cleanupCard(passed, enc, restore) {
+function cleanupCard(passed, plaintextFile, folder) {
   const items = [];
   if (S.keyFound) items.push(["key.txt", "your password manager keeps the master copy"]);
-  if (passed && enc) items.push([plainName(S.file), "plaintext — proven identical to what's inside the backup"]);
+  if (passed && plaintextFile) items.push([plainName(S.file), "plaintext — proven identical to what's inside the backup"]);
   if (!items.length) return "";
-  S.cleanup = { items, state: "ask", passed };
-  const dflt = passed ? "primary" : "";
-  return `<div class="card" id="cleanupCard"><h3><span class="num">1</span>Clean up</h3>
-    <p>${passed ? "Delete these now?" : "Delete the key? (The plaintext is kept — you need it to retry.)"}</p>
+  S.cleanup = { items, passed };
+  const names = items.map(i => i[0]).join(" and ");
+  if (SET.afterPass === "never")
+    return `<div class="card" id="cleanupCard"><h3>Clean up</h3><p class="kept-line" style="margin:0">Kept ${esc(names)} — Settings say never delete. Delete ${items.length > 1 ? "them" : "it"} when you're done.</p></div>`;
+  if (SET.afterPass === "always" && passed) {
+    setTimeout(() => setCtl("key", "no", true), 0);
+    return `<div class="card" id="cleanupCard"><h3>Clean up</h3>
+      <ul class="items">${items.map(([n]) => `<li class="gone"><span class="mono">${esc(n)}</span></li>`).join("")}</ul>
+      <p class="done-line" style="margin:0">✓ Deleted automatically — Settings say always delete after a pass.</p></div>`;
+  }
+  return `<div class="card" id="cleanupCard"><h3>Clean up</h3>
+    <p>${passed ? (items.length > 1 ? "Delete these now?" : "Delete the key now?") : "Delete the key? (Anything else is kept — you need it to retry.)"}</p>
     <ul class="items" id="cleanItems">${items.map(([n, w]) => `<li><span class="mono">${esc(n)}</span><span class="why">— ${esc(w)}</span></li>`).join("")}</ul>
-    <div class="row" id="cleanBtns"><button class="btn ${dflt}" type="button" id="delBtn">${items.length > 1 ? "Delete both" : "Delete key.txt"}</button>
+    ${folder ? `<p style="color:var(--mute);font-size:13px">Your original folder is never offered for deletion.</p>` : ""}
+    <div class="row" id="cleanBtns"><button class="btn ${passed ? "primary" : ""}" type="button" id="delBtn">${items.length > 1 ? "Delete both" : "Delete key.txt"}</button>
     <button class="btn quiet" type="button" id="keepBtn">Keep ${items.length > 1 ? "them" : "it"}</button></div></div>`;
 }
 
@@ -920,7 +1110,7 @@ function wireCleanup() {
     lis.forEach((li, i) => setTimeout(() => li.classList.add("gone"), i * 220));
     setTimeout(() => {
       $("cleanBtns").innerHTML = `<span class="done-line">✓ Deleted ${lis.length} file${lis.length > 1 ? "s" : ""}.</span>`;
-      if (lis.some(li => li.textContent.includes("key.txt"))) setCtl("key", "no", true);
+      setCtl("key", "no", true);
     }, lis.length * 220 + 150);
   };
   keep.onclick = () => {
@@ -929,45 +1119,226 @@ function wireCleanup() {
 }
 
 function reportText(kind) {
-  const f = S.file, c = counts(f), v = { pass: "PASS", warn: "PASS WITH WARNINGS", fail: "FAIL", cancel: "FAIL" }[kind];
-  const lines = [`RESTORE DRILL - ${ageName(f)}   ${v}`, ""];
+  const f = S.file, c = counts(f), folder = isFolderRun(), quick = isQuickRun();
+  const v = { pass: "PASS", warn: "PASS WITH WARNINGS", fail: "FAIL", cancel: "FAIL" }[kind];
+  const title = { verify: "RESTORE DRILL", encrypt: "ENCRYPT + VERIFY", restore: "RESTORE" }[S.action];
+  const lines = [`${title} - ${ageName(f)}   ${v}`, ""];
   lines.push("  age used ....... (bundled) age 1.3.2");
   if (kind === "cancel") lines.push("  stopped ........ interrupted");
-  if (kind === "fail" && S.outcome === "wrongKey") lines.push("  stopped ........ age refused to decrypt with key.txt");
+  if (S.action === "encrypt" && !(kind === "fail" && S.outcome === "encryptFailed")) lines.push(`  encrypted ...... -> ${ageName(f)}`);
+  if (kind === "fail" && S.outcome === "encryptFailed") lines.push("  stopped ........ age exited with code 1 (disk full)");
+  else if (kind === "fail" && S.outcome === "wrongKey") lines.push("  stopped ........ age refused to decrypt with key.txt");
   else if (kind !== "cancel") lines.push("  decrypt ........ ok (sha256 9f2c1e07ab53d4e8…5b71c0de)");
-  if (S.sidecar && kind !== "cancel" && S.outcome !== "wrongKey") lines.push(`  server hash .... ${S.outcome === "mismatch" ? "DOES NOT MATCH" : "MATCHES"} (${plainName(f)}.sha256)`);
+  if (folder && kind !== "cancel") lines.push("  fingerprint .... MATCHES (taken while encrypting)");
+  else if (S.sidecar && kind !== "cancel" && S.outcome !== "wrongKey") lines.push(`  server hash .... ${S.outcome === "mismatch" ? "DOES NOT MATCH" : "MATCHES"} (${plainName(f)}.sha256)`);
   lines.push(`  format ......... ${f.fmt}`);
-  if (kind === "pass" || kind === "warn") lines.push(`  entries ........ ${c.files}/${c.files} files verified`, `  long paths ..... ${c.long} over 260 chars (handled)`);
-  if (S.outcome === "renamed" && kind === "warn") lines.push("  renamed 2 entries so nothing was overwritten:", "    - projects/Demo-App/app.py  ->  projects/Demo-App (case-collision 2)/app.py");
+  if (kind === "pass" || kind === "warn") {
+    lines.push(`  entries ........ ${c.files}/${c.files} files ${quick ? "checked in place (quick verify - nothing extracted)" : "verified"}`);
+    if (folder) lines.push(`  original ....... ${c.files}/${c.files} files identical to Documents\\${f.name}`);
+    if (!quick) lines.push(`  long paths ..... ${c.long} over 260 chars (handled)`);
+  }
+  if (kind === "warn" && warnKind() === "renamed") lines.push("  renamed 2 entries so nothing was overwritten:", "    - projects/Demo-App/app.py  ->  projects/Demo-App (case-collision 2)/app.py");
+  if (kind === "warn" && warnKind() === "skipped") lines.push("  2 items NOT backed up:", "    - Shortcuts/Old project  [link (not followed)]", "    - Mail/archive.pst  [couldn't read (Permission denied)]");
   if (S.outcome === "unsafe" && kind === "fail") lines.push("  BLOCKED 3 unsafe entries (not extracted):", "    - ../../.ssh/authorized_keys  [parent-directory (..) component]", "    - /etc/cron.d/job  [absolute path]", "    - C:/Windows/evil.dll  [drive-letter path]");
   if (S.outcome === "damaged" && kind === "fail") lines.push("  stopped ........ gzip checksum failed - the archive is damaged");
   if (S.outcome === "space" && kind === "fail") lines.push("  stopped ........ needs 0.7 GB, 0.2 GB free");
+  if (S.outcome === "differs" && kind === "fail") lines.push("  DIFFERENT FROM ORIGINAL (3):", "    - My Notes/Daily/today.md: content differs", "    - My Notes/Daily/todo.md: content differs", "    - My Notes/inbox.md: content differs");
   lines.push(S.action === "restore" && kind !== "fail" ? `  restored to .... ${S.folder}` : "  temp plaintext . cleaned up");
   return lines.join("\n");
 }
 
+/* ---------- HISTORY ---------- */
+function verdictChip(v) {
+  const cls = v === "PASS" ? "p" : v === "PASS WITH WARNINGS" ? "w" : "f";
+  return `<span class="chip ${cls}">${esc(v)}</span>`;
+}
+
+function renderHistory() {
+  if (SET.log === "none") return renderHistoryOff();
+  const good = [...visibleLog()].reverse().find(r => r.verdict !== "FAIL" && r.verdict !== "STOPPED");
+  const days = good ? Math.floor((Date.now() - good.when) / DAY) : null;
+  const ago = days === null ? "never" : days === 0 ? "today" : days === 1 ? "yesterday" : `${days} days ago`;
+  const rows = [...visibleLog()].reverse().map(r => `<tr class="${r.fresh ? "fresh" : ""}">
+      <td class="mono">${fmtWhen(r.when)}</td><td>${esc(r.action)}</td><td>${verdictChip(r.verdict)}</td>
+      <td style="text-align:right" class="mono">${r.files == null ? "—" : r.files.toLocaleString()}</td><td class="mono">${esc(r.name)}</td></tr>`).join("");
+  LOG.forEach(r => r.fresh = false);
+  $("historyBody").innerHTML = `
+    <div><h2 class="h">History</h2>
+      <p class="lede">Every check on this computer. Stored only here — file names and fingerprints, never what's inside your backups.</p></div>
+    <div class="lastv"><span class="logo-holder" data-logo="56"></span>
+      <div><div class="sub">Last verified backup</div><div class="big">${ago}</div>
+        <div class="sub">${good ? esc(good.name) + " · " + good.verdict : "Nothing verified yet"}</div></div></div>
+    <div class="tablewrap"><table class="htable"><thead><tr><th>When</th><th>Action</th><th>Verdict</th><th style="text-align:right">Files</th><th>Backup</th></tr></thead><tbody>${rows || `<tr><td colspan="5" style="color:var(--mute)">No checks in the last ${RET_LABEL[SET.log]}.</td></tr>`}</tbody></table></div>
+    <div class="card"><h3><span class="num">?</span>Check a downloaded backup</h3>
+      <p>Got a backup back from cloud storage? vinezip fingerprints it and tells you whether it's <b>exactly</b> the file you verified — no key needed.</p>
+      <div class="row">
+        <button class="sample" type="button" data-check="match">${esc(SAMPLES[1].name)}</button>
+        <button class="sample" type="button" data-check="unknown">backup-${dstr(-33)}.zip.age (changed in cloud)</button>
+      </div>
+      <div id="checkSlot"></div></div>
+    <div class="footline"><span class="offline">Kept ${SET.log === "forever" ? "forever" : "for " + RET_LABEL[SET.log]} · stored only on this computer</span><span style="flex:1"></span>
+      <button class="btn quiet" type="button" data-goto-settings>⚙ Log settings</button></div>`;
+  hydrateLogos($("historyBody"));
+  $("historyBody").querySelectorAll("[data-goto-settings]").forEach(b => b.onclick = () => showTab("settings"));
+  $("historyBody").querySelectorAll("[data-toast]").forEach(b => b.onclick = () => toast(b.dataset.toast));
+  $("historyBody").querySelectorAll("[data-check]").forEach(b => b.onclick = () => runCheck(b.dataset.check));
+}
+
+function runCheck(which) {
+  const slot = $("checkSlot");
+  slot.innerHTML = `<div class="checkres" style="border-color:var(--line2)"><span class="pct">Fingerprinting… sha256</span></div>`;
+  setTimeout(() => {
+    if (which === "match") {
+      const r = LOG.find(x => x.name === SAMPLES[1].name);
+      slot.innerHTML = `<div class="checkres ok"><b class="word">✓ MATCH</b>
+        Identical to the backup you checked on ${fmtWhen(r.when)} (verify: ${r.verdict}). Safe to restore from.
+        <div class="pct" style="margin-top:6px">sha256 3b9e…a41f</div></div>`;
+      setScreen("history", "check-match");
+    } else {
+      slot.innerHTML = `<div class="checkres bad"><b class="word">✕ NOT IN YOUR LOG</b>
+        This exact file was never checked on this computer. It may have changed in cloud storage.
+        <ol style="margin:8px 0 10px;padding-left:20px"><li>Run a full <b>Verify</b> on it before trusting it.</li><li>If it fails, use another copy of the backup.</li></ol>
+        <button class="btn" type="button" id="verifyThis">Verify it now</button></div>`;
+      $("verifyThis").onclick = () => { setFile({ name: `backup-${dstr(-33)}.zip.age`, size: 488.4e6 }, true); S.quick = false; renderStart(); };
+      setScreen("history", "check-unknown");
+    }
+  }, 700);
+}
+
+/* ---------- SETTINGS ---------- */
+const SET = { log: "forever", afterPass: "ask", check: "full", keyDir: "Downloads", theme: "system" };
+const SET_DEFAULTS = { ...SET };
+const RET_DAYS = { forever: Infinity, "365": 365, "90": 90, "30": 30, none: 0 };
+const RET_LABEL = { forever: "forever", "365": "1 year", "90": "90 days", "30": "30 days", none: "" };
+
+function visibleLog() {
+  if (SET.log === "none") return [];
+  const d = RET_DAYS[SET.log];
+  return LOG.filter(r => d === Infinity || r.when >= Date.now() - d * DAY);
+}
+function updateLogCount() { $("logCount").textContent = visibleLog().length; }
+function applyTheme() {
+  if (SET.theme === "system") delete document.documentElement.dataset.theme;
+  else document.documentElement.dataset.theme = SET.theme;
+}
+function segRow(name, value, opts) {
+  return `<div class="seg wide" data-set="${name}">${opts.map(([v, l]) =>
+    `<button type="button" data-v="${v}" aria-pressed="${v === value}">${l}</button>`).join("")}</div>`;
+}
+function settingsKey() { return SET.log === "none" ? "settings-nolog" : SET.log === "30" ? "settings-30" : "settings"; }
+
+function renderSettings() {
+  const removed = LOG.length - visibleLog().length;
+  const logHelp = SET.log === "none"
+    ? "Nothing is recorded, and existing entries are deleted. History and “Check a downloaded backup” won't work."
+    : SET.log === "forever"
+      ? "Every check is kept. Each one is a single line (about 250 bytes), so a year of monthly backups is about 6 KB."
+      : `Entries older than ${RET_LABEL[SET.log]} are removed automatically each time a new check is saved.` +
+        (removed ? ` That removes <b>${removed}</b> older entr${removed > 1 ? "ies" : "y"} now.` : "");
+  const afterHelp = {
+    ask: "After every pass, vinezip asks before deleting anything.",
+    always: "Deletes key.txt and verified plaintext <b>without asking</b> after every pass. Never after a fail, and never your original folders.",
+    never: "Never deletes anything — you'll get a reminder instead.",
+  }[SET.afterPass];
+  $("settingsBody").innerHTML = `
+    <div><h2 class="h">Settings</h2>
+      <p class="lede">Saved on this computer only. The command line uses the same settings, so both always behave alike.</p></div>
+    <div class="card"><h3>Keep the backup log for
+        <button class="btn" type="button" id="clearBtn" ${visibleLog().length ? "" : "disabled"}>Clear history…</button></h3>
+      <p class="sethelp ${SET.log === "none" ? "warn" : ""}">${logHelp}</p>
+      ${segRow("log", SET.log, [["forever", "Forever"], ["365", "1 year"], ["90", "90 days"], ["30", "30 days"], ["none", "Don't keep a log"]])}
+      <div id="clearRow"></div></div>
+    <div class="card"><h3>After a pass</h3>
+      <p class="sethelp ${SET.afterPass === "always" ? "warn" : ""}">${afterHelp}</p>
+      ${segRow("afterPass", SET.afterPass, [["ask", "Ask me"], ["always", "Always delete key + verified plaintext"], ["never", "Never delete"]])}</div>
+    <div class="card"><h3>Default check for .age files</h3>
+      <p class="sethelp">${{
+        full: "Recommended. Also catches Windows filename problems like long paths and case collisions.",
+        quick: "Faster and nothing is extracted — but do a full test-restore at least monthly.",
+        ask: "vinezip asks every time you open an .age file. A full test-restore at least monthly is still recommended.",
+      }[SET.check]}</p>
+      ${segRow("check", SET.check, [["full", "Full test-restore"], ["quick", "Quick check"], ["ask", "Ask each time"]])}</div>
+    <div class="card"><h3>Where to look for key.txt</h3>
+      <div class="keyrow"><span class="k"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M1.5 4.5h4l1.5 1.5h7.5v7.5h-13z"/></svg></span>
+        <div class="meta"><b>${esc(SET.keyDir)}</b><div style="color:var(--mute);font-size:13px">vinezip looks here first. You can always choose a key file by hand.</div></div>
+        <button class="btn" type="button" id="keyDirBtn">Change…</button></div></div>
+    <div class="card"><h3>Theme</h3>
+      <p class="sethelp">“Match system” follows your Windows or macOS light / dark mode.</p>
+      ${segRow("theme", SET.theme, [["system", "Match system"], ["light", "Light"], ["dark", "Dark"]])}</div>
+    <div class="footline"><span class="offline">Saved to %LOCALAPPDATA%\\vinezip\\settings.json</span><span style="flex:1"></span>
+      <button class="btn quiet" type="button" id="resetSet">Reset to defaults</button></div>`;
+
+  $("settingsBody").querySelectorAll("[data-set]").forEach(seg => seg.querySelectorAll("button").forEach(b => b.onclick = () => {
+    SET[seg.dataset.set] = b.dataset.v;
+    if (seg.dataset.set === "theme") applyTheme();
+    updateLogCount(); renderSettings(); setScreen("settings", settingsKey()); toast("Saved");
+  }));
+  $("clearBtn").onclick = () => {
+    $("clearRow").innerHTML = `<div class="row"><span>Delete all ${visibleLog().length} entries? This can't be undone.</span>
+      <button class="btn danger" type="button" id="clearYes">Delete all</button><button class="btn quiet" type="button" id="clearNo">Cancel</button></div>`;
+    $("clearYes").onclick = () => { LOG.length = 0; updateLogCount(); renderSettings(); toast("History cleared"); };
+    $("clearNo").onclick = () => renderSettings();
+  };
+  $("keyDirBtn").onclick = () => { SET.keyDir = SET.keyDir === "Downloads" ? "Documents\\Keys" : "Downloads"; renderSettings(); toast("Folder picker would open here"); };
+  $("resetSet").onclick = () => { Object.assign(SET, SET_DEFAULTS); applyTheme(); updateLogCount(); renderSettings(); setScreen("settings", settingsKey()); toast("Settings reset"); };
+}
+
+function renderHistoryOff() {
+  $("historyBody").innerHTML = `
+    <div><h2 class="h">History</h2><p class="lede">Every check on this computer. Stored only here — file names and fingerprints, never what's inside your backups.</p></div>
+    <div class="card"><h3>The backup log is off</h3>
+      <p>Settings say “Don't keep a log”, so nothing is recorded on this computer — and “Check a downloaded backup” has nothing to match against.</p>
+      <div class="row"><button class="btn primary" type="button" data-goto-settings>Change in Settings</button></div></div>`;
+  $("historyBody").querySelectorAll("[data-goto-settings]").forEach(b => b.onclick = () => showTab("settings"));
+}
+
 /* ---------- screen switching, jump list, explanations ---------- */
 const JUMPS = [
-  ["Start", [["start-empty", "Empty — drop a backup"], ["start-ready", "Ready — plain backup picked"], ["start-key", "Key missing"], ["start-unsupported", "Unsupported file"], ["start-restore", "Restore to folder setup"]]],
-  ["Running", [["running", "Encrypt + verify in progress"], ["keyprompt", "Paused for key (flow B)"]]],
-  ["Results", [["pass", "Pass", "p"], ["warn-renamed", "Pass · renamed files", "w"], ["warn-nosidecar", "Pass · no fingerprint", "w"], ["restore-done", "Restore done", "p"], ["cancelled", "Cancelled"]]],
-  ["Failures", [["fail-wrongKey", "Wrong key", "f"], ["fail-mismatch", "Fingerprint mismatch", "f"], ["fail-damaged", "Damaged archive", "f"], ["fail-unsafe", "Unsafe entries", "f"], ["fail-space", "Not enough space", "f"]]],
+  ["Start", [["start-empty", "Empty — drop a backup"], ["start-picked", "File picked — choose what to do", "", 1], ["start-ready", "Ready — plain backup"], ["start-folder", "Ready — a folder", "", 1],
+    ["start-verify", "Verify — full or quick", "", 1], ["start-key", "Key missing"], ["start-exists", ".age already exists", "", 1],
+    ["start-unsupported", "Unsupported file"], ["start-restore", "Restore to folder setup"]]],
+  ["Running", [["running", "Encrypt + verify a file"], ["running-folder", "Encrypt a folder", "", 1], ["running-quick", "Quick check", "", 1]]],
+  ["Results", [["pass", "Pass", "p"], ["pass-folder", "Pass · folder", "p", 1], ["pass-quick", "Pass · quick check", "p", 1],
+    ["warn-renamed", "Pass · renamed files", "w"], ["warn-nosidecar", "Pass · no fingerprint", "w"], ["warn-skipped", "Pass · items not backed up", "w", 1],
+    ["restore-done", "Restore done", "p"], ["cancelled", "Cancelled"]]],
+  ["Failures", [["fail-wrongKey", "Wrong key", "f"], ["fail-mismatch", "Fingerprint mismatch", "f"], ["fail-damaged", "Damaged archive", "f"],
+    ["fail-unsafe", "Unsafe entries", "f"], ["fail-space", "Not enough space", "f"], ["fail-encryptFailed", "Encryption didn't finish", "f", 1],
+    ["fail-differs", "Folder restore differs", "f", 1]]],
+  ["Settings", [["settings", "Settings", "", 1], ["settings-30", "Settings · keep log 30 days", "", 1], ["settings-nolog", "Settings · don't keep a log", "", 1]]],
+  ["History", [["history", "Backup log", "", 1], ["history-off", "History · log off", "", 1], ["check-match", "Check · match", "p", 1], ["check-unknown", "Check · not in log", "f", 1]]],
 ];
 const EXPLAIN = {
-  "start-empty": "<b>Start, empty.</b> Drop any file on the dashed area, click it to browse, or try a sample. Real files you pick are only looked at by name; nothing is read.",
-  "start-ready": "<b>Ready.</b> vinezip picked the right action from the file type and found key.txt by itself. The big button's label always says exactly what it will do.",
-  "start-key": "<b>Key missing.</b> Start stays disabled, and the key row tells you exactly what to do. Click <b>Choose key file…</b> to fix it.",
-  "start-unsupported": "<b>Unsupported file.</b> A clear message, nothing read or changed. Click <b>Change…</b> to pick another.",
+  "start-empty": "<b>Start, empty.</b> Drop a file <i>or a folder</i> on the dashed area, click to browse, or try a sample.",
+  "start-picked": "<b>New — you choose.</b> Picking a file no longer chooses the action for you. The likely one is marked <b>Suggested</b>, and the progress pills only say Ready once you've actually picked.",
+  "start-ready": "<b>Ready.</b> vinezip picked the right action from the file type and found key.txt by itself. Your public key is worked out from key.txt (key flow A), so there's nothing else to set up.",
+  "start-folder": "<b>New — a folder.</b> Normal folders work now. vinezip packs and encrypts it in one stream, so no unencrypted archive ever lands on disk, then proves every file comes back byte-identical.",
+  "start-verify": "<b>New — full or quick.</b> For an .age file you choose how thorough to be. Full test-restore is the default; quick check reads every file without extracting anything.",
+  "start-key": "<b>Key missing.</b> Start stays disabled and the key row says exactly what to do. Click <b>Choose key file…</b> to fix it.",
+  "start-exists": "<b>New — never overwrites.</b> If the .age file already exists, vinezip refuses before doing anything and tells you what to do.",
+  "start-unsupported": "<b>Unsupported file.</b> One card: what's wrong, nothing read or changed, and <b>← Back</b> returns you to the start.",
   "start-restore": "<b>Restore to folder.</b> Pick an encrypted backup and a new empty folder. The restored files are kept and verified.",
-  "running": "<b>Running.</b> Every step from the command-line drill, ticked off live. Watch the logo: the pull climbs the vine and the leaves zip shut as it goes. Try <b>Cancel</b>.",
-  "keyprompt": "<b>Flow B pause.</b> With option B, encrypting happens first using your public key, then vinezip stops and asks for key.txt.",
-  "pass": "<b>Pass.</b> The verdict first, then the facts, then the clean-up offer (try <b>Delete both</b>), then exactly what to upload.",
+  "running": "<b>Running.</b> Every step ticked off live. Watch the logo: the pull climbs the vine and the leaves zip shut. Try <b>Cancel</b>.",
+  "running-folder": "<b>New — encrypting a folder.</b> Note the first step (one stream, nothing unencrypted on disk) and the extra last check: every restored file compared with your original.",
+  "running-quick": "<b>New — quick check.</b> No extract and re-read steps: each file is checked as it streams past.",
+  "pass": "<b>Pass.</b> The verdict first, then the facts, the clean-up offer (try <b>Delete both</b>), and exactly what to upload. Then click <b>History</b> at the bottom — this run was just logged.",
+  "pass-folder": "<b>New — folder pass.</b> “Identical to your original folder” is the strongest proof vinezip gives. Your folder is never offered for deletion, only the key.",
+  "pass-quick": "<b>New — quick pass.</b> Says plainly what a quick check does and doesn't cover, and nudges you to do a full test-restore monthly.",
   "warn-renamed": "<b>Pass with warnings.</b> Safe to upload. It tells you exactly what was renamed and why.",
   "warn-nosidecar": "<b>Pass with warnings.</b> No server fingerprint was found, so the download wasn't verified. Shown loudly, never skipped quietly.",
+  "warn-skipped": "<b>New — items not backed up.</b> Links are never followed, and files another program has locked can't be read. They're listed by name so nothing goes missing silently.",
   "restore-done": "<b>Restore done.</b> The files are kept in the folder you chose. Only the key is offered for deletion.",
   "cancelled": "<b>Cancelled.</b> It stops safely: temp plaintext is deleted and a half-written .age is removed.",
+  "settings": "<b>New — Settings.</b> Only things that change your routine: how long to keep the log, what happens after a pass, the default check, where key.txt lives, and the theme. Every change saves instantly — try them, they affect the rest of the prototype.",
+  "settings-30": "<b>New — keep the log 30 days.</b> Older entries are removed automatically whenever a new check is saved. Notice the History count drop from 3 to 1.",
+  "settings-nolog": "<b>New — don't keep a log.</b> Nothing is recorded. The warning says plainly what stops working (History and checking a downloaded backup).",
+  "history-off": "<b>New — History with the log off.</b> Explains why it's empty and links straight to the setting.",
+  "history": "<b>New — History tab.</b> A local log of every check: when, what, verdict. “Last verified” at the top is the at-a-glance answer to “are my backups OK?”. Nothing about what's inside your backups is stored.",
+  "check-match": "<b>New — check a downloaded backup.</b> After pulling a backup back from the cloud, vinezip fingerprints it and confirms it's exactly the file you verified. No key needed.",
+  "check-unknown": "<b>New — not in the log.</b> The file isn't byte-identical to anything you verified — maybe it changed in the cloud. One click takes you to a full verify.",
 };
-const FAIL_EXPLAIN = "<b>Failure.</b> The same messages as the command line: what happened, numbered steps, and whether anything was deleted (never the plaintext after a fail). <b>Try again</b> reruns it with the outcome reset to Pass.";
+const FAIL_EXPLAIN = "<b>Failure.</b> What happened, numbered steps, and whether anything was deleted (never your originals after a fail). <b>Try again</b> reruns it with the outcome reset to Pass.";
+const NEW_FAIL = { "fail-encryptFailed": "<b>New — encryption didn't finish.</b> The half-written .age is removed automatically, so a broken file can never be uploaded by mistake.",
+  "fail-differs": "<b>New — restore differs from the original.</b> Only possible for folders: catches files that changed while being packed." };
 
 function setScreen(name, key) {
   S.screen = name;
@@ -975,41 +1346,51 @@ function setScreen(name, key) {
   if (key) {
     S.key = key;
     document.querySelectorAll(".jump button").forEach(b => b.classList.toggle("cur", b.dataset.k === key));
-    $("explain").innerHTML = EXPLAIN[key] || (key.startsWith("fail") ? FAIL_EXPLAIN : "");
+    $("explain").innerHTML = EXPLAIN[key] || NEW_FAIL[key] || (key.startsWith("fail") ? FAIL_EXPLAIN : "");
   }
-  if (name !== "start") $("crumb").textContent = S.file ? "· " + S.file.name : "";
+  if (name !== "start") $("crumb").textContent = name === "history" ? "· History" : name === "settings" ? "· Settings" : S.file ? "· " + S.file.name : "";
 }
 
 function renderJump() {
   $("jump").innerHTML = JUMPS.map(([g, items]) => `<div class="grp">${g}</div>` +
-    items.map(([k, label, dot]) => `<button type="button" data-k="${k}"><span class="dot ${dot || ""}"></span>${label}</button>`).join("")).join("");
+    items.map(([k, label, dot, isNew]) => `<button type="button" data-k="${k}"><span class="dot ${dot || ""}"></span>${label}${isNew ? '<span class="newpill">NEW</span>' : ""}</button>`).join("")).join("");
   $("jump").querySelectorAll("button").forEach(b => b.onclick = () => jumpTo(b.dataset.k));
 }
 
-function stopRun() { if (S.run) { S.run.cancelled = true; cancelAnimationFrame(S.run.raf); } }
+function stopRun() { if (S.run) { S.run.cancelled = true; cancelAnimationFrame(S.run.raf); } lockTabs(false); }
 
 function jumpTo(k) {
   stopRun();
-  const plain = SAMPLES[0], age = SAMPLES[2];
-  if (k === "start-empty") { setCtl("key", "yes", true); return setFile(null); }
-  if (k === "start-ready") { setCtl("key", "yes", true); setCtl("flow", "A", true); return setFile(plain); }
-  if (k === "start-key") { setCtl("key", "no", true); setCtl("flow", "A", true); return setFile(plain); }
+  const plain = SAMPLES[0], age = SAMPLES[1], folder = SAMPLES[2];
+  setCtl("key", k === "start-key" ? "no" : "yes", true);
+  S.quick = false;
+  if (k === "start-empty") return setFile(null);
+  if (k === "start-picked") return setFile(plain);
+  if (k === "start-ready" || k === "start-key") return setFile(plain, true);
+  if (k === "start-folder") return setFile(folder, true);
+  if (k === "start-verify") return setFile(age, true);
+  if (k === "start-exists") { setFile(plain, true); S.targetExists = true; return renderStart(); }
   if (k === "start-unsupported") return setFile(SAMPLES[3]);
-  if (k === "start-restore") { setCtl("key", "yes", true); setFile(age); S.action = "restore"; return renderStart(); }
-  if (k === "running") { setCtl("key", "yes", true); setCtl("outcome", "pass"); setFile(plain); return startRun(); }
-  if (k === "keyprompt") { setCtl("flow", "B", true); setCtl("key", "no", true); setCtl("outcome", "pass"); setFile(plain); startRun(); return setScreen("run", "keyprompt"); }
+  if (k === "start-restore") { setFile(age, true); S.action = "restore"; return renderStart(); }
+  if (k === "running") { setCtl("outcome", "pass"); setFile(plain, true); return startRun(); }
+  if (k === "running-folder") { setCtl("outcome", "pass"); setFile(folder, true); return startRun(); }
+  if (k === "running-quick") { setCtl("outcome", "pass"); setFile(age, true); S.quick = true; return startRun(); }
+  if (k === "settings") { SET.log = "forever"; updateLogCount(); return showTab("settings"); }
+  if (k === "settings-30") { SET.log = "30"; updateLogCount(); return showTab("settings"); }
+  if (k === "settings-nolog" || k === "history-off") { SET.log = "none"; updateLogCount(); return showTab(k === "history-off" ? "history" : "settings"); }
+  if (k === "history") { SET.log = "forever"; updateLogCount(); return showTab("history"); }
+  if (k === "check-match" || k === "check-unknown") { showTab("history"); return runCheck(k === "check-match" ? "match" : "unknown"); }
 
   // result screens render directly (no animation)
-  setCtl("key", "yes", true);
-  if (k === "restore-done") { setFile(age); S.action = "restore"; S.folder = "Documents\\Restored backup 2026-12-05"; setCtl("outcome", "pass"); setCtl("sidecar", "yes", true); }
-  else {
-    setFile(plain);
-    if (k === "pass") { setCtl("outcome", "pass"); setCtl("sidecar", "yes", true); }
-    if (k === "warn-renamed") { setCtl("outcome", "renamed"); setCtl("sidecar", "yes", true); }
-    if (k === "warn-nosidecar") { setCtl("outcome", "pass"); setCtl("sidecar", "no", true); }
-    if (k.startsWith("fail-")) { setCtl("outcome", k.slice(5)); setCtl("sidecar", "yes", true); }
-  }
-  if (k === "cancelled") { setCtl("outcome", "pass"); return renderResult("cancel"); }
+  setCtl("sidecar", "yes", true);
+  const pick = { "pass-folder": folder, "warn-skipped": folder, "fail-differs": folder, "pass-quick": age, "restore-done": age }[k] || plain;
+  setFile(pick, true);
+  if (k === "pass-quick") S.quick = true;
+  if (k === "restore-done") { S.action = "restore"; S.folder = "Documents\\Restored backup " + today(); }
+  const outcome = k.startsWith("fail-") ? k.slice(5) : k === "warn-renamed" ? "renamed" : k === "warn-skipped" ? "skipped" : "pass";
+  setCtl("outcome", outcome);
+  if (k === "warn-nosidecar") setCtl("sidecar", "no", true);
+  if (k === "cancelled") return renderResult("cancel");
   renderResult(k.startsWith("fail") ? "fail" : k.startsWith("warn") ? "warn" : "pass");
 }
 
@@ -1020,14 +1401,13 @@ function setCtl(name, v, silent) {
   seg.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.v === v)));
   if (name === "sidecar") S.sidecar = v === "yes";
   if (name === "key") S.keyFound = v === "yes";
-  if (name === "flow") S.flow = v;
   if (!silent && S.screen === "start") renderStart();
 }
 document.querySelectorAll(".seg").forEach(seg => seg.querySelectorAll("button").forEach(b =>
   b.onclick = () => setCtl(seg.dataset.ctl, b.dataset.v)));
 $("outcome").onchange = e => { S.outcome = e.target.value; };
 
-function reset() { stopRun(); setCtl("key", "yes", true); setFile(null); }
+function reset() { stopRun(); setCtl("key", "yes", true); S.quick = false; setFile(null); }
 
 /* ---------- misc ---------- */
 let toastT;
@@ -1036,14 +1416,16 @@ function toast(msg) { const t = $("toast"); t.textContent = msg; t.classList.add
 $("themeBtn").onclick = () => {
   const r = document.documentElement, cur = r.dataset.theme || (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark");
   r.dataset.theme = cur === "light" ? "dark" : "light";
+  SET.theme = r.dataset.theme;
+  if (S.screen === "settings") renderSettings();
 };
 
-setCtl("sidecar", "yes", true); setCtl("key", "yes", true); setCtl("flow", "A", true);
+setCtl("sidecar", "yes", true); setCtl("key", "yes", true);
 renderJump();
 setFile(null);
 // open straight to a screen with e.g. vinezip-prototype.html#fail-wrongKey
-const startKey = decodeURIComponent(location.hash.slice(1));
-if (JUMPS.some(([, items]) => items.some(([k]) => k === startKey))) jumpTo(startKey);
+const startHash = decodeURIComponent(location.hash.slice(1));
+if (JUMPS.some(([, items]) => items.some(([k]) => k === startHash))) jumpTo(startHash);
 </script>
 </body>
 </html>
