@@ -1,4 +1,4 @@
-"""Turn the drill's findings into a PASS / PASS WITH WARNINGS / FAIL verdict, a summary,
+"""Turn a run's findings into a PASS / PASS WITH WARNINGS / FAIL verdict, a summary,
 and a "what to do next" section."""
 from __future__ import annotations
 
@@ -10,23 +10,30 @@ from .names import NamePlan
 
 MAX_LISTED = 10
 PASS, WARN, FAIL = "PASS", "PASS WITH WARNINGS", "FAIL"
+TITLES = {"verify": "RESTORE DRILL", "encrypt": "ENCRYPT + VERIFY", "restore": "RESTORE"}
 
 
 @dataclass
 class DrillOutcome:
     backup_name: str
+    action: str = "verify"  # "verify" / "encrypt" / "restore"
+    quick: bool = False
     age_bin: str | None = None
     archive_format: str | None = None
     sha256: str | None = None
-    reference_status: str = "none"  # "found" / "unreadable" / "none" / "flag"
+    reference_status: str = "none"  # "found" / "unreadable" / "none" / "flag" / "made"
     reference_sha256: str | None = None
     reference_source: str | None = None
     plan: NamePlan | None = None
     extract: ExtractResult | None = None
-    plaintext_zip: str | None = None
+    plaintext_zip: str | None = None  # the original archive next to the .age, if any
     plaintext_zip_status: str = "absent"  # "matches" / "differs" / "absent"
+    source_folder: str | None = None  # encrypt-a-folder: the folder that was backed up
+    source_total: int = 0
+    source_problems: list[tuple[str, str]] = field(default_factory=list)
+    skipped_sources: list[tuple[str, str]] = field(default_factory=list)
     kept_at: str | None = None
-    fatal: m.Problem | None = None  # set when the drill couldn't finish
+    fatal: m.Problem | None = None
     cleanup_problem: m.Problem | None = None
     notes: list[str] = field(default_factory=list)
 
@@ -45,6 +52,8 @@ def failures(o: DrillOutcome) -> list[m.Problem]:
         out.append(m.unsafe_entries(len(o.plan.blocked)))
     if o.extract and o.extract.problems:
         out.append(m.extraction_problems(len(o.extract.problems)))
+    if o.source_problems:
+        out.append(m.restore_differs_from_original(len(o.source_problems)))
     if o.cleanup_problem:
         out.append(o.cleanup_problem)
     return out
@@ -58,6 +67,8 @@ def warnings(o: DrillOutcome) -> list[m.Problem]:
         out.append(m.no_server_hash())
     if o.plaintext_zip_status == "differs":
         out.append(m.plaintext_differs_from_backup(o.plaintext_zip or "the plaintext file"))
+    if o.skipped_sources:
+        out.append(m.files_not_backed_up(len(o.skipped_sources)))
     return out
 
 
@@ -81,27 +92,42 @@ def _summary(o: DrillOutcome) -> list[str]:
     lines = []
     if o.age_bin:
         lines.append(f"  age used ....... {o.age_bin}")
+    if o.action == "encrypt" and o.sha256:
+        lines.append(f"  encrypted ...... -> {o.backup_name}")
     if o.sha256:
         lines.append(f"  decrypt ........ ok (sha256 {o.sha256})")
     if o.reference_sha256 and o.sha256:
         match = "MATCHES" if not o.hash_mismatch else "DOES NOT MATCH"
-        lines.append(f"  server hash .... {match} ({o.reference_source})")
+        label = "fingerprint ...." if o.reference_status == "made" else "server hash ...."
+        lines.append(f"  {label} {match} ({o.reference_source})")
     if o.plaintext_zip_status == "matches":
         lines.append(f"  plaintext ...... {o.plaintext_zip} is identical to the backup's contents")
     if o.archive_format:
         lines.append(f"  format ......... {o.archive_format}")
     if o.extract:
         e = o.extract
-        lines.append(f"  entries ........ {e.files_verified}/{e.files_expected} files verified ({e.bytes_written:,} bytes)")
+        how = "checked in place (quick verify - nothing extracted)" if e.in_place else "verified"
+        lines.append(f"  entries ........ {e.files_verified}/{e.files_expected} files {how} ({e.bytes_written:,} bytes)")
         if e.long_paths:
             lines.append(f"  long paths ..... {e.long_paths} over 260 chars (handled)")
+    if o.source_folder and o.extract and not o.source_problems:
+        lines.append(f"  original ....... {o.source_total}/{o.source_total} files identical to {o.source_folder}")
+    if o.skipped_sources:
+        lines += _listing(f"{len(o.skipped_sources)} items NOT backed up",
+                          [f"{a}  [{why}]" for a, why in o.skipped_sources])
+    if o.source_problems:
+        lines += _listing(f"DIFFERENT FROM ORIGINAL ({len(o.source_problems)})",
+                          [f"{a}: {why}" for a, why in o.source_problems])
     if o.plan:
         p = o.plan
         if p.skipped_links:
             lines += _listing(f"{len(p.skipped_links)} links not restored (links are never created, for safety)",
                               [f"{a}  [{kind}]" for a, kind in p.skipped_links])
-        if p.renamed:
+        if p.renamed and not (o.extract and o.extract.in_place):
             lines += _listing(f"renamed {len(p.renamed)} entries so nothing was overwritten",
+                              [f"{a}  ->  {b}  [{why}]" for a, b, why in p.renamed])
+        elif p.renamed:
+            lines += _listing(f"{len(p.renamed)} entries would be renamed on restore so nothing is overwritten",
                               [f"{a}  ->  {b}  [{why}]" for a, b, why in p.renamed])
         if p.legacy_encoding:
             lines += _listing(f"{len(p.legacy_encoding)} names not marked UTF-8 (decoded as legacy, check they look right)",
@@ -120,9 +146,17 @@ def _summary(o: DrillOutcome) -> list[str]:
     return lines
 
 
+def _next_step(o: DrillOutcome) -> str:
+    if o.action == "restore":
+        return f"  - Your files are restored and verified in {o.kept_at}."
+    if o.source_folder:
+        return f"  - Backup verified. Upload {o.backup_name} to your cloud storage."
+    return f"  - Backup verified. Upload {o.backup_name} (and its .sha256, if you have one) to your cloud storage."
+
+
 def render(o: DrillOutcome) -> str:
     v = verdict(o)
-    lines = [f"RESTORE DRILL - {o.backup_name}   {v}", ""]
+    lines = [f"{TITLES.get(o.action, 'RESTORE DRILL')} - {o.backup_name}   {v}", ""]
     lines += _summary(o)
 
     lines += ["", "WHAT TO DO NEXT"]
@@ -130,7 +164,7 @@ def render(o: DrillOutcome) -> str:
         lines += [m.render(p) for p in failures(o)]
     else:
         lines += [m.render(p) for p in warnings(o)]
-        if o.plan and o.plan.renamed:
-            lines.append("  - Renamed entries above are only for this restore; the backup itself is unchanged.")
-        lines.append(f"  - Backup verified. Upload {o.backup_name} (and its .sha256, if you have one) to your cloud storage.")
+        if o.plan and o.plan.renamed and o.action != "restore":
+            lines.append("  - Renamed entries above only affect restores; the backup itself is unchanged.")
+        lines.append(_next_step(o))
     return "\n".join(lines)

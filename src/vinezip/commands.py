@@ -1,0 +1,268 @@
+"""One function per command: setup checks, run, report, log, clean-up offer."""
+from __future__ import annotations
+
+import argparse
+import os
+import shutil
+import sys
+import tempfile
+from datetime import date
+from pathlib import Path
+
+from . import drill, history
+from . import messages as m
+from .archive import detect_format
+from .cleanup import offer_cleanup
+from .decrypt import SHA256_RE, find_age, looks_like_age_file, sha256_file
+from .encrypt import EncryptError, KeyFileError, derive_recipients, encrypt_file, encrypt_folder, find_age_keygen
+from .report import FAIL, DrillOutcome, render, verdict
+from .tempfiles import remove_stale_tempdirs
+
+EXIT_OK, EXIT_FAIL, EXIT_SETUP = 0, 1, 2
+
+
+def setup_failed(problem: m.Problem) -> int:
+    print("vinezip couldn't start:\n", file=sys.stderr)
+    print(m.render(problem), file=sys.stderr)
+    return EXIT_SETUP
+
+
+def stopped(problem: m.Problem) -> int:
+    print(m.render(problem), file=sys.stderr)
+    return EXIT_FAIL
+
+
+# ---------- shared checks ----------
+
+def _check_tools_and_key(key: Path, need_keygen: bool = False) -> m.Problem | None:
+    if not key.is_file():
+        return m.key_not_found(str(key))
+    if not find_age() or (need_keygen and not find_age_keygen()):
+        return m.age_missing()
+    return None
+
+
+def _nearby_backups(path: Path) -> list[str]:
+    try:
+        return sorted(p.name for p in path.parent.glob("*.age"))
+    except OSError:
+        return []
+
+
+def _check_age_backup(age_file: Path) -> m.Problem | None:
+    if not age_file.is_file():
+        return m.backup_not_found(str(age_file), _nearby_backups(age_file))
+    try:
+        if not looks_like_age_file(age_file):
+            return m.unencrypted_backup(str(age_file)) if detect_format(age_file) else m.not_an_age_file(str(age_file))
+    except OSError as e:
+        return m.os_error(f"couldn't read {age_file}: {e.strerror}")
+    return None
+
+
+def _check_space(needed: int, where: str) -> m.Problem | None:
+    free = shutil.disk_usage(where).free
+    return m.not_enough_space(needed, free, where) if needed > free else None
+
+
+def _check_empty_folder(path: str | None) -> m.Problem | None:
+    if path and os.path.exists(path) and os.listdir(path):
+        return m.keep_folder_not_empty(path)
+    return None
+
+
+def _new_outcome(name: str, action: str, quick: bool = False) -> DrillOutcome:
+    outcome = DrillOutcome(backup_name=name, action=action, quick=quick, age_bin=find_age())
+    if stale := remove_stale_tempdirs():
+        outcome.notes.append(f"removed {stale} leftover temp folder(s) from an earlier interrupted run")
+    return outcome
+
+
+def _finish(args: argparse.Namespace, outcome: DrillOutcome, key: Path, age_file: Path,
+            plaintext: Path | None) -> int:
+    print()
+    print(render(outcome))
+    v = verdict(outcome)
+    if not getattr(args, "no_log", False):
+        _log(outcome, age_file, v)
+    offer_cleanup(key, plaintext, getattr(args, "delete_after", False), getattr(args, "no_delete", False),
+                  passed=v != FAIL)
+    return EXIT_FAIL if v == FAIL else EXIT_OK
+
+
+def _log(outcome: DrillOutcome, age_file: Path, v: str) -> None:
+    try:
+        age_sha = sha256_file(age_file) if age_file.is_file() else None
+    except OSError:
+        age_sha = None
+    files = outcome.extract.files_verified if outcome.extract else None
+    if err := history.append(outcome.action, age_file.name, v, age_sha, outcome.sha256, files):
+        print(f"(note: {err} - the check itself is unaffected)", file=sys.stderr)
+
+
+# ---------- verify ----------
+
+def cmd_verify(args: argparse.Namespace) -> int:
+    if args.keep:  # older spelling of "restore --to"
+        args.to = args.keep
+        return cmd_restore(args)
+    age_file, key = Path(args.backup).expanduser(), Path(args.key).expanduser()
+    problem = (_check_age_backup(age_file) or _check_tools_and_key(key)
+               or (m.bad_expected_hash() if args.expect_sha256 and not SHA256_RE.match(args.expect_sha256) else None)
+               or _check_space(age_file.stat().st_size, tempfile.gettempdir()))
+    if problem:
+        return setup_failed(problem)
+
+    outcome = _new_outcome(age_file.name, "verify", quick=args.quick)
+    drill.set_reference(outcome, age_file, args.expect_sha256)
+    mode = "Quick-verifying" if args.quick else "Running restore drill on"
+    print(f"{mode} {age_file.name} ...", flush=True)
+    drill.run(outcome, age_file, key, quick=args.quick)
+    plaintext = drill.check_plaintext(age_file, outcome)
+    return _finish(args, outcome, key, age_file, plaintext)
+
+
+# ---------- restore ----------
+
+def cmd_restore(args: argparse.Namespace) -> int:
+    age_file, key = Path(args.backup).expanduser(), Path(args.key).expanduser()
+    to = str(Path(args.to).expanduser())
+    problem = (_check_age_backup(age_file) or _check_tools_and_key(key) or _check_empty_folder(to)
+               or (m.bad_expected_hash() if args.expect_sha256 and not SHA256_RE.match(args.expect_sha256) else None)
+               or _check_space(age_file.stat().st_size, tempfile.gettempdir()))
+    if problem:
+        return setup_failed(problem)
+
+    outcome = _new_outcome(age_file.name, "restore")
+    drill.set_reference(outcome, age_file, args.expect_sha256)
+    print(f"Restoring {age_file.name} into {to} ...", flush=True)
+    drill.run(outcome, age_file, key, keep=to)
+    if outcome.fatal:
+        outcome.notes.append(f"restore failed - {to} may hold a partial restore")
+    return _finish(args, outcome, key, age_file, None)
+
+
+# ---------- encrypt ----------
+
+def cmd_encrypt(args: argparse.Namespace) -> int:
+    src, key = Path(args.source).expanduser(), Path(args.key).expanduser()
+    if not src.exists():
+        return setup_failed(m.source_not_found(str(src)))
+    if problem := _check_tools_and_key(key, need_keygen=True):
+        return setup_failed(problem)
+    if args.expect_sha256 and not SHA256_RE.match(args.expect_sha256):
+        return setup_failed(m.bad_expected_hash())
+    if src.is_dir():
+        return _encrypt_folder(args, src, key)
+
+    if looks_like_age_file(src):
+        return setup_failed(m.already_encrypted(str(src)))
+    if not detect_format(src):
+        return setup_failed(m.not_a_backup_source(str(src)))
+    dest = Path(args.output).expanduser() if args.output else src.with_name(src.name + ".age")
+    size = src.stat().st_size
+    if problem := (_check_target(dest) or _check_space(size, str(dest.parent.resolve()))
+                   or _check_space(size, tempfile.gettempdir())):
+        return setup_failed(problem)
+    recipients = _recipients(key)
+    if isinstance(recipients, m.Problem):
+        return setup_failed(recipients)
+
+    print(f"Encrypting {src.name} -> {dest.name} ...", flush=True)
+    try:
+        encrypt_file(find_age(), recipients, src, dest)
+    except EncryptError as e:
+        return stopped(m.encrypt_failed(str(e)))
+    except KeyboardInterrupt:
+        return stopped(m.interrupted())
+
+    outcome = _new_outcome(dest.name, "encrypt")
+    drill.set_reference(outcome, dest, args.expect_sha256)
+    print(f"Encrypted. Verifying {dest.name} restores ...", flush=True)
+    drill.run(outcome, dest, key)
+    plaintext = drill.check_plaintext(dest, outcome)
+    return _finish(args, outcome, key, dest, plaintext)
+
+
+def _encrypt_folder(args: argparse.Namespace, folder: Path, key: Path) -> int:
+    if not any(files for _, _, files in os.walk(folder)):
+        return setup_failed(m.empty_folder(str(folder)))
+    name = f"{folder.resolve().name or 'backup'}-{date.today().isoformat()}.tar.gz.age"
+    dest = Path(args.output).expanduser() if args.output else folder.resolve().parent / name
+    if problem := _check_target(dest):
+        return setup_failed(problem)
+    recipients = _recipients(key)
+    if isinstance(recipients, m.Problem):
+        return setup_failed(recipients)
+
+    print(f"Packing and encrypting {folder.name} -> {dest.name} ...", flush=True)
+    try:
+        packed = encrypt_folder(find_age(), recipients, folder, dest)
+    except EncryptError as e:
+        return stopped(m.encrypt_failed(str(e)))
+    except KeyboardInterrupt:
+        return stopped(m.interrupted())
+
+    outcome = _new_outcome(dest.name, "encrypt")
+    outcome.source_folder = str(folder)
+    outcome.skipped_sources = packed.skipped
+    outcome.reference_status, outcome.reference_source = "made", "taken while encrypting"
+    outcome.reference_sha256 = packed.tar_sha256
+    print(f"Encrypted. Verifying {dest.name} restores to match your folder ...", flush=True)
+    drill.run(outcome, dest, key)
+    if outcome.extract:
+        drill.compare_with_original(outcome, packed.files)
+    return _finish(args, outcome, key, dest, None)  # never offer to delete the original folder
+
+
+def _check_target(dest: Path) -> m.Problem | None:
+    if dest.exists():
+        return m.target_exists(str(dest))
+    if not dest.parent.is_dir():
+        return m.os_error(f"the output folder doesn't exist: {dest.parent}")
+    return None
+
+
+def _recipients(key: Path) -> list[str] | m.Problem:
+    try:
+        return derive_recipients(find_age_keygen(), key)
+    except KeyFileError:
+        return m.key_unreadable(str(key))
+
+
+# ---------- history / check ----------
+
+def cmd_history(args: argparse.Namespace) -> int:
+    records = history.read_all()
+    if not records:
+        print(f"No backups logged on this computer yet.\n(The log lives at {history.log_path()})")
+        return EXIT_OK
+    shown = list(reversed(records))[: args.limit]
+    print(f"{'WHEN':<17} {'ACTION':<8} {'VERDICT':<19} {'FILES':>6}  BACKUP")
+    for r in shown:
+        files = "" if r.get("files") is None else f"{r['files']:,}"
+        print(f"{history.local_time(r):<17} {r.get('action', '?'):<8} {r.get('verdict', '?'):<19} {files:>6}  {r.get('backup', '?')}")
+    if len(records) > len(shown):
+        print(f"... {len(records) - len(shown)} older entries (use --limit)")
+    print(f"\nLog: {history.log_path()}")
+    return EXIT_OK
+
+
+def cmd_check(args: argparse.Namespace) -> int:
+    path = Path(args.backup).expanduser()
+    if not path.is_file():
+        return setup_failed(m.backup_not_found(str(path), _nearby_backups(path)))
+    print(f"Fingerprinting {path.name} ...", flush=True)
+    sha = sha256_file(path)
+    matches = history.find_by_age_sha256(sha)
+    if not matches:
+        print(f"\nNOT IN YOUR LOG - this exact file was never checked on this computer.\n"
+              f"  sha256 {sha}\n"
+              f"  If you expected a match, the file may have changed (e.g. in cloud storage).\n"
+              f"  Run: vinezip verify \"{path}\" --key <key.txt>")
+        return EXIT_FAIL
+    last = matches[-1]
+    good = last.get("verdict") != FAIL
+    print(f"\n{'MATCH' if good else 'MATCH - BUT IT FAILED'} - identical to the backup you checked on "
+          f"{history.local_time(last)} ({last.get('action')}: {last.get('verdict')}).\n  sha256 {sha}")
+    return EXIT_OK if good else EXIT_FAIL

@@ -12,7 +12,8 @@ from pathlib import Path
 from unittest import mock
 
 from helpers import make_tar_gz, make_zip, realistic_entries
-from vinezip.cli import TEMP_PREFIX, main
+from vinezip.cli import main
+from vinezip.tempfiles import TEMP_PREFIX
 from vinezip.extract import os_path
 
 HAVE_AGE = bool(shutil.which("age") and shutil.which("age-keygen"))
@@ -30,6 +31,8 @@ class RestoreDrill(unittest.TestCase):
         self.sandbox_temp = self.root / "systemp"
         self.sandbox_temp.mkdir()
         self._old_tempdir, tempfile.tempdir = tempfile.tempdir, str(self.sandbox_temp)
+        self._env = mock.patch.dict(os.environ, {"VINEZIP_HOME": str(self.root / "vzhome")})
+        self._env.start()
 
         self.key = self.root / "key.txt"
         subprocess.run(["age-keygen", "-o", str(self.key)], check=True, capture_output=True)
@@ -37,6 +40,7 @@ class RestoreDrill(unittest.TestCase):
                                         capture_output=True, text=True).stdout.strip()
 
     def tearDown(self):
+        self._env.stop()
         tempfile.tempdir = self._old_tempdir
         shutil.rmtree(os_path(self.tmp), ignore_errors=True)
 
@@ -230,14 +234,14 @@ class RestoreDrill(unittest.TestCase):
 
     def test_age_not_installed(self):
         age_path, _ = self.encrypt([("a.txt", b"a")])
-        with mock.patch("vinezip.cli.find_age", return_value=None):
+        with mock.patch("vinezip.commands.find_age", return_value=None):
             code, out = self.run_cli(age_path, "--key", self.key)
         self.assertEqual(code, 2)
         self.assertIn("age is not installed", out)
 
     def test_unexpected_error_is_friendly_and_cleans_up(self):
         age_path, _ = self.encrypt([("a.txt", b"a")])
-        with mock.patch("vinezip.cli.extract_and_verify", side_effect=RuntimeError("boom")):
+        with mock.patch("vinezip.drill.extract_and_verify", side_effect=RuntimeError("boom")):
             code, out = self.run_cli(age_path, "--key", self.key, "--no-delete")
         self.assertEqual(code, 1)
         self.assertIn("Unexpected error", out)

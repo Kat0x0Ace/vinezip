@@ -1,4 +1,5 @@
-"""Extract an archive according to a NamePlan, then verify everything that landed on disk."""
+"""Extract an archive according to a NamePlan and verify everything that landed on disk — or, for
+quick verify, check every file's contents without writing anything."""
 from __future__ import annotations
 
 import gzip
@@ -28,6 +29,8 @@ class ExtractResult:
     dirs: int = 0
     bytes_written: int = 0
     long_paths: int = 0
+    in_place: bool = False  # True for quick verify: contents checked, nothing written
+    digests: dict[str, str] = field(default_factory=dict)  # entry name -> SHA-256 of verified content
     problems: list[tuple[str, str]] = field(default_factory=list)  # (entry name, what went wrong)
 
 
@@ -65,6 +68,29 @@ def _target_path(dest_abs: str, parts: tuple[str, ...]) -> str | None:
     full = os.path.join(dest_abs, *parts)
     # Defense in depth: the planner already blocked escapes, but never write outside dest.
     return full if os.path.commonpath([dest_abs, os.path.abspath(full)]) == dest_abs else None
+
+
+def copy_and_check(stream, entry: Entry, out=None) -> tuple[str, int] | str:
+    """Read one entry fully (writing to `out` if given), checking size and — for zip — CRC-32.
+    Returns (sha256, size) on success or a problem description."""
+    sha, crc, size = hashlib.sha256(), 0, 0
+    try:
+        with stream:
+            while chunk := stream.read(CHUNK):
+                if out is not None:
+                    out.write(chunk)
+                sha.update(chunk)
+                crc = zlib.crc32(chunk, crc)
+                size += len(chunk)
+    except zipfile.BadZipFile as e:
+        return f"archive checksum failed: {e}"
+    except OSError as e:
+        return f"read failed: {e.strerror or e}"
+    if size != entry.size:
+        return f"size mismatch: archive says {entry.size:,} bytes, got {size:,}"
+    if entry.crc is not None and crc != entry.crc:
+        return "checksum mismatch against the archive"
+    return sha.hexdigest(), size
 
 
 def extract_and_verify(archive: ZipArchive | TarGzArchive, plan: NamePlan, dest: str) -> ExtractResult:
@@ -119,6 +145,7 @@ def extract_and_verify(archive: ZipArchive | TarGzArchive, plan: NamePlan, dest:
             result.problems.append((entry.name, f"could not re-read from disk: {e.strerror}"))
             continue
         result.files_verified += 1
+        result.digests[entry.name] = digest
 
     result.files_on_disk = _count_files(dest_abs)
     if result.files_on_disk != result.files_written:
@@ -129,24 +156,41 @@ def extract_and_verify(archive: ZipArchive | TarGzArchive, plan: NamePlan, dest:
 
 
 def _write_one(stream, entry: Entry, full: str) -> tuple[str, int] | str:
-    """Copy one entry to disk. Returns (sha256, size) on success or a problem description."""
-    sha, crc, size = hashlib.sha256(), 0, 0
     try:
         os.makedirs(os_path(os.path.dirname(full)), exist_ok=True)
-        with stream, open(os_path(full), "xb") as out:
-            while chunk := stream.read(CHUNK):
-                out.write(chunk)
-                sha.update(chunk)
-                crc = zlib.crc32(chunk, crc)
-                size += len(chunk)
+        out = open(os_path(full), "xb")
     except FileExistsError:
+        stream.close()
         return "target already exists - would have overwritten another file"
-    except zipfile.BadZipFile as e:
-        return f"archive checksum failed: {e}"
     except OSError as e:
+        stream.close()
         return f"extract failed: {e.strerror or e}"
-    if size != entry.size:
-        return f"size mismatch: archive says {entry.size:,} bytes, got {size:,}"
-    if entry.crc is not None and crc != entry.crc:
-        return "checksum mismatch against the archive"
-    return sha.hexdigest(), size
+    with out:
+        return copy_and_check(stream, entry, out)
+
+
+def check_in_place(archive: ZipArchive | TarGzArchive, plan: NamePlan) -> ExtractResult:
+    """Quick verify: read every file's contents and check size/CRC, without writing anything."""
+    result = ExtractResult(in_place=True)
+    entries = archive.entries
+    result.files_expected = sum(1 for e, t in zip(entries, plan.targets) if t is not None and e.kind == "file")
+    try:
+        for index, stream in archive.iter_files():
+            entry = entries[index]
+            if plan.targets[index] is None:
+                stream.close()
+                continue
+            record_check(result, entry, copy_and_check(stream, entry))
+    except READ_ERRORS as e:
+        result.problems.append(("(whole archive)", f"reading stopped: {type(e).__name__}: {e}"))
+    return result
+
+
+def record_check(result: ExtractResult, entry: Entry, outcome: tuple[str, int] | str) -> None:
+    if isinstance(outcome, str):
+        result.problems.append((entry.name, outcome))
+        return
+    digest, size = outcome
+    result.files_verified += 1
+    result.bytes_written += size
+    result.digests[entry.name] = digest

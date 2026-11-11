@@ -1,21 +1,20 @@
 # vinezip
 
-A restore drill for [age](https://github.com/FiloSottile/age)-encrypted zip backups. One command proves a
-backup can actually be restored: it decrypts, test-extracts every file, verifies each checksum, compares
-against a server-made SHA-256, cleans up all plaintext, and prints **PASS**, **PASS WITH WARNINGS** or **FAIL**
-with clear next steps.
+Encrypt backups with [age](https://github.com/FiloSottile/age) and **prove they restore**. Every run decrypts,
+test-extracts every file, verifies each checksum, cleans up all plaintext, and prints **PASS**, **PASS WITH
+WARNINGS** or **FAIL** with clear next steps.
 
-Fully offline. The key is only ever handed to `age` by path — vinezip never reads it.
+Fully offline. The key file is only ever handed to `age` / `age-keygen` by path — vinezip never reads it.
 
 ## What it handles that common extractors don't
 - Emoji / Unicode names (Windows `tar.exe` rejects them)
 - Paths over 260 characters (Explorer can't extract them)
 - Names differing only by letter case (`demo-app/` vs `Demo-App/`) — Windows and macOS merge these and files
   silently overwrite each other. vinezip renames the second one and tells you.
-- Unsafe entries (`../`, absolute paths) are blocked and fail the drill.
+- Unsafe entries (`../`, absolute paths) are blocked and fail the check. Links are never created.
 
 ## Setup
-Requires Python 3.12+ and `age`.
+Requires Python 3.12+ and `age` (which includes `age-keygen`).
 
 **Windows (PowerShell)**
 ```powershell
@@ -31,30 +30,41 @@ cd <this repo>
 python3 -m venv .venv
 .venv/bin/pip install -e .
 ```
+On Mac, use `.venv/bin/python -m vinezip` wherever this README says `python -m vinezip`.
 
-## Usage
-**Windows**
-```powershell
-python -m vinezip "$HOME\Downloads\backup-<date>.zip.age" --key "$HOME\Downloads\key.txt"
-```
-**Mac**
-```bash
-.venv/bin/python -m vinezip ~/Downloads/backup-<date>.zip.age --key ~/Downloads/key.txt
-```
+## Commands
 
-If `backup-<date>.zip.sha256` (output of `sha256sum` on the server) sits next to the `.age`, it is checked
+| Command | What it does |
+|---|---|
+| `python -m vinezip encrypt <backup.zip / backup.tar.gz / folder> --key key.txt` | Encrypt, then verify it restores. Your public key is derived from the key file. A folder is packed and encrypted in one stream (no unencrypted archive on disk) and the restore is compared with your original files, byte for byte. |
+| `python -m vinezip verify <backup.age> --key key.txt` | Prove an encrypted backup restores (full test-restore into a private temp folder). `vinezip <backup.age> --key …` does the same. |
+| `python -m vinezip verify <backup.age> --key key.txt --quick` | Check every file's contents without extracting them. tar.gz is fully streamed — nothing unencrypted touches the disk; zip needs the decrypted archive briefly in a private temp folder. |
+| `python -m vinezip restore <backup.age> --key key.txt --to <folder>` | Decrypt and extract into a new/empty folder, verified. |
+| `python -m vinezip history` | Show the local backup log. |
+| `python -m vinezip check <backup.age>` | Is this exact file one you already verified? Use it after downloading a backup from cloud storage. |
+
+Encrypting never overwrites: an existing `.age` is refused, and a failed or cancelled run never leaves a
+half-written file behind.
+
+If `backup-<date>.zip.sha256` (output of `sha256sum` on the server) sits next to the backup, it is checked
 automatically. If the original `backup-<date>.zip` is there too, vinezip confirms it's identical and, after a
-pass, offers to delete it together with the key file.
+pass, offers to delete it together with the key file. An original *folder* is never offered for deletion.
 
 | Flag | Meaning |
 |---|---|
 | `--expect-sha256 HASH` | compare against this hash instead of a `.sha256` file |
-| `--keep FOLDER` | restore into a new/empty folder and keep the files |
-| `--delete-after` | after a pass, delete key + verified plaintext zip without asking |
+| `--output FILE` | `encrypt`: where to write the `.age` file |
+| `--delete-after` | after a pass, delete key + verified plaintext without asking |
 | `--no-delete` | never offer to delete anything |
+| `--no-log` | don't record this run in the local backup log |
 | `--debug` | show full technical detail for unexpected errors |
 
 Exit codes: `0` pass, `1` fail, `2` couldn't start (setup problem).
+
+## The local backup log
+Kept on this computer only (`%LOCALAPPDATA%\vinezip` on Windows, `~/Library/Application Support/vinezip` on
+Mac, `~/.local/share/vinezip` on Linux). Each run records the time, action, backup **file name**, fingerprints,
+verdict and file count. It never records paths, key files, or the names of files inside backups.
 
 ## Tests
 ```

@@ -23,6 +23,57 @@ def make_zip(path: Path, entries: list[tuple[str, bytes]]) -> Path:
     return path
 
 
+class AgeTestCase:
+    """Mixin for end-to-end tests: throwaway age key, sandboxed temp + log folders, CLI runner.
+    Use as:  class T(AgeTestCase, unittest.TestCase)."""
+
+    def setUp(self):
+        import os, shutil, subprocess, tempfile
+        from unittest import mock
+        if not (shutil.which("age") and shutil.which("age-keygen")):
+            if os.environ.get("VINEZIP_REQUIRE_AGE") == "1":
+                self.fail("VINEZIP_REQUIRE_AGE=1 but age / age-keygen are not on PATH")
+            self.skipTest("age / age-keygen not installed")
+        self.tmp = tempfile.mkdtemp()
+        self.root = Path(self.tmp)
+        self.sandbox_temp = self.root / "systemp"
+        self.sandbox_temp.mkdir()
+        self._old_tempdir, tempfile.tempdir = tempfile.tempdir, str(self.sandbox_temp)
+        self._env = mock.patch.dict(os.environ, {"VINEZIP_HOME": str(self.root / "vzhome")})
+        self._env.start()
+        self.key = self.root / "key.txt"
+        subprocess.run(["age-keygen", "-o", str(self.key)], check=True, capture_output=True)
+        self.recipient = subprocess.run(["age-keygen", "-y", str(self.key)], check=True,
+                                        capture_output=True, text=True).stdout.strip()
+
+    def tearDown(self):
+        import shutil, tempfile
+        from vinezip.extract import os_path
+        self._env.stop()
+        tempfile.tempdir = self._old_tempdir
+        shutil.rmtree(os_path(self.tmp), ignore_errors=True)
+
+    def run_cli(self, *args):
+        import contextlib
+        from vinezip.cli import main
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = main([*map(str, args)])
+        text = out.getvalue() + err.getvalue()
+        self.assertNotIn("Traceback", text)
+        return code, text
+
+    def age_encrypt(self, src: Path) -> Path:
+        import subprocess
+        dest = src.with_name(src.name + ".age")
+        subprocess.run(["age", "-r", self.recipient, "-o", str(dest), str(src)], check=True)
+        return dest
+
+    def assert_no_plaintext_left(self):
+        from vinezip.tempfiles import TEMP_PREFIX
+        self.assertEqual([p.name for p in self.sandbox_temp.iterdir() if p.name.startswith(TEMP_PREFIX)], [])
+
+
 def make_tar_gz(path: Path, entries: list[tuple[str, bytes]], symlinks: dict[str, str] | None = None,
                 prefix: str = "./") -> Path:
     """pax-format tar.gz like a Linux server makes, with a ./ root entry and optional symlinks."""

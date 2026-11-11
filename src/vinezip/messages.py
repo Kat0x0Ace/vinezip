@@ -195,3 +195,66 @@ def plaintext_differs_from_backup(name: str) -> Problem:
                    ("If you re-downloaded it after encrypting, encrypt the new one and run vinezip again.",
                     "Otherwise keep both files and investigate before uploading."),
                    "The .age file itself restored fine.")
+
+
+# ---- encrypting ----
+
+def source_not_found(path: str) -> Problem:
+    return Problem("Nothing to encrypt there", f"there is no file or folder at {path}",
+                   ("Check the path in your command (drag the file into the terminal to paste its exact path).",
+                    "Run the command again."), NOTHING_CHANGED)
+
+
+def already_encrypted(path: str) -> Problem:
+    return Problem("This backup is already encrypted", f"{path} is an .age file.",
+                   ("To check it restores, use:  vinezip verify <file> --key <key.txt>",), NOTHING_CHANGED)
+
+
+def not_a_backup_source(path: str) -> Problem:
+    return Problem("vinezip can't encrypt this file",
+                   f"{path} isn't a .zip or .tar.gz backup.",
+                   ("Choose the .zip / .tar.gz backup you downloaded, or a folder to back up.",
+                    "Run the command again."), NOTHING_CHANGED)
+
+
+def empty_folder(path: str) -> Problem:
+    return Problem("That folder is empty", f"{path} has no files to back up.",
+                   ("Check you picked the right folder.",), NOTHING_CHANGED)
+
+
+def target_exists(path: str) -> Problem:
+    return Problem("An encrypted copy already exists", f"{path} is already there, and vinezip never overwrites files.",
+                   ("If it's an old copy you don't need, delete or rename it.",
+                    "If it's the one you want, check it instead:  vinezip verify <that file> --key <key.txt>"),
+                   NOTHING_CHANGED)
+
+
+def key_unreadable(path: str) -> Problem:
+    return Problem("Couldn't get your public key from the key file",
+                   f"{path} doesn't look like an age key file vinezip can use.",
+                   ("Make sure it's your age key file (the line with the key starts with AGE-SECRET-KEY-).",
+                    "Passphrase-protected key files aren't supported for encrypting yet - use the plain key file.",
+                    "Run the command again."), NOTHING_CHANGED)
+
+
+def encrypt_failed(detail: str) -> Problem:
+    return Problem("Encryption didn't finish", f"{detail}. No .age file was created.",
+                   ("Check the drive has free space and isn't disconnected.",
+                    "Run the same command again."),
+                   "Your original files weren't touched.")
+
+
+def files_not_backed_up(count: int) -> Problem:
+    return Problem(f"{count} items are NOT in this backup",
+                   "they're links, special files, or files vinezip wasn't allowed to read (see the list above).",
+                   ("If any of them matter, close programs that might be using them and encrypt again.",
+                    "Links are never followed on purpose - they can point outside the folder."),
+                   "Everything else was backed up and verified.")
+
+
+def restore_differs_from_original(count: int) -> Problem:
+    return Problem(f"{count} restored files don't match the originals",
+                   "the backup decrypted, but what came out isn't identical to the files in your folder (see the list above).",
+                   ("Close programs that might be editing those files.",
+                    "Delete the new .age file and encrypt the folder again."),
+                   DONT_UPLOAD)
