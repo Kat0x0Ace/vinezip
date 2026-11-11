@@ -1,6 +1,8 @@
 """Builders for synthetic test archives. Tests never touch real backups or real keys."""
 from __future__ import annotations
 
+import io
+import tarfile
 import warnings
 import zipfile
 from pathlib import Path
@@ -19,6 +21,28 @@ def make_zip(path: Path, entries: list[tuple[str, bytes]]) -> Path:
             for name, data in entries:
                 zf.writestr(name, data)
     return path
+
+
+def make_tar_gz(path: Path, entries: list[tuple[str, bytes]], symlinks: dict[str, str] | None = None,
+                prefix: str = "./") -> Path:
+    """pax-format tar.gz like a Linux server makes, with a ./ root entry and optional symlinks."""
+    with tarfile.open(path, "w:gz", format=tarfile.PAX_FORMAT) as tf:
+        root = tarfile.TarInfo(prefix or ".")
+        root.type = tarfile.DIRTYPE
+        tf.addfile(root)
+        for name, data in entries:
+            info = tarfile.TarInfo(prefix + name)
+            info.size = len(data)
+            tf.addfile(info, io.BytesIO(data))
+        for name, target in (symlinks or {}).items():
+            link = tarfile.TarInfo(prefix + name)
+            link.type, link.linkname = tarfile.SYMTYPE, target
+            tf.addfile(link)
+    return path
+
+
+def make_archive(fmt: str, path: Path, entries: list[tuple[str, bytes]]) -> Path:
+    return make_zip(path, entries) if fmt == "zip" else make_tar_gz(path, entries)
 
 
 def realistic_entries() -> list[tuple[str, bytes]]:

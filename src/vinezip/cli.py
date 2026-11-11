@@ -10,10 +10,10 @@ import sys
 import tempfile
 import time
 import traceback
-import zipfile
 from pathlib import Path
 
 from . import messages as m
+from .archive import ArchiveError, detect_format, open_archive
 from .decrypt import SHA256_RE, DecryptError, decrypt, find_age, find_reference_hash, looks_like_age_file, sha256_file
 from .extract import check_free_space, extract_and_verify, os_path
 from .names import plan_names
@@ -31,7 +31,7 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
         prog="vinezip",
         description="Restore drill: decrypt an age-encrypted zip backup, test-extract it, verify every file, clean up.",
     )
-    p.add_argument("backup", help="path to the .zip.age backup")
+    p.add_argument("backup", help="path to the .zip.age or .tar.gz.age backup")
     p.add_argument("--key", required=True, help="path to your age identity file (e.g. key.txt)")
     p.add_argument("--expect-sha256", metavar="HASH",
                    help="SHA-256 of the zip as made on the server (otherwise a .sha256 sidecar is looked for)")
@@ -39,7 +39,7 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
                    help="restore into this new/empty folder and keep the files, instead of deleting them")
     cleanup = p.add_mutually_exclusive_group()
     cleanup.add_argument("--delete-after", action="store_true",
-                         help="after a pass, delete the key file and verified plaintext zip without asking")
+                         help="after a pass, delete the key file and verified plaintext backup without asking")
     cleanup.add_argument("--no-delete", action="store_true", help="never offer to delete anything")
     p.add_argument("--debug", action="store_true", help="show full technical detail if something unexpected fails")
     return p.parse_args(argv)
@@ -99,6 +99,8 @@ def check_setup(args: argparse.Namespace, age_file: Path, key: Path) -> m.Proble
         return m.backup_not_found(str(age_file), nearby_backups(age_file))
     try:
         if not looks_like_age_file(age_file):
+            if detect_format(age_file):
+                return m.unencrypted_backup(str(age_file))
             return m.not_an_age_file(str(age_file))
     except OSError as e:
         return m.os_error(f"couldn't read {age_file}: {e.strerror}")
@@ -122,24 +124,28 @@ def check_setup(args: argparse.Namespace, age_file: Path, key: Path) -> m.Proble
 def run_drill(age_file: Path, key: Path, outcome: DrillOutcome, keep: str | None) -> None:
     work = tempfile.mkdtemp(prefix=TEMP_PREFIX)
     try:
-        zip_path = Path(work) / "backup.zip"
-        decrypt(outcome.age_bin, age_file, key, zip_path)
-        outcome.sha256 = sha256_file(zip_path)
-        with zipfile.ZipFile(zip_path) as zf:
-            infos = zf.infolist()
-            outcome.plan = plan_names(infos)
+        decrypted = Path(work) / "decrypted"
+        decrypt(outcome.age_bin, age_file, key, decrypted)
+        outcome.sha256 = sha256_file(decrypted)
+        archive = open_archive(decrypted)
+        try:
+            outcome.archive_format = archive.format
+            archive.verify_container()
+            outcome.plan = plan_names(archive.entries)
             dest = keep or os.path.join(work, "restore")
             os.makedirs(dest, exist_ok=True)
-            if short := check_free_space(infos, dest):
+            if short := check_free_space(archive.entries, dest):
                 outcome.fatal = m.not_enough_space(*short, dest)
                 return
-            outcome.extract = extract_and_verify(zf, outcome.plan, dest)
+            outcome.extract = extract_and_verify(archive, outcome.plan, dest)
             if keep:
                 outcome.kept_at = os.path.abspath(keep)
+        finally:
+            archive.close()  # must close before the temp folder can be deleted on Windows
     except DecryptError:
         outcome.fatal = m.decrypt_failed(age_file.name, key.name)
-    except zipfile.BadZipFile as e:
-        outcome.fatal = m.not_a_zip(str(e))
+    except ArchiveError as e:
+        outcome.fatal = m.not_an_archive(str(e))
     except OSError as e:
         outcome.fatal = m.os_error(f"{e.strerror or e} ({e.filename or 'unknown file'})")
     except KeyboardInterrupt:
@@ -149,11 +155,11 @@ def run_drill(age_file: Path, key: Path, outcome: DrillOutcome, keep: str | None
             outcome.cleanup_problem = m.cleanup_failed(work, err)
 
 
-def check_plaintext_zip(age_file: Path, outcome: DrillOutcome) -> Path | None:
-    """If the original zip sits next to the .age, confirm it's identical to what the backup holds.
-    Only a proven-identical zip is ever offered for deletion."""
+def check_plaintext(age_file: Path, outcome: DrillOutcome) -> Path | None:
+    """If the original archive (.zip / .tar.gz) sits next to the .age, confirm it's identical to what
+    the backup holds. Only a proven-identical file is ever offered for deletion."""
     candidate = age_file.with_suffix("")
-    if age_file.suffix != ".age" or candidate.suffix != ".zip" or not candidate.is_file() or not outcome.sha256:
+    if age_file.suffix != ".age" or not candidate.is_file() or not outcome.sha256:
         return None
     outcome.plaintext_zip = candidate.name
     try:
@@ -166,12 +172,12 @@ def check_plaintext_zip(age_file: Path, outcome: DrillOutcome) -> Path | None:
 
 # ---- deleting the key and plaintext ----
 
-def offer_cleanup(key: Path, zip_path: Path | None, args: argparse.Namespace, passed: bool) -> None:
+def offer_cleanup(key: Path, plaintext: Path | None, args: argparse.Namespace, passed: bool) -> None:
     items: list[tuple[Path, str]] = []
     if key.exists():
         items.append((key, "your password manager keeps the master copy"))
-    if passed and zip_path and zip_path.exists():
-        items.append((zip_path, "plaintext - the verified .age backup contains it"))
+    if passed and plaintext and plaintext.exists():
+        items.append((plaintext, "plaintext - the verified .age backup contains it"))
     if not items or args.no_delete:
         _remind(items)
         return
@@ -243,10 +249,10 @@ def _run(args: argparse.Namespace) -> int:
     run_drill(age_file, key, outcome, args.keep)
     if args.keep and outcome.fatal:
         outcome.notes.append(f"drill failed - {args.keep} may hold a partial restore")
-    zip_path = check_plaintext_zip(age_file, outcome)
+    plaintext = check_plaintext(age_file, outcome)
 
     print()
     print(render(outcome))
     v = verdict(outcome)
-    offer_cleanup(key, zip_path, args, passed=v != FAIL)
+    offer_cleanup(key, plaintext, args, passed=v != FAIL)
     return EXIT_FAIL if v == FAIL else EXIT_OK

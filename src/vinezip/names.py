@@ -9,10 +9,10 @@ from __future__ import annotations
 
 import re
 import unicodedata
-import zipfile
 from dataclasses import dataclass, field
 
-UTF8_FLAG = 0x800
+from .archive import Entry
+
 ILLEGAL_CHARS = re.compile(r'[<>:"|?*\\\x00-\x1f]')
 RESERVED_NAMES = (
     {"CON", "PRN", "AUX", "NUL"}
@@ -24,10 +24,11 @@ DRIVE_PREFIX = re.compile(r"^[A-Za-z]:")
 
 @dataclass
 class NamePlan:
-    """targets[i] is the relative disk path (tuple of parts) for infos[i], or None if blocked."""
+    """targets[i] is the relative disk path (tuple of parts) for entries[i], or None if not extracted."""
 
     targets: list[tuple[str, ...] | None] = field(default_factory=list)
-    blocked: list[tuple[str, str]] = field(default_factory=list)  # (entry name, reason)
+    blocked: list[tuple[str, str]] = field(default_factory=list)  # (entry name, reason) - fails the drill
+    skipped_links: list[tuple[str, str]] = field(default_factory=list)  # (entry name, kind) - links never created
     renamed: list[tuple[str, str, str]] = field(default_factory=list)  # (entry name, new path, reasons)
     legacy_encoding: list[str] = field(default_factory=list)
 
@@ -48,6 +49,9 @@ def sanitize_component(part: str) -> tuple[str, list[str]]:
     """Make one path component storable on Windows/macOS. Returns (new_part, reasons_changed)."""
     reasons = []
     new = part
+    if any(0xD800 <= ord(c) <= 0xDFFF for c in new):  # bytes that weren't valid UTF-8 in the archive
+        new = "".join("_" if 0xD800 <= ord(c) <= 0xDFFF else c for c in new)
+        reasons.append("undecodable characters")
     if ILLEGAL_CHARS.search(new):
         new = ILLEGAL_CHARS.sub("_", new)
         reasons.append("illegal character")
@@ -81,27 +85,34 @@ def with_suffix(part: str, label: str, is_file: bool) -> str:
     return f"{part} ({label})"
 
 
-def plan_names(infos: list[zipfile.ZipInfo]) -> NamePlan:
+def plan_names(entries: list[Entry]) -> NamePlan:
     plan = NamePlan()
     disk_for_prefix: dict[tuple[str, ...], tuple[str, ...]] = {}  # original prefix -> disk prefix
     owner: dict[tuple[tuple[str, ...], str], tuple[str, ...]] = {}  # (disk parent, key) -> original prefix
     seen_full: dict[tuple[str, ...], int] = {}
 
-    for info in infos:
-        name = info.filename
-        if not (info.flag_bits & UTF8_FLAG) and not name.isascii():
+    for entry in entries:
+        name = entry.name
+        if not entry.utf8_flagged and not name.isascii():
             plan.legacy_encoding.append(name)
 
         reason = unsafe_reason(name)
-        raw_parts = tuple(p for p in name.split("/") if p)
+        raw_parts = tuple(p for p in name.split("/") if p not in ("", "."))  # tar paths often start with ./
         if reason is None and not raw_parts:
+            if entry.is_dir:  # the archive's own root folder ("./") - nothing to create
+                plan.targets.append(None)
+                continue
             reason = "empty name"
         if reason:
             plan.blocked.append((name, reason))
             plan.targets.append(None)
             continue
+        if entry.kind not in ("file", "dir"):
+            plan.skipped_links.append((name, entry.kind))  # never create links: they can point anywhere
+            plan.targets.append(None)
+            continue
 
-        is_dir = info.is_dir()
+        is_dir = entry.is_dir
         dup_index = seen_full.get(raw_parts, 0)
         seen_full[raw_parts] = dup_index + 1
         is_dup_file = dup_index > 0 and not is_dir

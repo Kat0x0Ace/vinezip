@@ -62,9 +62,17 @@ def backup_not_found(path: str, nearby: list[str]) -> Problem:
 def not_an_age_file(path: str) -> Problem:
     return Problem("This isn't an age-encrypted file",
                    f"{path} doesn't start like an age file, so it's either the wrong file or damaged.",
-                   ("Make sure you pointed vinezip at the .zip.age file, not the .zip.",
-                    "If it is the .age file, encrypt the zip again with your age -r command.",
+                   ("Make sure you pointed vinezip at the .age file.",
+                    "If it is the .age file, encrypt the backup again with your age -r command.",
                     "Run vinezip again."))
+
+
+def unencrypted_backup(path: str) -> Problem:
+    return Problem("This backup isn't encrypted yet",
+                   f"{path} is a plain archive. vinezip checks the encrypted .age copy you'll upload.",
+                   ("Encrypt it: age -r <your public key> -o <file>.age <file>",
+                    "Run vinezip on the new .age file."),
+                   NOTHING_CHANGED)
 
 
 def key_not_found(path: str) -> Problem:
@@ -96,10 +104,10 @@ def decrypt_failed(age_file: str, key_file: str) -> Problem:
                     "Run vinezip again."))
 
 
-def not_a_zip(detail: str) -> Problem:
-    return Problem("The decrypted backup isn't a valid zip",
-                   f"it decrypted, but the contents aren't a readable zip ({detail}).",
-                   ("Download the zip from the server again with scp.",
+def not_an_archive(detail: str) -> Problem:
+    return Problem("The decrypted backup isn't a readable archive",
+                   f"it decrypted, but the contents failed to read ({detail}).",
+                   ("Download the backup from the server again with scp.",
                     "Make a fresh .sha256 with the ssh sha256sum command, then encrypt again.",
                     "Run vinezip again."))
 
@@ -124,8 +132,8 @@ def sidecar_unreadable(path: str) -> Problem:
 
 def no_server_hash() -> Problem:
     return Problem("No server fingerprint to compare against",
-                   "no <backup>.zip.sha256 file was found next to the .age file, so the download itself wasn't verified.",
-                   ("Next time, after scp, run the ssh sha256sum command to save the .sha256 next to the zip.",),
+                   "no <backup>.sha256 file was found next to the .age file, so the download itself wasn't verified.",
+                   ("Next time, after scp, run the ssh sha256sum command to save the .sha256 next to the backup.",),
                    "The backup itself restored fine - this only affects the download check.")
 
 
@@ -180,10 +188,10 @@ def unexpected(detail: str) -> Problem:
                    f"Temporary plaintext was cleaned up. {DONT_UPLOAD}")
 
 
-def zip_differs_from_backup(zip_name: str) -> Problem:
-    return Problem("Plaintext zip doesn't match the backup",
-                   f"{zip_name} next to the .age file is NOT the same as what's inside the backup, "
+def plaintext_differs_from_backup(name: str) -> Problem:
+    return Problem("Plaintext file doesn't match the backup",
+                   f"{name} next to the .age file is NOT the same as what's inside the backup, "
                    "so vinezip won't offer to delete it.",
-                   ("If you re-downloaded the zip after encrypting, encrypt the new one and run vinezip again.",
+                   ("If you re-downloaded it after encrypting, encrypt the new one and run vinezip again.",
                     "Otherwise keep both files and investigate before uploading."),
                    "The .age file itself restored fine.")

@@ -1,18 +1,22 @@
-"""Extract a zip according to a NamePlan, then verify everything that landed on disk."""
+"""Extract an archive according to a NamePlan, then verify everything that landed on disk."""
 from __future__ import annotations
 
+import gzip
+import hashlib
 import os
 import shutil
-import stat
 import sys
+import tarfile
 import zipfile
 import zlib
 from dataclasses import dataclass, field
 
+from .archive import Entry, TarGzArchive, ZipArchive
 from .names import NamePlan
 
 WINDOWS_MAX_PATH = 260
 CHUNK = 1 << 20
+READ_ERRORS = (OSError, zipfile.BadZipFile, tarfile.TarError, gzip.BadGzipFile, zlib.error, EOFError)
 
 
 @dataclass
@@ -24,7 +28,6 @@ class ExtractResult:
     dirs: int = 0
     bytes_written: int = 0
     long_paths: int = 0
-    symlinks: int = 0
     problems: list[tuple[str, str]] = field(default_factory=list)  # (entry name, what went wrong)
 
 
@@ -39,80 +42,81 @@ def os_path(path: str) -> str:
     return "\\\\?\\" + path
 
 
-def is_symlink_entry(info: zipfile.ZipInfo) -> bool:
-    return stat.S_ISLNK(info.external_attr >> 16)
-
-
-def check_free_space(infos: list[zipfile.ZipInfo], dest: str) -> tuple[int, int] | None:
+def check_free_space(entries: list[Entry], dest: str) -> tuple[int, int] | None:
     """Return (needed, free) bytes if the extracted size won't fit on the destination drive."""
-    needed = sum(i.file_size for i in infos)
+    needed = sum(e.size for e in entries if e.kind == "file")
     free = shutil.disk_usage(dest).free
     return (needed, free) if needed > free else None
 
 
-def _crc_of_file(path: str) -> int:
-    crc = 0
+def _sha256_of_file(path: str) -> str:
+    h = hashlib.sha256()
     with open(path, "rb") as f:
         while chunk := f.read(CHUNK):
-            crc = zlib.crc32(chunk, crc)
-    return crc
+            h.update(chunk)
+    return h.hexdigest()
 
 
 def _count_files(dest: str) -> int:
     return sum(len(files) for _, _, files in os.walk(os_path(dest)))
 
 
-def extract_and_verify(zf: zipfile.ZipFile, plan: NamePlan, dest: str) -> ExtractResult:
-    """Write every planned entry under dest, then re-read each one from disk and check its CRC.
+def _target_path(dest_abs: str, parts: tuple[str, ...]) -> str | None:
+    full = os.path.join(dest_abs, *parts)
+    # Defense in depth: the planner already blocked escapes, but never write outside dest.
+    return full if os.path.commonpath([dest_abs, os.path.abspath(full)]) == dest_abs else None
 
-    The final on-disk file count is compared with the number of file entries: that check is
-    what catches any overwrite the name planner didn't foresee.
+
+def extract_and_verify(archive: ZipArchive | TarGzArchive, plan: NamePlan, dest: str) -> ExtractResult:
+    """Write every planned entry under dest, then re-read each file from disk and compare it with
+    the SHA-256 taken while writing (and, for zip, the archive's own CRC-32).
+
+    The final on-disk file count is compared with the number written: that check is what
+    catches any overwrite the name planner didn't foresee.
     """
     result = ExtractResult()
     dest_abs = os.path.abspath(dest)
-    infos = zf.infolist()
-    written: list[tuple[zipfile.ZipInfo, str]] = []
+    entries = archive.entries
 
-    for info, target in zip(infos, plan.targets):
+    for entry, target in zip(entries, plan.targets):
         if target is None:
             continue
-        full = os.path.join(dest_abs, *target)
-        # Defense in depth: the planner already blocked escapes, but never write outside dest.
-        if os.path.commonpath([dest_abs, os.path.abspath(full)]) != dest_abs:
-            result.problems.append((info.filename, "resolved outside destination — skipped"))
-            continue
-        if len(full) >= WINDOWS_MAX_PATH:
+        full = _target_path(dest_abs, target)
+        if full is None:
+            result.problems.append((entry.name, "resolved outside destination - skipped"))
+        elif len(full) >= WINDOWS_MAX_PATH:
             result.long_paths += 1
-        if info.is_dir():
+        if full and entry.is_dir:
             os.makedirs(os_path(full), exist_ok=True)
             result.dirs += 1
-            continue
+        elif full:
+            result.files_expected += 1
 
-        result.files_expected += 1
-        if is_symlink_entry(info):
-            result.symlinks += 1  # stored as a small file holding the link target; never followed
-        try:
-            os.makedirs(os_path(os.path.dirname(full)), exist_ok=True)
-            with zf.open(info) as src, open(os_path(full), "xb") as out:
-                while chunk := src.read(CHUNK):
-                    out.write(chunk)
-                    result.bytes_written += len(chunk)
-        except FileExistsError:
-            result.problems.append((info.filename, "target already exists — would have overwritten another file"))
-            continue
-        except (OSError, zipfile.BadZipFile, zlib.error, EOFError) as e:
-            result.problems.append((info.filename, f"extract failed: {type(e).__name__}: {e}"))
-            continue
-        result.files_written += 1
-        written.append((info, full))
+    written: list[tuple[Entry, str, str]] = []  # (entry, disk path, sha256 while writing)
+    try:
+        for index, stream in archive.iter_files():
+            entry, target = entries[index], plan.targets[index]
+            full = _target_path(dest_abs, target) if target else None
+            if full is None:
+                continue
+            outcome = _write_one(stream, entry, full)
+            if isinstance(outcome, str):
+                result.problems.append((entry.name, outcome))
+                continue
+            digest, size = outcome
+            result.files_written += 1
+            result.bytes_written += size
+            written.append((entry, full, digest))
+    except READ_ERRORS as e:  # the archive itself broke mid-way (truncated / corrupted stream)
+        result.problems.append(("(whole archive)", f"reading stopped: {type(e).__name__}: {e}"))
 
-    for info, full in written:
+    for entry, full, digest in written:
         try:
-            if _crc_of_file(os_path(full)) != info.CRC:
-                result.problems.append((info.filename, "checksum mismatch on disk"))
+            if _sha256_of_file(os_path(full)) != digest:
+                result.problems.append((entry.name, "file on disk differs from what was extracted"))
                 continue
         except OSError as e:
-            result.problems.append((info.filename, f"could not re-read from disk: {e}"))
+            result.problems.append((entry.name, f"could not re-read from disk: {e.strerror}"))
             continue
         result.files_verified += 1
 
@@ -122,3 +126,27 @@ def extract_and_verify(zf: zipfile.ZipFile, plan: NamePlan, dest: str) -> Extrac
             ("(whole archive)", f"{result.files_on_disk} files on disk but {result.files_written} were written")
         )
     return result
+
+
+def _write_one(stream, entry: Entry, full: str) -> tuple[str, int] | str:
+    """Copy one entry to disk. Returns (sha256, size) on success or a problem description."""
+    sha, crc, size = hashlib.sha256(), 0, 0
+    try:
+        os.makedirs(os_path(os.path.dirname(full)), exist_ok=True)
+        with stream, open(os_path(full), "xb") as out:
+            while chunk := stream.read(CHUNK):
+                out.write(chunk)
+                sha.update(chunk)
+                crc = zlib.crc32(chunk, crc)
+                size += len(chunk)
+    except FileExistsError:
+        return "target already exists - would have overwritten another file"
+    except zipfile.BadZipFile as e:
+        return f"archive checksum failed: {e}"
+    except OSError as e:
+        return f"extract failed: {e.strerror or e}"
+    if size != entry.size:
+        return f"size mismatch: archive says {entry.size:,} bytes, got {size:,}"
+    if entry.crc is not None and crc != entry.crc:
+        return "checksum mismatch against the archive"
+    return sha.hexdigest(), size

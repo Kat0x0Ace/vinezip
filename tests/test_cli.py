@@ -11,7 +11,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from helpers import make_zip, realistic_entries
+from helpers import make_tar_gz, make_zip, realistic_entries
 from vinezip.cli import TEMP_PREFIX, main
 from vinezip.extract import os_path
 
@@ -179,7 +179,48 @@ class RestoreDrill(unittest.TestCase):
         zpath = make_zip(self.root / "plain.zip", [("a.txt", b"a")])
         code, out = self.run_cli(zpath, "--key", self.key)
         self.assertEqual(code, 2)
+        self.assertIn("isn't encrypted yet", out)
+
+    def test_random_file_instead_of_age_file(self):
+        junk = self.root / "junk.bin"
+        junk.write_bytes(b"hello")
+        code, out = self.run_cli(junk, "--key", self.key)
+        self.assertEqual(code, 2)
         self.assertIn("isn't an age-encrypted file", out)
+
+    # ---- tar.gz backups ----
+
+    def encrypt_tar(self, entries, name="notes.tar.gz", symlinks=None):
+        tpath = make_tar_gz(self.root / name, entries, symlinks=symlinks)
+        age_path = self.root / (name + ".age")
+        subprocess.run(["age", "-r", self.recipient, "-o", str(age_path), str(tpath)], check=True)
+        return age_path, tpath, hashlib.sha256(tpath.read_bytes()).hexdigest()
+
+    def test_tar_gz_backup_passes_and_deletes_plaintext(self):
+        age_path, tpath, digest = self.encrypt_tar([("📚 Reading/x.md", b"x"), ("b.md", b"b")])
+        (self.root / "notes.tar.gz.sha256").write_text(f"{digest}  notes.tar.gz\n")
+        code, out = self.run_cli(age_path, "--key", self.key, "--delete-after")
+        self.assertEqual(code, 0, out)
+        self.assertIn("   PASS\n", out)
+        self.assertIn("format ......... tar.gz", out)
+        self.assertIn("2/2 files verified", out)
+        self.assertFalse(tpath.exists())
+        self.assertFalse(self.key.exists())
+        self.assert_no_plaintext_left()
+
+    def test_tar_gz_with_realistic_names(self):
+        age_path, _, _ = self.encrypt_tar(realistic_entries())
+        code, out = self.run_cli(age_path, "--key", self.key, "--no-delete")
+        self.assertEqual(code, 0, out)
+        self.assertIn(f"{len(realistic_entries())}/{len(realistic_entries())} files verified", out)
+        self.assertIn("case-collision", out)
+
+    def test_tar_gz_symlink_is_a_warning(self):
+        age_path, _, digest = self.encrypt_tar([("a.md", b"a")], symlinks={"latest": "a.md"})
+        code, out = self.run_cli(age_path, "--key", self.key, "--expect-sha256", digest, "--no-delete")
+        self.assertEqual(code, 0, out)
+        self.assertIn("PASS WITH WARNINGS", out)
+        self.assertIn("1 links not restored", out)
 
     def test_missing_key(self):
         age_path, _ = self.encrypt([("a.txt", b"a")])

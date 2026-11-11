@@ -16,6 +16,7 @@ PASS, WARN, FAIL = "PASS", "PASS WITH WARNINGS", "FAIL"
 class DrillOutcome:
     backup_name: str
     age_bin: str | None = None
+    archive_format: str | None = None
     sha256: str | None = None
     reference_status: str = "none"  # "found" / "unreadable" / "none" / "flag"
     reference_sha256: str | None = None
@@ -56,14 +57,14 @@ def warnings(o: DrillOutcome) -> list[m.Problem]:
     elif o.reference_status == "none":
         out.append(m.no_server_hash())
     if o.plaintext_zip_status == "differs":
-        out.append(m.zip_differs_from_backup(o.plaintext_zip or "the zip"))
+        out.append(m.plaintext_differs_from_backup(o.plaintext_zip or "the plaintext file"))
     return out
 
 
 def verdict(o: DrillOutcome) -> str:
     if failures(o):
         return FAIL
-    if warnings(o) or (o.plan and (o.plan.renamed or o.plan.legacy_encoding)):
+    if warnings(o) or (o.plan and (o.plan.renamed or o.plan.legacy_encoding or o.plan.skipped_links)):
         return WARN
     return PASS
 
@@ -86,16 +87,19 @@ def _summary(o: DrillOutcome) -> list[str]:
         match = "MATCHES" if not o.hash_mismatch else "DOES NOT MATCH"
         lines.append(f"  server hash .... {match} ({o.reference_source})")
     if o.plaintext_zip_status == "matches":
-        lines.append(f"  plaintext zip .. {o.plaintext_zip} is identical to the backup's contents")
+        lines.append(f"  plaintext ...... {o.plaintext_zip} is identical to the backup's contents")
+    if o.archive_format:
+        lines.append(f"  format ......... {o.archive_format}")
     if o.extract:
         e = o.extract
         lines.append(f"  entries ........ {e.files_verified}/{e.files_expected} files verified ({e.bytes_written:,} bytes)")
         if e.long_paths:
             lines.append(f"  long paths ..... {e.long_paths} over 260 chars (handled)")
-        if e.symlinks:
-            lines.append(f"  symlinks ....... {e.symlinks} stored as plain files (not followed)")
     if o.plan:
         p = o.plan
+        if p.skipped_links:
+            lines += _listing(f"{len(p.skipped_links)} links not restored (links are never created, for safety)",
+                              [f"{a}  [{kind}]" for a, kind in p.skipped_links])
         if p.renamed:
             lines += _listing(f"renamed {len(p.renamed)} entries so nothing was overwritten",
                               [f"{a}  ->  {b}  [{why}]" for a, b, why in p.renamed])

@@ -1,16 +1,11 @@
 import unittest
-import zipfile
 
+from vinezip.archive import Entry
 from vinezip.names import plan_names
 
 
-def infos(*names: str) -> list[zipfile.ZipInfo]:
-    result = []
-    for n in names:
-        info = zipfile.ZipInfo(n)
-        info.flag_bits |= 0x800
-        result.append(info)
-    return result
+def infos(*names: str) -> list[Entry]:
+    return [Entry(n, "dir" if n.endswith("/") else "file", 0, None, True) for n in names]
 
 
 def targets(*names: str) -> list[str | None]:
@@ -66,9 +61,29 @@ class Sanitizing(unittest.TestCase):
         self.assertEqual(plan.renamed, [])
 
     def test_legacy_encoding_is_flagged(self):
-        info = zipfile.ZipInfo("café.txt")
-        info.flag_bits = 0  # not marked UTF-8
-        self.assertEqual(plan_names([info]).legacy_encoding, ["café.txt"])
+        entry = Entry("café.txt", "file", 0, None, utf8_flagged=False)
+        self.assertEqual(plan_names([entry]).legacy_encoding, ["café.txt"])
+
+    def test_undecodable_bytes_are_replaced(self):
+        name = "bad\udce9name.txt"  # how tarfile represents a byte that wasn't valid UTF-8
+        self.assertEqual(targets(name), ["bad_name.txt"])
+
+
+class TarStyleNames(unittest.TestCase):
+    def test_dot_slash_prefix_is_ignored(self):
+        self.assertEqual(targets("./docs/a.md", "docs/b.md"), ["docs/a.md", "docs/b.md"])
+
+    def test_archive_root_folder_is_not_an_error(self):
+        plan = plan_names([Entry("./", "dir", 0, None, True), Entry("./a.md", "file", 0, None, True)])
+        self.assertEqual(plan.blocked, [])
+        self.assertEqual(plan.targets, [None, ("a.md",)])
+
+    def test_links_are_skipped_not_created(self):
+        plan = plan_names([Entry("link", "symlink", 0, None, True), Entry("hard", "hardlink", 0, None, True),
+                           Entry("dev", "other", 0, None, True)])
+        self.assertEqual(plan.targets, [None, None, None])
+        self.assertEqual(len(plan.skipped_links), 3)
+        self.assertEqual(plan.blocked, [])
 
 
 if __name__ == "__main__":
