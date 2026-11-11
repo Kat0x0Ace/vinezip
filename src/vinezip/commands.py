@@ -16,6 +16,9 @@ from .cleanup import offer_cleanup
 from .decrypt import SHA256_RE, find_age, looks_like_age_file, sha256_file
 from .encrypt import EncryptError, KeyFileError, derive_recipients, encrypt_file, encrypt_folder, find_age_keygen
 from .report import FAIL, DrillOutcome, render, verdict
+from .settings import EXPLAIN, Settings, set_value, settings_path
+from .settings import load as load_settings
+from .settings import save as save_settings
 from .tempfiles import remove_stale_tempdirs
 
 EXIT_OK, EXIT_FAIL, EXIT_SETUP = 0, 1, 2
@@ -78,25 +81,73 @@ def _new_outcome(name: str, action: str, quick: bool = False) -> DrillOutcome:
     return outcome
 
 
+def load_settings_noisy() -> Settings:
+    """Load settings; any problem with the file is a one-line warning, never a reason to stop."""
+    st = load_settings()
+    for w in st.warnings:
+        print(f"(settings: {w})", file=sys.stderr)
+    return st
+
+
+def _key_path(args: argparse.Namespace) -> Path:
+    """--key wins; otherwise key.txt in the key folder from settings (Downloads by default)."""
+    return Path(args.key).expanduser() if args.key else args.settings.key_file()
+
+
+def _cleanup_mode(args: argparse.Namespace) -> tuple[bool, bool]:
+    """(delete without asking, never delete). Command-line flags override the after_pass setting."""
+    if getattr(args, "delete_after", False):
+        return True, False
+    if getattr(args, "no_delete", False):
+        return False, True
+    choice = args.settings.after_pass
+    return choice == "always", choice == "never"
+
+
+def _resolve_quick(args: argparse.Namespace) -> bool:
+    """--quick / --full win; otherwise the 'check' setting. 'ask' asks in a terminal and runs full otherwise."""
+    if args.quick:
+        return True
+    if args.full:
+        return False
+    choice = args.settings.check
+    if choice != "ask":
+        return choice == "quick"
+    if not sys.stdin.isatty():
+        return False
+    try:
+        answer = input("Full test-restore or quick check? [F/q] ").strip().lower()
+    except EOFError:
+        return False
+    return answer in ("q", "quick")
+
+
 def _finish(args: argparse.Namespace, outcome: DrillOutcome, key: Path, age_file: Path,
             plaintext: Path | None) -> int:
     print()
     print(render(outcome))
     v = verdict(outcome)
     if not getattr(args, "no_log", False):
-        _log(outcome, age_file, v)
-    offer_cleanup(key, plaintext, getattr(args, "delete_after", False), getattr(args, "no_delete", False),
-                  passed=v != FAIL)
+        _log(outcome, age_file, v, args.settings)
+    delete_after, no_delete = _cleanup_mode(args)
+    offer_cleanup(key, plaintext, delete_after, no_delete, passed=v != FAIL)
     return EXIT_FAIL if v == FAIL else EXIT_OK
 
 
-def _log(outcome: DrillOutcome, age_file: Path, v: str) -> None:
-    try:
-        age_sha = sha256_file(age_file) if age_file.is_file() else None
-    except OSError:
-        age_sha = None
-    files = outcome.extract.files_verified if outcome.extract else None
-    if err := history.append(outcome.action, age_file.name, v, age_sha, outcome.sha256, files):
+def _log(outcome: DrillOutcome, age_file: Path, v: str, st: Settings) -> None:
+    days = st.log_days
+    if days == 0:  # "don't keep a log": record nothing and remove what's there
+        err = history.delete_log()
+    else:
+        try:
+            age_sha = sha256_file(age_file) if age_file.is_file() else None
+        except OSError:
+            age_sha = None
+        files = outcome.extract.files_verified if outcome.extract else None
+        err = history.append(outcome.action, age_file.name, v, age_sha, outcome.sha256, files)
+        if not err and days:
+            err = history.prune(days)
+    if err:
         print(f"(note: {err} - the check itself is unaffected)", file=sys.stderr)
 
 
@@ -106,18 +157,19 @@ def cmd_verify(args: argparse.Namespace) -> int:
     if args.keep:  # older spelling of "restore --to"
         args.to = args.keep
         return cmd_restore(args)
-    age_file, key = Path(args.backup).expanduser(), Path(args.key).expanduser()
+    age_file, key = Path(args.backup).expanduser(), _key_path(args)
     problem = (_check_age_backup(age_file) or _check_tools_and_key(key)
                or (m.bad_expected_hash() if args.expect_sha256 and not SHA256_RE.match(args.expect_sha256) else None)
                or _check_space(age_file.stat().st_size, tempfile.gettempdir()))
     if problem:
         return setup_failed(problem)
 
-    outcome = _new_outcome(age_file.name, "verify", quick=args.quick)
+    quick = _resolve_quick(args)
+    outcome = _new_outcome(age_file.name, "verify", quick=quick)
     drill.set_reference(outcome, age_file, args.expect_sha256)
-    mode = "Quick-verifying" if args.quick else "Running restore drill on"
+    mode = "Quick-verifying" if quick else "Running restore drill on"
     print(f"{mode} {age_file.name} ...", flush=True)
-    drill.run(outcome, age_file, key, quick=args.quick)
+    drill.run(outcome, age_file, key, quick=quick)
     plaintext = drill.check_plaintext(age_file, outcome)
     return _finish(args, outcome, key, age_file, plaintext)
 
@@ -125,7 +177,7 @@ def cmd_verify(args: argparse.Namespace) -> int:
 # ---------- restore ----------
 
 def cmd_restore(args: argparse.Namespace) -> int:
-    age_file, key = Path(args.backup).expanduser(), Path(args.key).expanduser()
+    age_file, key = Path(args.backup).expanduser(), _key_path(args)
     to = str(Path(args.to).expanduser())
     problem = (_check_age_backup(age_file) or _check_tools_and_key(key) or _check_empty_folder(to)
                or (m.bad_expected_hash() if args.expect_sha256 and not SHA256_RE.match(args.expect_sha256) else None)
@@ -145,7 +197,7 @@ def cmd_restore(args: argparse.Namespace) -> int:
 # ---------- encrypt ----------
 
 def cmd_encrypt(args: argparse.Namespace) -> int:
-    src, key = Path(args.source).expanduser(), Path(args.key).expanduser()
+    src, key = Path(args.source).expanduser(), _key_path(args)
     if not src.exists():
         return setup_failed(m.source_not_found(str(src)))
     if problem := _check_tools_and_key(key, need_keygen=True):
@@ -228,6 +280,36 @@ def _recipients(key: Path) -> list[str] | m.Problem:
         return derive_recipients(find_age_keygen(), key)
     except KeyFileError:
         return m.key_unreadable(str(key))
+
+
+# ---------- settings ----------
+
+def cmd_settings(args: argparse.Namespace) -> int:
+    st = args.settings
+    changes = args.changes or []
+    if changes == ["reset"]:
+        st = Settings()
+    elif changes:
+        for change in changes:  # validate everything before saving anything
+            key, sep, value = change.partition("=")
+            if not sep:
+                print(f"vinezip settings: write changes as name=value, e.g.  vinezip settings log=30", file=sys.stderr)
+                return EXIT_SETUP
+            if err := set_value(st, key.strip(), value.strip()):
+                print(f"vinezip settings: {err}", file=sys.stderr)
+                return EXIT_SETUP
+    if changes:
+        try:
+            save_settings(st)
+        except OSError as e:
+            print(f"vinezip settings: couldn't save ({e.strerror}). Nothing was changed.", file=sys.stderr)
+            return EXIT_FAIL
+        print("Saved." if changes != ["reset"] else "Settings reset to defaults.")
+    print(f"Settings ({settings_path()}):")
+    for key, value in st.to_dict().items():
+        print(f"  {key:<11} = {value:<10}  {EXPLAIN[key]}")
+    print("\nChange one with:  vinezip settings log=30      Reset all:  vinezip settings reset")
+    return EXIT_OK
 
 
 # ---------- history / check ----------

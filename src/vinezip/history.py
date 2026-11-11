@@ -68,6 +68,48 @@ def read_all() -> list[dict]:
     return records
 
 
+def delete_log() -> str | None:
+    """Used by the 'don't keep a log' setting. Returns an error message or None."""
+    try:
+        log_path().unlink()
+    except FileNotFoundError:
+        pass
+    except OSError as e:
+        return f"couldn't delete the backup log ({e.strerror})"
+    return None
+
+
+def prune(days: int) -> str | None:
+    """Drop records older than `days`. Rewrites the log atomically. Returns an error message or None."""
+    cutoff = datetime.now(timezone.utc).timestamp() - days * 86400
+    kept, dropped = [], 0
+    for rec in read_all():
+        try:
+            when = datetime.fromisoformat(rec["time"]).timestamp()
+        except (KeyError, ValueError, TypeError):
+            when = 0  # unreadable time: treat as old
+        if when >= cutoff:
+            kept.append(rec)
+        else:
+            dropped += 1
+    if not dropped:
+        return None
+    path = log_path()
+    tmp = path.with_name(path.name + ".tmp")
+    try:
+        with open(tmp, "w", encoding="utf-8") as f:
+            for rec in kept:
+                f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+        os.replace(tmp, path)
+    except OSError as e:
+        try:
+            tmp.unlink()
+        except OSError:
+            pass
+        return f"couldn't trim the backup log ({e.strerror})"
+    return None
+
+
 def find_by_age_sha256(sha: str) -> list[dict]:
     return [r for r in read_all() if r.get("age_sha256") == sha]
 

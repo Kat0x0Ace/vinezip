@@ -7,11 +7,12 @@ import traceback
 
 from . import __version__
 from . import messages as m
-from .commands import EXIT_FAIL, EXIT_SETUP, cmd_check, cmd_encrypt, cmd_history, cmd_restore, cmd_verify
+from .commands import (EXIT_FAIL, EXIT_SETUP, cmd_check, cmd_encrypt, cmd_history, cmd_restore, cmd_settings,
+                       cmd_verify, load_settings_noisy)
 
 MIN_PYTHON = (3, 12)
 COMMANDS = {"encrypt": cmd_encrypt, "verify": cmd_verify, "restore": cmd_restore,
-            "history": cmd_history, "check": cmd_check}
+            "history": cmd_history, "check": cmd_check, "settings": cmd_settings}
 
 
 def parse_args(argv: list[str] | None) -> argparse.Namespace:
@@ -23,7 +24,7 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     common.add_argument("--debug", action="store_true", help="show full technical detail if something unexpected fails")
 
     keyed = argparse.ArgumentParser(add_help=False)
-    keyed.add_argument("--key", required=True, help="your age key file (e.g. key.txt)")
+    keyed.add_argument("--key", help="your age key file (default: key.txt in your key folder - see 'vinezip settings')")
     keyed.add_argument("--no-log", action="store_true", help="don't record this run in the local backup log")
     cleanup = keyed.add_mutually_exclusive_group()
     cleanup.add_argument("--delete-after", action="store_true",
@@ -46,7 +47,9 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
 
     v = sub.add_parser("verify", parents=[common, keyed, expect], help="prove an .age backup restores (default)")
     v.add_argument("backup", help="the .zip.age / .tar.gz.age backup")
-    v.add_argument("--quick", action="store_true", help="check every file's contents without extracting them")
+    thorough = v.add_mutually_exclusive_group()
+    thorough.add_argument("--quick", action="store_true", help="check every file's contents without extracting them")
+    thorough.add_argument("--full", action="store_true", help="full test-restore (overrides a 'quick' or 'ask' setting)")
     v.add_argument("--keep", metavar="FOLDER", help=argparse.SUPPRESS)  # old spelling of: restore --to
 
     r = sub.add_parser("restore", parents=[common, keyed, expect], help="decrypt and extract into a folder, verified")
@@ -59,6 +62,9 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     c = sub.add_parser("check", parents=[common],
                        help="is this .age file exactly one you already verified? (e.g. after downloading it)")
     c.add_argument("backup", help="the .age file to look up")
+
+    st = sub.add_parser("settings", parents=[common], help="show or change settings, e.g.  vinezip settings log=30")
+    st.add_argument("changes", nargs="*", metavar="NAME=VALUE", help="settings to change, or 'reset'")
     return p.parse_args(argv)
 
 
@@ -71,6 +77,7 @@ def main(argv: list[str] | None = None) -> int:
         return EXIT_SETUP
     args = parse_args(argv)
     try:
+        args.settings = load_settings_noisy()
         return COMMANDS[args.command](args)
     except Exception as e:  # last resort: never show a raw crash unless asked to
         if args.debug:

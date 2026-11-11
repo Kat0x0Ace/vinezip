@@ -42,6 +42,7 @@ On Mac, use `.venv/bin/python -m vinezip` wherever this README says `python -m v
 | `python -m vinezip restore <backup.age> --key key.txt --to <folder>` | Decrypt and extract into a new/empty folder, verified. |
 | `python -m vinezip history` | Show the local backup log. |
 | `python -m vinezip check <backup.age>` | Is this exact file one you already verified? Use it after downloading a backup from cloud storage. |
+| `python -m vinezip settings` | Show settings; change one with e.g. `python -m vinezip settings log=30`, or `settings reset`. |
 
 Encrypting never overwrites: an existing `.age` is refused, and a failed or cancelled run never leaves a
 half-written file behind.
@@ -57,9 +58,27 @@ pass, offers to delete it together with the key file. An original *folder* is ne
 | `--delete-after` | after a pass, delete key + verified plaintext without asking |
 | `--no-delete` | never offer to delete anything |
 | `--no-log` | don't record this run in the local backup log |
+| `--full` | `verify`: full test-restore, overriding a `quick` / `ask` setting |
 | `--debug` | show full technical detail for unexpected errors |
 
 Exit codes: `0` pass, `1` fail, `2` couldn't start (setup problem).
+
+`--key` is optional: without it, vinezip uses `key.txt` in your key folder (Downloads unless changed in settings).
+
+## Settings
+`python -m vinezip settings` shows them; `python -m vinezip settings name=value` changes them. Stored as
+`settings.json` next to the backup log, on this computer only. Command-line flags always win over settings.
+
+| Setting | Values | Default |
+|---|---|---|
+| `log` | `forever`, `365`, `90`, `30` (days), `none` (don't keep a log - also deletes the existing one) | `forever` |
+| `after_pass` | `ask`, `always` (delete key + verified plaintext without asking), `never` | `ask` |
+| `check` | `full`, `quick`, `ask` (asks in a terminal; runs full when nobody can answer) | `full` |
+| `key_dir` | a folder | your Downloads folder |
+| `theme` | `system`, `light`, `dark` (desktop app) | `system` |
+
+Settings never contain secrets - only the key *folder* is stored. Invalid values are ignored with a warning, and
+a damaged settings file never blocks a check: defaults are used and you're told what was ignored.
 
 ## The local backup log
 Kept on this computer only (`%LOCALAPPDATA%\vinezip` on Windows, `~/Library/Application Support/vinezip` on
