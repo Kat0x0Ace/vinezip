@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "vinezip"
+version = "0.1.0"
+description = "Monthly restore drill for age-encrypted zip backups"
+requires-python = ">=3.12"
+dependencies = []
+
+[project.scripts]
+vinezip = "vinezip.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]

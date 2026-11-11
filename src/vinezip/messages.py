@@ -1,0 +1,189 @@
+"""Every user-facing problem, written as: what happened, numbered steps to fix it, and whether
+it's safe to upload. Keeping them in one place keeps wording consistent and cli.py readable."""
+from __future__ import annotations
+
+import sys
+from dataclasses import dataclass
+
+DONT_UPLOAD = "Don't upload this backup until vinezip says PASS."
+NOTHING_CHANGED = "Nothing was changed or deleted."
+
+
+@dataclass(frozen=True)
+class Problem:
+    title: str
+    what: str
+    steps: tuple[str, ...]
+    note: str = f"{NOTHING_CHANGED} {DONT_UPLOAD}"
+
+
+def render(p: Problem) -> str:
+    lines = [f"  ! {p.title}", f"    What happened: {p.what}", "    What to do:"]
+    lines += [f"      {i}. {s}" for i, s in enumerate(p.steps, 1)]
+    if p.note:
+        lines.append(f"    {p.note}")
+    return "\n".join(lines)
+
+
+def _on_windows() -> bool:
+    return sys.platform == "win32"
+
+
+def _python() -> str:
+    return "python" if _on_windows() else "python3"
+
+
+# ---- setup problems (before anything is decrypted) ----
+
+def python_too_old(version: str) -> Problem:
+    install = "winget install Python.Python.3.13" if _on_windows() else "brew install python"
+    return Problem("Python is too old", f"vinezip needs Python 3.12 or newer; this is {version}.",
+                   (f"Install a newer Python: {install}", "Open a new terminal and run the same command again."),
+                   NOTHING_CHANGED)
+
+
+def age_missing() -> Problem:
+    install = "winget install FiloSottile.age" if _on_windows() else "brew install age"
+    return Problem("age is not installed", "vinezip uses the `age` program to decrypt, and it isn't on this computer.",
+                   (f"Install it: {install}", "Close and reopen the terminal so it's found.", "Run the same command again."),
+                   NOTHING_CHANGED)
+
+
+def backup_not_found(path: str, nearby: list[str]) -> Problem:
+    steps = ["Check the file name and folder in your command."]
+    if nearby:
+        steps.append("Backups found in that folder: " + ", ".join(nearby[:5]))
+    else:
+        steps.append("If you haven't yet, download and encrypt this month's backup first.")
+    steps.append("Run the command again with the right path.")
+    return Problem("Backup file not found", f"there is no file at {path}", tuple(steps), NOTHING_CHANGED)
+
+
+def not_an_age_file(path: str) -> Problem:
+    return Problem("This isn't an age-encrypted file",
+                   f"{path} doesn't start like an age file, so it's either the wrong file or damaged.",
+                   ("Make sure you pointed vinezip at the .zip.age file, not the .zip.",
+                    "If it is the .age file, encrypt the zip again with your age -r command.",
+                    "Run vinezip again."))
+
+
+def key_not_found(path: str) -> Problem:
+    return Problem("Key file not found", f"there is no key file at {path}",
+                   ("Download key.txt from your password manager into that folder.",
+                    "Run the same command again."), NOTHING_CHANGED)
+
+
+def keep_folder_not_empty(path: str) -> Problem:
+    return Problem("--keep folder isn't empty", f"{path} already has files in it, and vinezip never mixes restores.",
+                   ("Choose a new folder name for --keep, or empty that folder.", "Run the command again."),
+                   NOTHING_CHANGED)
+
+
+def bad_expected_hash() -> Problem:
+    return Problem("--expect-sha256 value isn't a SHA-256 hash", "a SHA-256 hash is exactly 64 characters of 0-9 and a-f.",
+                   ("Copy the hash again (only the first word of sha256sum's output).", "Run the command again."),
+                   NOTHING_CHANGED)
+
+
+# ---- drill problems ----
+
+def decrypt_failed(age_file: str, key_file: str) -> Problem:
+    return Problem("The key can't unlock this backup",
+                   f"age refused to decrypt {age_file} with {key_file} (its own message is shown above).",
+                   ("Most likely the wrong key: re-download key.txt from your password manager.",
+                    "Make sure the backup was encrypted with `age -r` using the public key that matches it.",
+                    "If the key is right, the .age file may be damaged: encrypt the zip again.",
+                    "Run vinezip again."))
+
+
+def not_a_zip(detail: str) -> Problem:
+    return Problem("The decrypted backup isn't a valid zip",
+                   f"it decrypted, but the contents aren't a readable zip ({detail}).",
+                   ("Download the zip from the server again with scp.",
+                    "Make a fresh .sha256 with the ssh sha256sum command, then encrypt again.",
+                    "Run vinezip again."))
+
+
+def hash_mismatch(source: str) -> Problem:
+    return Problem("Backup doesn't match the server's fingerprint",
+                   f"the decrypted zip's SHA-256 differs from {source}, so something changed between server and here.",
+                   ("Download the zip again with scp.",
+                    "Recreate the .sha256 with the ssh sha256sum command.",
+                    "Encrypt again with your age -r command.",
+                    "Run vinezip again."))
+
+
+def sidecar_unreadable(path: str) -> Problem:
+    return Problem("Server fingerprint file couldn't be read",
+                   f"{path} exists but doesn't contain a SHA-256 hash, so the download was NOT verified.",
+                   ("Recreate it with: ssh <server> \"cd ~/backups/<folder> && sha256sum <zip>\" | "
+                    "Out-File -Encoding ascii <zip>.sha256",
+                    "Run vinezip again."),
+                   "The rest of the drill still ran; check the other results above.")
+
+
+def no_server_hash() -> Problem:
+    return Problem("No server fingerprint to compare against",
+                   "no <backup>.zip.sha256 file was found next to the .age file, so the download itself wasn't verified.",
+                   ("Next time, after scp, run the ssh sha256sum command to save the .sha256 next to the zip.",),
+                   "The backup itself restored fine - this only affects the download check.")
+
+
+def not_enough_space(needed: int, free: int, where: str) -> Problem:
+    return Problem("Not enough disk space",
+                   f"this needs about {needed / 1e9:.1f} GB in {where} but only {free / 1e9:.1f} GB is free.",
+                   ("Free up space on that drive (empty the Recycle Bin / Trash, delete old downloads).",
+                    "Run the same command again."))
+
+
+def unsafe_entries(count: int) -> Problem:
+    return Problem(f"{count} unsafe entries in the backup",
+                   "some names try to write outside the restore folder (e.g. ../ or C:\\). They were not extracted. "
+                   "Your own backups should never contain these.",
+                   ("Look at the BLOCKED list above.",
+                    "On the server, check how those files got into the backup folder.",
+                    "Make a new backup, then run vinezip again."))
+
+
+def extraction_problems(count: int) -> Problem:
+    return Problem(f"{count} files didn't restore correctly",
+                   "they failed to extract or didn't match their checksum (see PROBLEMS above).",
+                   ("Run vinezip again in case it was a one-off disk problem.",
+                    "If the same files fail again, download the backup again and re-encrypt.",
+                    "If it still fails, run with --debug and keep the output."))
+
+
+def interrupted() -> Problem:
+    return Problem("Stopped before finishing", "the drill was interrupted (Ctrl+C or the window closed).",
+                   ("Run the same command again.",),
+                   "Temporary plaintext was cleaned up. " + DONT_UPLOAD)
+
+
+def cleanup_failed(path: str, detail: str) -> Problem:
+    return Problem("Couldn't delete the temporary plaintext", f"{path} still exists ({detail}).",
+                   (f"Delete this folder by hand: {path}",
+                    "If Windows says it's in use, close other programs (or reboot) and delete it."),
+                   "It holds an unencrypted copy of your backup - delete it.")
+
+
+def os_error(detail: str) -> Problem:
+    return Problem("A file operation failed", detail,
+                   ("Check the drive isn't full or disconnected and that you have permission for the folder.",
+                    "Run the same command again.",
+                    "If it keeps happening, rerun with --debug and keep the output."))
+
+
+def unexpected(detail: str) -> Problem:
+    return Problem("Unexpected error", f"vinezip hit something it doesn't know how to handle: {detail}",
+                   ("Run the same command again with --debug added at the end.",
+                    "Keep that output - it shows exactly where it went wrong."),
+                   f"Temporary plaintext was cleaned up. {DONT_UPLOAD}")
+
+
+def zip_differs_from_backup(zip_name: str) -> Problem:
+    return Problem("Plaintext zip doesn't match the backup",
+                   f"{zip_name} next to the .age file is NOT the same as what's inside the backup, "
+                   "so vinezip won't offer to delete it.",
+                   ("If you re-downloaded the zip after encrypting, encrypt the new one and run vinezip again.",
+                    "Otherwise keep both files and investigate before uploading."),
+                   "The .age file itself restored fine.")

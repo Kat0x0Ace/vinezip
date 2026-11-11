@@ -1,0 +1,19 @@
+# Personal working notes (paths, servers, session log) stay local only.
+CLAUDE.md
+CLAUDE.local.md
+.claude/
+
+# Never commit backups, plaintext archives, or keys.
+*.age
+*.zip
+*.sha256
+key*.txt
+*identity*
+AGE-SECRET-KEY*
+
+# Python
+__pycache__/
+*.egg-info/
+.venv/
+build/
+dist/
