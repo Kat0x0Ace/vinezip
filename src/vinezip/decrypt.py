@@ -10,6 +10,8 @@ import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
+from .progress import Progress, run_watched
+
 SHA256_RE = re.compile(r"^[0-9a-fA-F]{64}$")
 AGE_MAGIC = b"age-encryption.org/v1\n"
 
@@ -28,13 +30,14 @@ def looks_like_age_file(path: Path) -> bool:
         return f.read(len(AGE_MAGIC)) == AGE_MAGIC
 
 
-def decrypt(age_bin: str, age_file: Path, key_file: Path, out_file: Path) -> None:
+def decrypt(age_bin: str, age_file: Path, key_file: Path, out_file: Path, progress: Progress | None = None) -> None:
     """Decrypt age_file to out_file. age's own stderr goes straight to the terminal, so its
     error messages (and a passphrase prompt, if the key file is itself encrypted) stay visible."""
     cmd = [age_bin, "--decrypt", "--identity", str(key_file), "--output", str(out_file), str(age_file)]
-    proc = subprocess.run(cmd, stdout=subprocess.DEVNULL, check=False)
-    if proc.returncode != 0:
-        raise DecryptError(f"age exited with code {proc.returncode}")
+    code = run_watched(progress or Progress(), cmd, watch=str(out_file), total=age_file.stat().st_size,
+                       stdout=subprocess.DEVNULL)
+    if code != 0:
+        raise DecryptError(f"age exited with code {code}")
 
 
 def sha256_file(path: Path) -> str:

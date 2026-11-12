@@ -10,6 +10,7 @@ from .archive import ArchiveError, open_archive
 from .decrypt import DecryptError, decrypt, find_reference_hash, sha256_file
 from .extract import check_free_space, extract_and_verify
 from .names import plan_names
+from .progress import CLEANUP, DECRYPT, QUICK, READ, Cancelled, Progress
 from .quick import quick_verify
 from .report import DrillOutcome
 from .tempfiles import make_private_dir, remove_tree
@@ -26,30 +27,49 @@ def set_reference(outcome: DrillOutcome, age_file: Path, expected: str | None) -
     outcome.reference_source = ref.path.name if ref.path else None
 
 
-def run(outcome: DrillOutcome, age_file: Path, key: Path, keep: str | None = None, quick: bool = False) -> None:
-    """Fill `outcome`. Never raises for expected problems; the temp folder is deleted no matter what."""
+def mark_cancelled(outcome: DrillOutcome, encrypting: bool = False) -> None:
+    outcome.fatal, outcome.cancelled = m.cancelled(encrypting), True
+
+
+def run(outcome: DrillOutcome, age_file: Path, key: Path, keep: str | None = None, quick: bool = False,
+        progress: Progress | None = None) -> None:
+    """Fill `outcome`. Never raises for expected problems; the temp folder is deleted no matter what.
+
+    Cancel wins over whatever error it caused: killing age mid-way makes the archive look truncated or the
+    decryption look failed, and that must be reported as "Cancelled", not as a broken backup."""
+    progress = progress or Progress()
     work = make_private_dir()
     try:
         if quick:
-            _run_quick(outcome, age_file, key, work)
+            _run_quick(outcome, age_file, key, work, progress)
         else:
-            _run_full(outcome, age_file, key, work, keep)
-    except DecryptError:
-        outcome.fatal = m.decrypt_failed(age_file.name, key.name)
-    except ArchiveError as e:
-        outcome.fatal = m.not_an_archive(str(e))
-    except OSError as e:
-        outcome.fatal = m.os_error(f"{e.strerror or e} ({e.filename or 'unknown file'})")
-    except KeyboardInterrupt:
-        outcome.fatal = m.interrupted()
+            _run_full(outcome, age_file, key, work, keep, progress)
+        progress.check()
+    except BaseException as e:
+        if progress.cancelled or isinstance(e, Cancelled):
+            mark_cancelled(outcome)
+        elif isinstance(e, DecryptError):
+            outcome.fatal = m.decrypt_failed(age_file.name, key.name)
+        elif isinstance(e, ArchiveError):
+            outcome.fatal = m.not_an_archive(str(e))
+        elif isinstance(e, OSError):
+            outcome.fatal = m.os_error(f"{e.strerror or e} ({e.filename or 'unknown file'})")
+        elif isinstance(e, KeyboardInterrupt):
+            outcome.fatal = m.interrupted()
+        else:
+            raise  # a bug: the caller's last-resort handler reports it (clean-up below still runs)
     finally:
+        progress.step(CLEANUP, "Deleting temporary files", check=False)
         if err := remove_tree(work):
             outcome.cleanup_problem = m.cleanup_failed(work, err)
 
 
-def _run_full(outcome: DrillOutcome, age_file: Path, key: Path, work: str, keep: str | None) -> None:
+def _run_full(outcome: DrillOutcome, age_file: Path, key: Path, work: str, keep: str | None,
+              progress: Progress) -> None:
     decrypted = Path(work) / "decrypted"
-    decrypt(outcome.age_bin, age_file, key, decrypted)
+    progress.step(DECRYPT, f"Decrypting {age_file.name}")
+    decrypt(outcome.age_bin, age_file, key, decrypted, progress)
+    progress.step(READ, "Fingerprinting and checking the archive")
     outcome.sha256 = sha256_file(decrypted)
     archive = open_archive(decrypted)
     try:
@@ -61,15 +81,16 @@ def _run_full(outcome: DrillOutcome, age_file: Path, key: Path, work: str, keep:
         if short := check_free_space(archive.entries, dest):
             outcome.fatal = m.not_enough_space(*short, dest)
             return
-        outcome.extract = extract_and_verify(archive, outcome.plan, dest)
+        outcome.extract = extract_and_verify(archive, outcome.plan, dest, progress)
         if keep:
             outcome.kept_at = os.path.abspath(keep)
     finally:
         archive.close()  # must close before the temp folder can be deleted on Windows
 
 
-def _run_quick(outcome: DrillOutcome, age_file: Path, key: Path, work: str) -> None:
-    q = quick_verify(outcome.age_bin, age_file, key, work)
+def _run_quick(outcome: DrillOutcome, age_file: Path, key: Path, work: str, progress: Progress) -> None:
+    progress.step(QUICK, f"Decrypting {age_file.name} and checking every file in place")
+    q = quick_verify(outcome.age_bin, age_file, key, work, progress)
     outcome.sha256, outcome.archive_format, outcome.plan, outcome.extract = q.sha256, q.format, q.plan, q.result
 
 
@@ -77,7 +98,7 @@ def check_plaintext(age_file: Path, outcome: DrillOutcome) -> Path | None:
     """If the original archive (.zip / .tar.gz) sits next to the .age, confirm it's identical to what
     the backup holds. Only a proven-identical file is ever offered for deletion."""
     candidate = age_file.with_suffix("")
-    if age_file.suffix != ".age" or not candidate.is_file() or not outcome.sha256:
+    if age_file.suffix != ".age" or not candidate.is_file() or not outcome.sha256 or outcome.cancelled:
         return None
     outcome.plaintext_zip = candidate.name
     try:

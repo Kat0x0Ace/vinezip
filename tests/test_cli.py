@@ -234,7 +234,7 @@ class RestoreDrill(unittest.TestCase):
 
     def test_age_not_installed(self):
         age_path, _ = self.encrypt([("a.txt", b"a")])
-        with mock.patch("vinezip.commands.find_age", return_value=None):
+        with mock.patch("vinezip.api.find_age", return_value=None):
             code, out = self.run_cli(age_path, "--key", self.key)
         self.assertEqual(code, 2)
         self.assertIn("age is not installed", out)

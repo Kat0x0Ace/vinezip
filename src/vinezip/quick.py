@@ -7,7 +7,6 @@ zip:    the zip format must be read with random access, so the decrypted archive
 from __future__ import annotations
 
 import gzip
-import shutil
 import subprocess
 import tarfile
 from dataclasses import dataclass
@@ -17,6 +16,7 @@ from .archive import GZIP_MAGIC, ZIP_MAGIC, ArchiveError, Entry, TarGzArchive, Z
 from .decrypt import DecryptError
 from .extract import CHUNK, READ_ERRORS, ExtractResult, check_in_place, copy_and_check, record_check
 from .names import NamePlan, plan_names
+from .progress import Progress
 from .streams import HashingReader
 
 
@@ -28,17 +28,18 @@ class QuickOutcome:
     result: ExtractResult
 
 
-def quick_verify(age_bin: str, age_file: Path, key: Path, work: str) -> QuickOutcome:
+def quick_verify(age_bin: str, age_file: Path, key: Path, work: str, progress: Progress | None = None) -> QuickOutcome:
+    progress = progress or Progress()
     cmd = [age_bin, "--decrypt", "--identity", str(key), str(age_file)]
     proc = subprocess.Popen(cmd, stdout=subprocess.PIPE)
-    try:
+    with progress.track(proc):  # Cancel kills age; leaving this block always reaps it
         head = proc.stdout.read(4)
         reader = HashingReader(proc.stdout, prefix=head)
         try:
             if head.startswith(GZIP_MAGIC):
-                fmt, plan, result = "tar.gz", *_stream_tar(reader)
+                fmt, plan, result = "tar.gz", *_stream_tar(reader, progress)
             elif head.startswith(ZIP_MAGIC):
-                fmt, plan, result = "zip", *_spooled_zip(reader, Path(work) / "decrypted")
+                fmt, plan, result = "zip", *_spooled_zip(reader, Path(work) / "decrypted", progress)
             else:
                 reader.drain()
                 raise ArchiveError("it isn't a .zip or .tar.gz archive")
@@ -50,10 +51,6 @@ def quick_verify(age_bin: str, age_file: Path, key: Path, work: str) -> QuickOut
         if _age_failed(proc):
             raise DecryptError("age failed")
         return QuickOutcome(reader.hexdigest(), fmt, plan, result)
-    finally:
-        if proc.poll() is None:
-            proc.kill()
-        proc.wait()
 
 
 def _age_failed(proc: subprocess.Popen) -> bool:
@@ -64,7 +61,7 @@ def _age_failed(proc: subprocess.Popen) -> bool:
     return proc.wait() != 0
 
 
-def _stream_tar(reader: HashingReader) -> tuple[NamePlan, ExtractResult]:
+def _stream_tar(reader: HashingReader, progress: Progress) -> tuple[NamePlan, ExtractResult]:
     result = ExtractResult(in_place=True)
     entries: list[Entry] = []
     outcomes: list[tuple[int, tuple[str, int] | str]] = []
@@ -78,6 +75,7 @@ def _stream_tar(reader: HashingReader) -> tuple[NamePlan, ExtractResult]:
                     stream = tf.extractfile(member)
                     if stream is not None:
                         outcomes.append((len(entries) - 1, copy_and_check(stream, entry)))
+                        progress.files(len(outcomes), None)  # a stream: the total isn't known yet
         while gz.read(CHUNK):  # read to the gzip trailer so its whole-stream checksum is verified
             pass
     except tarfile.ReadError as e:
@@ -94,12 +92,14 @@ def _stream_tar(reader: HashingReader) -> tuple[NamePlan, ExtractResult]:
     return plan, result
 
 
-def _spooled_zip(reader: HashingReader, path: Path) -> tuple[NamePlan, ExtractResult]:
+def _spooled_zip(reader: HashingReader, path: Path, progress: Progress) -> tuple[NamePlan, ExtractResult]:
     with open(path, "wb") as f:
-        shutil.copyfileobj(reader, f, CHUNK)
+        while chunk := reader.read(CHUNK):
+            f.write(chunk)
+            progress.data(reader.bytes, None)
     archive = ZipArchive(path)
     try:
         plan = plan_names(archive.entries)
-        return plan, check_in_place(archive, plan)
+        return plan, check_in_place(archive, plan, progress)
     finally:
         archive.close()

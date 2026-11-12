@@ -34,6 +34,7 @@ class DrillOutcome:
     skipped_sources: list[tuple[str, str]] = field(default_factory=list)
     kept_at: str | None = None
     fatal: m.Problem | None = None
+    cancelled: bool = False  # stopped with Cancel (the app shows its own screen for this)
     cleanup_problem: m.Problem | None = None
     notes: list[str] = field(default_factory=list)
 

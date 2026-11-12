@@ -18,6 +18,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from .extract import os_path
+from .progress import Progress, run_watched
 from .streams import HashingReader, HashingWriter
 
 CHUNK = 1 << 20
@@ -70,13 +71,14 @@ def _finalize(part: Path, dest: Path) -> None:
     os.rename(part, dest)  # same folder, so this is an atomic rename
 
 
-def encrypt_file(age_bin: str, recipients: list[str], src: Path, dest: Path) -> None:
+def encrypt_file(age_bin: str, recipients: list[str], src: Path, dest: Path, progress: Progress | None = None) -> None:
     part = partial_path(dest)
     _discard(part)  # a leftover from an earlier crash is ours to remove
     try:
-        proc = subprocess.run(_age_cmd(age_bin, recipients, part) + [str(src)], stdout=subprocess.DEVNULL, check=False)
-        if proc.returncode != 0:
-            raise EncryptError(f"age exited with code {proc.returncode}")
+        code = run_watched(progress or Progress(), _age_cmd(age_bin, recipients, part) + [str(src)],
+                           watch=str(part), total=src.stat().st_size, stdout=subprocess.DEVNULL)
+        if code != 0:
+            raise EncryptError(f"age exited with code {code}")
         _finalize(part, dest)
     except BaseException:
         _discard(part)
@@ -93,38 +95,45 @@ class PackResult:
     skipped: list[tuple[str, str]] = field(default_factory=list)  # (relative path, why it's not in the backup)
 
 
-def encrypt_folder(age_bin: str, recipients: list[str], folder: Path, dest: Path) -> PackResult:
+def encrypt_folder(age_bin: str, recipients: list[str], folder: Path, dest: Path,
+                   progress: Progress | None = None) -> PackResult:
+    progress = progress or Progress()
     part = partial_path(dest)
     _discard(part)
     proc = subprocess.Popen(_age_cmd(age_bin, recipients, part), stdin=subprocess.PIPE, stdout=subprocess.DEVNULL)
     try:
-        writer = HashingWriter(proc.stdin)
-        try:
-            result = pack_folder(folder, writer)
-        except BrokenPipeError as e:
-            raise EncryptError("age stopped while receiving data") from e
-        finally:
+        with progress.track(proc):  # Cancel kills age; leaving this block always reaps it
+            writer = HashingWriter(proc.stdin)
             try:
-                proc.stdin.close()
-            except OSError:
-                pass
-        if proc.wait() != 0:
-            raise EncryptError(f"age exited with code {proc.returncode}")
+                result = pack_folder(folder, writer, progress)
+            except BrokenPipeError as e:
+                raise EncryptError("age stopped while receiving data") from e
+            finally:
+                try:
+                    proc.stdin.close()
+                except OSError:
+                    pass
+            if proc.wait() != 0:
+                raise EncryptError(f"age exited with code {proc.returncode}")
         result.tar_sha256, result.tar_bytes = writer.hexdigest(), writer.bytes
         _finalize(part, dest)
         return result
     except BaseException:
-        if proc.poll() is None:
-            proc.kill()
-            proc.wait()
         _discard(part)
         raise
 
 
-def pack_folder(folder: Path, out) -> PackResult:
+def count_files(folder: Path) -> int:
+    return sum(len(files) for _, _, files in os.walk(os_path(str(folder)), followlinks=False))
+
+
+def pack_folder(folder: Path, out, progress: Progress | None = None) -> PackResult:
     """Write `folder` as a pax tar.gz stream to `out`. Regular files and folders only: links and special files
     are skipped and reported. Each file is opened *before* its header is written, so an unreadable file is
     skipped cleanly instead of corrupting the stream."""
+    progress = progress or Progress()
+    total = count_files(folder)
+    done = 0
     result = PackResult()
     root = os_path(str(folder))
     top = folder.name or "backup"
@@ -141,6 +150,8 @@ def pack_folder(folder: Path, out) -> PackResult:
                     result.skipped.append((_rel(rel_dir, d), "link (not followed)"))
             for name in filenames:
                 _add_file(tf, result, dirpath, rel_dir, arc_dir, name)
+                done += 1
+                progress.files(done, total)
     return result
 
 

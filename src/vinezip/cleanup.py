@@ -1,16 +1,13 @@
-"""After a run: offer to delete the key file and a proven-identical plaintext archive."""
+"""Command line, after a run: offer to delete the key file and a proven-identical plaintext archive.
+What may be deleted is decided by api.cleanup_items(); this module only asks and reports."""
 from __future__ import annotations
 
 import sys
-from pathlib import Path
+
+from .api import CleanupItem, delete_items
 
 
-def offer_cleanup(key: Path, plaintext: Path | None, delete_after: bool, no_delete: bool, passed: bool) -> None:
-    items: list[tuple[Path, str]] = []
-    if key.exists():
-        items.append((key, "your password manager keeps the master copy"))
-    if passed and plaintext and plaintext.exists():
-        items.append((plaintext, "plaintext - the verified .age backup contains it"))
+def offer_cleanup(items: list[CleanupItem], delete_after: bool, no_delete: bool, passed: bool) -> None:
     if not items or no_delete:
         _remind(items)
         return
@@ -20,8 +17,8 @@ def offer_cleanup(key: Path, plaintext: Path | None, delete_after: bool, no_dele
             _remind(items)
             return
         print("\nDelete these now?")
-        for path, why in items:
-            print(f"  - {path}  ({why})")
+        for item in items:
+            print(f"  - {item.path}  ({item.why})")
         default_yes = passed
         try:
             answer = input(f"[{'Y/n' if default_yes else 'y/N'}] ").strip().lower()
@@ -31,14 +28,13 @@ def offer_cleanup(key: Path, plaintext: Path | None, delete_after: bool, no_dele
             _remind(items)
             return
 
-    for path, _ in items:
-        try:
-            path.unlink()
-            print(f"Deleted {path}")
-        except OSError as e:
-            print(f"Couldn't delete {path} ({e.strerror}). Delete it by hand.", file=sys.stderr)
+    for item, err in delete_items(items):
+        if err:
+            print(f"Couldn't delete {item.path} ({err}). Delete it by hand.", file=sys.stderr)
+        else:
+            print(f"Deleted {item.path}")
 
 
-def _remind(items: list[tuple[Path, str]]) -> None:
-    for path, _ in items:
-        print(f"Reminder: {path} is still there - delete it when you're done.")
+def _remind(items: list[CleanupItem]) -> None:
+    for item in items:
+        print(f"Reminder: {item.path} is still there - delete it when you're done.")

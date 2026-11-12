@@ -70,7 +70,7 @@ class EncryptFile(AgeTestCase, unittest.TestCase):
 
     def test_failed_encryption_leaves_no_partial_file(self):
         src = make_zip(self.root / "backup.zip", [("a", b"a")])
-        with mock.patch("vinezip.commands.derive_recipients", return_value=["age1notarealrecipient"]):
+        with mock.patch("vinezip.api.derive_recipients", return_value=["age1notarealrecipient"]):
             code, out = self.run_cli("encrypt", src, "--key", self.key)
         self.assertEqual(code, 1)
         self.assertIn("Encryption didn't finish", out)

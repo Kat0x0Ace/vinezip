@@ -167,6 +167,14 @@ def interrupted() -> Problem:
                    "Temporary plaintext was cleaned up. " + DONT_UPLOAD)
 
 
+def cancelled(encrypting: bool = False) -> Problem:
+    what = "you stopped it before it finished."
+    if encrypting:
+        what += " No .age file was written."
+    return Problem("Cancelled", what, ("Start it again whenever you're ready.",),
+                   "Temporary plaintext was cleaned up. " + DONT_UPLOAD)
+
+
 def cleanup_failed(path: str, detail: str) -> Problem:
     return Problem("Couldn't delete the temporary plaintext", f"{path} still exists ({detail}).",
                    (f"Delete this folder by hand: {path}",

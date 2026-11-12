@@ -14,6 +14,7 @@ from dataclasses import dataclass, field
 
 from .archive import Entry, TarGzArchive, ZipArchive
 from .names import NamePlan
+from .progress import EXTRACT, VERIFY, Progress
 
 WINDOWS_MAX_PATH = 260
 CHUNK = 1 << 20
@@ -93,13 +94,15 @@ def copy_and_check(stream, entry: Entry, out=None) -> tuple[str, int] | str:
     return sha.hexdigest(), size
 
 
-def extract_and_verify(archive: ZipArchive | TarGzArchive, plan: NamePlan, dest: str) -> ExtractResult:
+def extract_and_verify(archive: ZipArchive | TarGzArchive, plan: NamePlan, dest: str,
+                       progress: Progress | None = None) -> ExtractResult:
     """Write every planned entry under dest, then re-read each file from disk and compare it with
     the SHA-256 taken while writing (and, for zip, the archive's own CRC-32).
 
     The final on-disk file count is compared with the number written: that check is what
     catches any overwrite the name planner didn't foresee.
     """
+    progress = progress or Progress()
     result = ExtractResult()
     dest_abs = os.path.abspath(dest)
     entries = archive.entries
@@ -119,6 +122,8 @@ def extract_and_verify(archive: ZipArchive | TarGzArchive, plan: NamePlan, dest:
             result.files_expected += 1
 
     written: list[tuple[Entry, str, str]] = []  # (entry, disk path, sha256 while writing)
+    progress.step(EXTRACT, f"Extracting {result.files_expected:,} files")
+    done = 0
     try:
         for index, stream in archive.iter_files():
             entry, target = entries[index], plan.targets[index]
@@ -126,6 +131,8 @@ def extract_and_verify(archive: ZipArchive | TarGzArchive, plan: NamePlan, dest:
             if full is None:
                 continue
             outcome = _write_one(stream, entry, full)
+            done += 1
+            progress.files(done, result.files_expected)
             if isinstance(outcome, str):
                 result.problems.append((entry.name, outcome))
                 continue
@@ -136,7 +143,9 @@ def extract_and_verify(archive: ZipArchive | TarGzArchive, plan: NamePlan, dest:
     except READ_ERRORS as e:  # the archive itself broke mid-way (truncated / corrupted stream)
         result.problems.append(("(whole archive)", f"reading stopped: {type(e).__name__}: {e}"))
 
-    for entry, full, digest in written:
+    progress.step(VERIFY, f"Re-reading {len(written):,} files from disk")
+    for done, (entry, full, digest) in enumerate(written, 1):
+        progress.files(done, len(written))
         try:
             if _sha256_of_file(os_path(full)) != digest:
                 result.problems.append((entry.name, "file on disk differs from what was extracted"))
@@ -169,8 +178,10 @@ def _write_one(stream, entry: Entry, full: str) -> tuple[str, int] | str:
         return copy_and_check(stream, entry, out)
 
 
-def check_in_place(archive: ZipArchive | TarGzArchive, plan: NamePlan) -> ExtractResult:
+def check_in_place(archive: ZipArchive | TarGzArchive, plan: NamePlan,
+                   progress: Progress | None = None) -> ExtractResult:
     """Quick verify: read every file's contents and check size/CRC, without writing anything."""
+    progress = progress or Progress()
     result = ExtractResult(in_place=True)
     entries = archive.entries
     result.files_expected = sum(1 for e, t in zip(entries, plan.targets) if t is not None and e.kind == "file")
@@ -181,6 +192,7 @@ def check_in_place(archive: ZipArchive | TarGzArchive, plan: NamePlan) -> Extrac
                 stream.close()
                 continue
             record_check(result, entry, copy_and_check(stream, entry))
+            progress.files(result.files_verified + len(result.problems), result.files_expected)
     except READ_ERRORS as e:
         result.problems.append(("(whole archive)", f"reading stopped: {type(e).__name__}: {e}"))
     return result
