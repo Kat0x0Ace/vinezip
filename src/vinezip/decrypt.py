@@ -5,11 +5,11 @@ from __future__ import annotations
 import codecs
 import hashlib
 import re
-import shutil
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
+from . import tools
 from .progress import Progress, run_watched
 
 SHA256_RE = re.compile(r"^[0-9a-fA-F]{64}$")
@@ -21,7 +21,7 @@ class DecryptError(Exception):
 
 
 def find_age() -> str | None:
-    return shutil.which("age")
+    return tools.find("age")
 
 
 def looks_like_age_file(path: Path) -> bool:

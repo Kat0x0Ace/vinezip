@@ -10,14 +10,13 @@ Security notes:
 from __future__ import annotations
 
 import os
-import shutil
 import stat
 import subprocess
 import tarfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import procs
+from . import procs, tools
 from .extract import os_path
 from .progress import Progress, run_watched
 from .streams import HashingReader, HashingWriter
@@ -34,7 +33,7 @@ class KeyFileError(EncryptError):
 
 
 def find_age_keygen() -> str | None:
-    return shutil.which("age-keygen")
+    return tools.find("age-keygen")
 
 
 def derive_recipients(keygen_bin: str, key_file: Path) -> list[str]:

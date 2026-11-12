@@ -1,0 +1,162 @@
+name: release
+
+# Builds the desktop app as a downloadable zip for Windows (x64) and macOS (Apple Silicon).
+# - Push a tag like v0.2.0 -> build, self-test, and publish a GitHub Release with both zips.
+# - Run it by hand (Actions tab -> release -> Run workflow) -> build + self-test only; the zips are kept as
+#   workflow artifacts for 7 days and nothing is published.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  AGE_VERSION: v1.3.2
+  # SHA-256 of the official age release downloads. Cross-checked against winget's independently verified copy
+  # (identical age.exe / age-keygen.exe / LICENSE). A different download stops the build.
+  AGE_SHA256_WINDOWS: f48d8f8f9ebe903ab5027ed067652f2cc1db94bc206976430133b905dcd8e8c7
+  AGE_SHA256_MACOS: e2020b073c44f692685a24d6abc378817eb81ffaaf49fd0531ef8565f767f2f5
+  PYINSTALLER: pyinstaller==6.22.3
+  PYSIDE: PySide6-Essentials==6.12.0
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            label: windows-x64
+            age_asset: windows-amd64.zip
+          - os: macos-latest  # Apple Silicon runner
+            label: macos-arm64
+            age_asset: darwin-arm64.tar.gz
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+
+      - name: Version - the tag must match the code
+        id: version
+        run: |
+          v=$(python -c "import tomllib; print(tomllib.load(open('pyproject.toml','rb'))['project']['version'])")
+          code=$(python -c "import re; print(re.search(r'__version__ = \"(.+?)\"', open('src/vinezip/__init__.py').read())[1])")
+          [ "$v" = "$code" ] || { echo "::error::pyproject says $v but vinezip/__init__.py says $code"; exit 1; }
+          if [ "$GITHUB_REF_TYPE" = "tag" ] && [ "$GITHUB_REF_NAME" != "v$v" ]; then
+            echo "::error::tag $GITHUB_REF_NAME doesn't match version $v"; exit 1
+          fi
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+
+      - name: Download age and check its fingerprint
+        run: |
+          asset="age-${AGE_VERSION}-${{ matrix.age_asset }}"
+          if [ "$RUNNER_OS" = "Windows" ]; then expected=$AGE_SHA256_WINDOWS; else expected=$AGE_SHA256_MACOS; fi
+          curl -fsSL -o "$RUNNER_TEMP/$asset" "https://github.com/FiloSottile/age/releases/download/${AGE_VERSION}/$asset"
+          actual=$(python -c "import hashlib,sys; print(hashlib.sha256(open(sys.argv[1],'rb').read()).hexdigest())" "$RUNNER_TEMP/$asset")
+          [ "$actual" = "$expected" ] || { echo "::error::age download fingerprint $actual doesn't match the pinned $expected"; exit 1; }
+          mkdir -p build/age-src build/age
+          python -c "import shutil,sys; shutil.unpack_archive(sys.argv[1], sys.argv[2])" "$RUNNER_TEMP/$asset" build/age-src
+          for f in age age-keygen; do
+            if [ "$RUNNER_OS" = "Windows" ]; then cp "build/age-src/age/$f.exe" build/age/; else cp "build/age-src/age/$f" build/age/; chmod +x "build/age/$f"; fi
+          done
+          cp build/age-src/age/LICENSE build/age/
+          printf 'age %s\nfrom https://github.com/FiloSottile/age/releases/tag/%s\n%s  %s\n' \
+            "$AGE_VERSION" "$AGE_VERSION" "$actual" "$asset" > build/age/VERSION.txt
+
+      - name: Licence texts
+        run: |
+          mkdir -p build/licenses
+          curl -fsSL -o build/licenses/LGPL-3.0.txt https://www.gnu.org/licenses/lgpl-3.0.txt
+          curl -fsSL -o build/licenses/GPL-3.0.txt https://www.gnu.org/licenses/gpl-3.0.txt
+          grep -q "GNU LESSER GENERAL PUBLIC LICENSE" build/licenses/LGPL-3.0.txt
+          grep -q "GNU GENERAL PUBLIC LICENSE" build/licenses/GPL-3.0.txt
+          python - <<'EOF'
+          import pathlib, shutil, sys
+          base = pathlib.Path(sys.base_prefix)
+          src = next(p for p in (base / "LICENSE.txt", *base.glob("lib/python3*/LICENSE.txt")) if p.is_file())
+          shutil.copy(src, "build/licenses/Python-LICENSE.txt")
+          EOF
+
+      - name: Install build tools
+        # vinezip itself isn't pip-installed: the build reads it from src/, which is where the stamp below goes
+        run: python -m pip install "$PYINSTALLER" "$PYSIDE"
+
+      - name: Stamp the repository address (never committed)
+        run: echo 'REPOSITORY = "${{ github.repository }}"' > src/vinezip/app/_build_info.py
+
+      - name: Icons
+        env:
+          PYTHONPATH: src
+          QT_QPA_PLATFORM: offscreen
+        run: python packaging/make_icons.py build/icons
+
+      - name: Build
+        env:
+          VINEZIP_AGE_DIR: build/age
+          VINEZIP_ICONS: build/icons
+          VINEZIP_LICENSES: build/licenses
+        run: pyinstaller --noconfirm --distpath dist --workpath build/pyi packaging/vinezip.spec
+
+      - name: Self-test the built app (real encrypt + verify with the bundled age)
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            # a windowed exe returns at once from bash; Start-Process -Wait waits and passes the exit code on
+            pwsh -Command '$p = Start-Process dist/vinezip/vinezip.exe -ArgumentList "--self-test", "selftest.txt" -Wait -PassThru; exit $p.ExitCode' || code=$?
+          else
+            dist/vinezip.app/Contents/MacOS/vinezip --self-test selftest.txt || code=$?
+          fi
+          cat selftest.txt || echo "::error::the app wrote no self-test report"
+          exit ${code:-0}
+
+      - name: Zip
+        id: zip
+        run: |
+          name="vinezip-${{ steps.version.outputs.version }}-${{ matrix.label }}.zip"
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            pwsh -Command "Compress-Archive -Path dist/vinezip -DestinationPath '$name'"
+          else
+            ditto -c -k --keepParent dist/vinezip.app "$name"  # keeps the app's internal links intact
+          fi
+          python -c "import hashlib,sys; n=sys.argv[1]; open(n+'.sha256','w',newline='\n').write(hashlib.sha256(open(n,'rb').read()).hexdigest()+'  '+n+'\n')" "$name"
+          cat "$name.sha256"
+          python -c "import os,sys; print(f'{os.path.getsize(sys.argv[1])/1048576:.1f} MB')" "$name"
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.label }}
+          path: |
+            ${{ steps.zip.outputs.name }}
+            ${{ steps.zip.outputs.name }}.sha256
+          retention-days: 7
+          if-no-files-found: error
+
+  publish:
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write  # only this job can create the Release
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+      - name: Create the GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ls -la out
+          gh release create "$GITHUB_REF_NAME" out/* --repo "$GITHUB_REPOSITORY" --title "vinezip $GITHUB_REF_NAME" \
+            --notes "Desktop app for Windows (x64) and macOS (Apple Silicon). Unzip and run - age is included.
+          Check a download: compare its SHA-256 with the matching .sha256 file.
+          These builds are not code-signed yet: see the README's Install section for the one-time prompt."

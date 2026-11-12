@@ -1,0 +1,21 @@
+vinezip - third-party software included in this download
+==========================================================
+
+age and age-keygen  (folder: age/)
+  Copyright 2019 The age Authors. BSD 3-Clause License - full text in age/LICENSE.
+  Source: https://github.com/FiloSottile/age
+  The exact release and its SHA-256 fingerprint are listed in age/VERSION.txt.
+
+Qt 6 and PySide6 / Shiboken6  (QtCore, QtGui, QtWidgets)
+  Copyright The Qt Company Ltd. and other contributors.
+  Used under the GNU Lesser General Public License v3 - full text in licenses/LGPL-3.0.txt, which builds on
+  licenses/GPL-3.0.txt.
+  The Qt libraries are separate, unmodified files in this folder (PySide6/), so you can replace them with your
+  own build of the same version. Source: https://code.qt.io and https://download.qt.io/official_releases/
+
+Python
+  Copyright Python Software Foundation. PSF License - full text in licenses/Python-LICENSE.txt.
+  Source: https://www.python.org
+
+Fonts: Bricolage Grotesque, Atkinson Hyperlegible, JetBrains Mono  (folder: vinezip/app/fonts/)
+  SIL Open Font License 1.1 - full texts next to the fonts (OFL-*.txt).

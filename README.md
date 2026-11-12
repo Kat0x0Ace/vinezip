@@ -6,6 +6,11 @@ WARNINGS** or **FAIL** with clear next steps.
 
 Fully offline. The key file is only ever handed to `age` / `age-keygen` by path — vinezip never reads it.
 
+<p>
+  <img src="docs/screenshots/start.png" alt="vinezip start screen: an encrypted backup picked, Verify and Full test-restore chosen" width="49%">
+  <img src="docs/screenshots/result-pass.png" alt="vinezip result screen: PASS, 241 of 241 files verified, server fingerprint matches" width="49%">
+</p>
+
 ## What it handles that common extractors don't
 - Emoji / Unicode names (Windows `tar.exe` rejects them)
 - Paths over 260 characters (Explorer can't extract them)
@@ -13,7 +18,21 @@ Fully offline. The key file is only ever handed to `age` / `age-keygen` by path 
   silently overwrite each other. vinezip renames the second one and tells you.
 - Unsafe entries (`../`, absolute paths) are blocked and fail the check. Links are never created.
 
-## Setup
+## Install the desktop app (download)
+Each [release](../../releases) has a zip for **Windows (x64)** and **macOS (Apple Silicon)**. Unzip it and run
+`vinezip.exe` / `vinezip.app` — Python and age are included (age's version and fingerprint are in
+`age/VERSION.txt`). Each zip has a `.sha256` file next to it so you can check the download.
+
+The builds aren't code-signed yet, so the first launch asks once:
+- **Windows SmartScreen** ("Windows protected your PC"): *More info → Run anyway*.
+- **Windows Smart App Control** blocks unsigned apps with no override. If it's on, run vinezip from source
+  (Setup below) until signed builds exist.
+- **macOS** ("can't be opened" / "Apple could not verify"): *System Settings → Privacy & Security → Open Anyway*,
+  or in Terminal: `xattr -dr com.apple.quarantine /path/to/vinezip.app`.
+
+The download contains only the desktop app; for the command line, use Setup below.
+
+## Setup (from source)
 Requires Python 3.12+ and `age` (which includes `age-keygen`).
 
 **Windows (PowerShell)**
@@ -105,3 +124,10 @@ verdict and file count. It never records paths, key files, or the names of files
 python -m unittest discover -s tests          # Mac: .venv/bin/python -m unittest discover -s tests
 ```
 End-to-end tests use a throwaway age key and synthetic archives. CI runs them on Windows, macOS and Linux.
+
+## Making a release
+Set the same version in `pyproject.toml` and `src/vinezip/__init__.py`, push, then push a matching tag
+(`git tag v0.2.0 && git push origin v0.2.0`). The `release` workflow builds both zips with PyInstaller
+(`packaging/vinezip.spec`), bundles age at a pinned version whose download fingerprint must match, runs a real
+encrypt + verify inside each built app (`--self-test`), and publishes the Release. Running the workflow by hand
+from the Actions tab does the same without publishing (the zips are kept as workflow artifacts for 7 days).
