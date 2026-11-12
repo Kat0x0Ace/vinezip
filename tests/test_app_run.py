@@ -159,6 +159,29 @@ class WindowRuns(Base):
     def on_result(self):
         return self.win.stack.currentWidget() is self.win.result_screen
 
+    def cancel_mid_run(self, press_cancel):
+        """Start a verify, then cancel it while it is provably still running: the worker is held at its first file
+        until press_cancel() (run on the window's thread) has gone through. Without the hold, a fast machine
+        finishes all 200 files before the click arrives (CI on Linux did) - a test race, not an app bug."""
+        import threading
+        from vinezip.app.runner import RunThread
+        gate, original = threading.Event(), RunThread._on_files
+
+        def held(thread, done, total):
+            original(thread, done, total)
+            gate.wait(10)
+
+        age = self.age_encrypt(make_zip(self.root / "b.zip", MANY))
+        with mock.patch.object(RunThread, "_on_files", held):
+            self.win._start_requested(self.state(age, sm.VERIFY))
+
+            def press():
+                press_cancel()
+                gate.set()
+            self.win.thread.files.connect(lambda *_: None if gate.is_set() else press())
+            self.assertTrue(self.wait_for(self.on_result))
+        gate.set()
+
     def test_verify_runs_to_a_result_and_is_logged(self):
         age = self.age_encrypt(make_zip(self.root / "b.zip", MANY))
         self.win._start_requested(self.state(age, sm.VERIFY))
@@ -180,22 +203,16 @@ class WindowRuns(Base):
         self.assertIn("Messages from age:", self.win.result_screen.report_text)
 
     def test_cancel_button_stops_and_cleans_up(self):
-        age = self.age_encrypt(make_zip(self.root / "b.zip", MANY))
-        self.win._start_requested(self.state(age, sm.VERIFY))
-        self.win.thread.files.connect(lambda *_: self.win.run_screen.cancel_btn.click())
-        self.assertTrue(self.wait_for(self.on_result))
+        self.cancel_mid_run(self.win.run_screen.cancel_btn.click)
         self.assertEqual(self.win.result_screen.view.kind, rv.CANCEL_KIND)
         self.assert_no_plaintext_left()
 
     def test_escape_cancels_and_the_verdict_takes_focus(self):
         from PySide6.QtCore import Qt
         from PySide6.QtTest import QTest
-        age = self.age_encrypt(make_zip(self.root / "b.zip", MANY))
         self.win.show()
         self.win.activateWindow()
-        self.win._start_requested(self.state(age, sm.VERIFY))
-        self.win.thread.files.connect(lambda *_: QTest.keyClick(self.win, Qt.Key.Key_Escape))
-        self.assertTrue(self.wait_for(self.on_result))
+        self.cancel_mid_run(lambda: QTest.keyClick(self.win, Qt.Key.Key_Escape))
         self.assertEqual(self.win.result_screen.view.kind, rv.CANCEL_KIND)
         self.assert_no_plaintext_left()
         # a screen reader hears the verdict first: focus lands on it once the result is shown
