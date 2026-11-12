@@ -72,11 +72,11 @@ jobs:
 
       - name: Licence texts
         run: |
+          # LGPL/GPL texts are committed (copied from Qt's own qtbase LICENSES folder for the bundled version),
+          # so a release never depends on another website being up. Python's licence comes with Python itself.
           mkdir -p build/licenses
-          curl -fsSL -o build/licenses/LGPL-3.0.txt https://www.gnu.org/licenses/lgpl-3.0.txt
-          curl -fsSL -o build/licenses/GPL-3.0.txt https://www.gnu.org/licenses/gpl-3.0.txt
-          grep -q "GNU LESSER GENERAL PUBLIC LICENSE" build/licenses/LGPL-3.0.txt
-          grep -q "GNU GENERAL PUBLIC LICENSE" build/licenses/GPL-3.0.txt
+          cp packaging/licenses/LGPL-3.0-only.txt build/licenses/LGPL-3.0.txt
+          cp packaging/licenses/GPL-3.0-only.txt build/licenses/GPL-3.0.txt
           python - <<'EOF'
           import pathlib, shutil, sys
           base = pathlib.Path(sys.base_prefix)
