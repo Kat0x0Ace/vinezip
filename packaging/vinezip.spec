@@ -8,9 +8,10 @@ import sys
 from pathlib import Path
 
 ROOT = Path(SPECPATH).parent
-AGE_DIR = Path(os.environ["VINEZIP_AGE_DIR"])
-ICONS = Path(os.environ["VINEZIP_ICONS"])
-LICENSES = Path(os.environ["VINEZIP_LICENSES"])  # LGPL-3.0.txt, GPL-3.0.txt, Python-LICENSE.txt (release.yml)
+# resolve() now: PyInstaller would read relative paths as relative to this file's folder, not the working directory
+AGE_DIR = Path(os.environ["VINEZIP_AGE_DIR"]).resolve()
+ICONS = Path(os.environ["VINEZIP_ICONS"]).resolve()
+LICENSES = Path(os.environ["VINEZIP_LICENSES"]).resolve()  # LGPL-3.0.txt, GPL-3.0.txt, Python-LICENSE.txt (release.yml)
 SUFFIX = ".exe" if sys.platform == "win32" else ""
 
 binaries = [(str(AGE_DIR / f"age{SUFFIX}"), "age"), (str(AGE_DIR / f"age-keygen{SUFFIX}"), "age")]
