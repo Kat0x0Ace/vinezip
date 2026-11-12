@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import replace
 from pathlib import Path
 
-from PySide6.QtCore import QObject, QRunnable, Qt, QThreadPool, Signal
+from PySide6.QtCore import QFileSystemWatcher, QObject, QRunnable, Qt, QThreadPool, Signal
 from PySide6.QtWidgets import QFileDialog, QGridLayout, QHBoxLayout, QScrollArea, QVBoxLayout, QWidget
 
 from ..settings import Settings
@@ -56,6 +56,11 @@ class StartScreen(QWidget):
         self.state = sm.with_key(sm.StartState(), settings.key_file())
         self._key_is_custom = False
         self._scans: list[_FolderScan] = []
+        # Watch the key's folder so key.txt is noticed the moment it's downloaded (or deleted), even while
+        # this window is in the background. Only the folder listing is watched; the key is never opened.
+        self._key_watcher = QFileSystemWatcher(self)
+        self._key_watcher.directoryChanged.connect(lambda _path: self.refresh_key())
+        self._watch_key_folder()
 
         # Scrolling body above a pinned footer, so the big button is always visible.
         outer = QVBoxLayout(self)
@@ -214,10 +219,18 @@ class StartScreen(QWidget):
         if path:  # only the path is kept: vinezip never opens the key itself
             self._key_is_custom = True
             self.state = sm.with_key(self.state, Path(path))
+            self._watch_key_folder()
             self.render()
 
+    def _watch_key_folder(self) -> None:
+        if old := self._key_watcher.directories():
+            self._key_watcher.removePaths(old)
+        folder = self.state.key.parent if self.state.key else None
+        if folder and folder.is_dir():
+            self._key_watcher.addPath(str(folder))
+
     def refresh_key(self) -> None:
-        """Called when the window is focused again: key.txt may have just been downloaded."""
+        """key.txt may have just been downloaded or deleted (folder watcher, or the window regaining focus)."""
         before = self.state.key_found
         self.state = sm.with_key(self.state, self.state.key)
         if self.state.key_found != before:
@@ -227,6 +240,7 @@ class StartScreen(QWidget):
         self.settings = settings
         if not self._key_is_custom:
             self.state = sm.with_key(self.state, settings.key_file())
+            self._watch_key_folder()
         self.render()
 
     # ----- drawing -----

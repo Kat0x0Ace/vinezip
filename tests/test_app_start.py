@@ -145,6 +145,35 @@ class WindowSmoke(Fixture):
             win.show_tab("history")
             win.close()
 
+    def test_key_is_noticed_as_soon_as_it_appears(self):
+        """Downloading key.txt while the window is in the background must update it without a click."""
+        import time
+        keys = self.root / "keys"
+        keys.mkdir()
+        with mock.patch.dict(os.environ, {"VINEZIP_HOME": str(self.root / "home")}):
+            from vinezip import settings
+            st = settings.load()
+            settings.set_value(st, "key_dir", str(keys))
+            settings.save(st)
+            from vinezip.app.main import build_app
+            app, win = build_app(["test"])
+
+            def wait_for(found):
+                deadline = time.monotonic() + 5
+                while win.start.state.key_found != found and time.monotonic() < deadline:
+                    app.processEvents()
+                    time.sleep(0.02)
+                return win.start.state.key_found
+
+            self.assertFalse(win.start.state.key_found)
+            partial = keys / "key.txt.crdownload"  # how a browser downloads: a temp name, then a rename
+            partial.write_text("stub")
+            partial.rename(keys / "key.txt")
+            self.assertTrue(wait_for(True))
+            (keys / "key.txt").unlink()
+            self.assertFalse(wait_for(False))
+            win.close()
+
 
 if __name__ == "__main__":
     unittest.main()
