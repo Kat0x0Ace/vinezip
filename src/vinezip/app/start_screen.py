@@ -6,9 +6,11 @@ from dataclasses import replace
 from pathlib import Path
 
 from PySide6.QtCore import QFileSystemWatcher, QObject, QRunnable, Qt, QThreadPool, Signal
-from PySide6.QtWidgets import QFileDialog, QGridLayout, QHBoxLayout, QScrollArea, QVBoxLayout, QWidget
+from PySide6.QtWidgets import (QApplication, QFileDialog, QGridLayout, QHBoxLayout, QScrollArea, QVBoxLayout,
+                               QWidget)
 
 from ..settings import Settings
+from . import a11y
 from . import start_model as sm
 from . import theme as th
 from .logo import LogoColors, VineLogo
@@ -164,6 +166,7 @@ class StartScreen(QWidget):
     # ----- events -----
 
     def pick_path(self, path: Path) -> None:
+        keyboard = self.isAncestorOf(QApplication.focusWidget())  # buttons only take focus from the keyboard
         picked = sm.inspect(path)
         self.state = sm.pick(self.state, picked, self.settings.check)
         if picked.kind == "folder":
@@ -172,6 +175,8 @@ class StartScreen(QWidget):
             self._scans.append(scan)
             QThreadPool.globalInstance().start(scan)
         self.render()
+        if keyboard and self.state.usable:  # the button that had focus is gone: continue at the first choice
+            a11y.focus_soon(next((c for c in self.action_cards.values() if c.isEnabled()), None))
 
     def _scan_done(self, picked: sm.Picked) -> None:
         self._scans = [s for s in self._scans if s.picked.path != picked.path]

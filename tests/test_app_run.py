@@ -187,6 +187,21 @@ class WindowRuns(Base):
         self.assertEqual(self.win.result_screen.view.kind, rv.CANCEL_KIND)
         self.assert_no_plaintext_left()
 
+    def test_escape_cancels_and_the_verdict_takes_focus(self):
+        from PySide6.QtCore import Qt
+        from PySide6.QtTest import QTest
+        age = self.age_encrypt(make_zip(self.root / "b.zip", MANY))
+        self.win.show()
+        self.win.activateWindow()
+        self.win._start_requested(self.state(age, sm.VERIFY))
+        self.win.thread.files.connect(lambda *_: QTest.keyClick(self.win, Qt.Key.Key_Escape))
+        self.assertTrue(self.wait_for(self.on_result))
+        self.assertEqual(self.win.result_screen.view.kind, rv.CANCEL_KIND)
+        self.assert_no_plaintext_left()
+        # a screen reader hears the verdict first: focus lands on it once the result is shown
+        self.assertTrue(self.wait_for(lambda: self.app.focusWidget() is self.win.result_screen.verdict, 5))
+        self.assertIn("CANCELLED", self.win.result_screen.verdict.accessibleName().upper())
+
     def test_closing_mid_run_cancels_and_waits_for_cleanup(self):
         from PySide6.QtWidgets import QMessageBox
         age = self.age_encrypt(make_zip(self.root / "b.zip", MANY))

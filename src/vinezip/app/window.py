@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from PySide6.QtCore import Qt, QTimer, Signal
+from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (QApplication, QButtonGroup, QHBoxLayout, QMainWindow, QMessageBox, QPushButton,
                                QStackedWidget, QVBoxLayout, QWidget)
 
@@ -9,6 +10,7 @@ from .. import api, history
 from .. import messages as m
 from ..settings import Settings
 from ..settings import load as load_settings
+from . import a11y
 from . import theme as th
 from .history_model import visible as hm_visible
 from .history_screen import HistoryScreen
@@ -21,6 +23,7 @@ from .start_screen import StartScreen
 from .widgets import Backdrop, gear_icon, label
 
 MIN_W, MIN_H = 720, 640
+DEFAULT_W, DEFAULT_H = 980, 860
 RESULT_DELAY_MS = 450  # a beat to see the last step tick off before the result appears
 
 
@@ -32,7 +35,8 @@ class MainWindow(QMainWindow):
         self.settings = settings
         self.setWindowTitle("vinezip")
         self.setMinimumSize(MIN_W, MIN_H)
-        self.resize(980, 860)
+        self.resize(DEFAULT_W, DEFAULT_H)
+        self._sized = False
 
         root = Backdrop()
         root.setObjectName("Root")
@@ -74,6 +78,7 @@ class MainWindow(QMainWindow):
             b.setCursor(Qt.CursorShape.PointingHandCursor)
             self.tab_group.addButton(b)
             self.tabs[key] = b
+            b.setAccessibleName(text.strip())
             if key == "settings":
                 th_row.addStretch(1)
             th_row.addWidget(b)
@@ -107,6 +112,20 @@ class MainWindow(QMainWindow):
         cv.addWidget(self.stack, 1)
         self.show_tab("start")
         self.apply_theme()
+        self._shortcuts()
+
+    def _shortcuts(self) -> None:
+        """Ctrl+O (Cmd+O on Mac) chooses a backup; Esc cancels a running check (clean-up still runs)."""
+        def open_file() -> None:
+            if self.stack.currentWidget() is self.start and not self.running:
+                self.start._browse_file()
+
+        def cancel() -> None:
+            if self.running and self.stack.currentWidget() is self.run_screen and self.run_screen.cancel_btn.isEnabled():
+                self.run_screen.cancel_btn.click()
+
+        QShortcut(QKeySequence.StandardKey.Open, self, open_file)
+        QShortcut(QKeySequence(Qt.Key.Key_Escape), self, cancel)
 
     def show_tab(self, key: str) -> None:
         self.tabs[key].setChecked(True)
@@ -175,6 +194,7 @@ class MainWindow(QMainWindow):
         self.result_screen.show_result(res, self.settings, logged, age_messages)
         self.stack.setCurrentWidget(self.result_screen)
         self.tabs["start"].setChecked(True)
+        a11y.focus_soon(self.result_screen.verdict)  # screen readers announce the verdict (no visible ring)
         self._refresh_history_count()
 
     def _back_to_start(self) -> None:
@@ -219,6 +239,8 @@ class MainWindow(QMainWindow):
     def _refresh_history_count(self) -> None:
         count = len(hm_visible(history.read_all(), self.settings.log_days))
         self.tabs["history"].setText(f"History  {count}" if count else "History")
+        self.tabs["history"].setAccessibleName(f"History, {count} check{'s' if count != 1 else ''}" if count
+                                               else "History")
 
     def closeEvent(self, e) -> None:
         """Never leave temporary plaintext behind: closing mid-run cancels, waits for clean-up, then closes."""
@@ -243,6 +265,30 @@ class MainWindow(QMainWindow):
         self.setWindowIcon(app_icon(LogoColors.for_theme(th.resolve("dark")), "#13261b"))
         self.start.render()  # recreates painted pieces with the new colours
         self.centralWidget().update()
+
+    def showEvent(self, e) -> None:
+        super().showEvent(e)
+        if not self._sized:
+            self._sized = True
+            QTimer.singleShot(0, self.fit_to_screen)
+
+    def fit_to_screen(self) -> None:
+        """Size the window once it's on its screen. Two real problems this fixes: on a high-DPI display Qt can shrink
+        the first window by the scaling factor (980x860 arrived as 613x538, below the minimum), and on a small
+        laptop screen the default height doesn't fit. Never smaller than the minimum, never bigger than the screen."""
+        screen = self.screen()
+        if screen is None:
+            return
+        avail = screen.availableGeometry()
+        frame_h = max(0, self.frameGeometry().height() - self.height())
+        w = max(MIN_W, min(DEFAULT_W, int(avail.width() * 0.92)))
+        h = max(MIN_H, min(DEFAULT_H, avail.height() - frame_h - 16))
+        if (self.width(), self.height()) != (w, h):
+            self.resize(w, h)
+        frame = self.frameGeometry()
+        if not avail.contains(frame):  # e.g. title bar placed above the screen's top edge: centre it instead
+            frame.moveCenter(avail.center())
+            self.move(frame.topLeft())
 
     def changeEvent(self, e) -> None:
         super().changeEvent(e)

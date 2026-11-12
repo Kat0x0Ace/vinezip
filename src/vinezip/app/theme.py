@@ -228,4 +228,11 @@ QHeaderView::section {{ background: {c['surface2']}; color: {c['mute']}; border:
 QPushButton[kind="danger"] {{ background: {c['fail']}; border-color: {c['fail']}; color: #ffffff; }}
 
 #Placeholder {{ color: {c['mute']}; }}
+
+/* keyboard focus - last so it wins; buttons only take focus from Tab (a11y.py), so this is never a mouse leftover */
+#Tab:focus {{ color: {c['ink']}; background: {tint('vine', 0.14)}; border-radius: 6px; }}
+QPushButton[kind="quiet"]:focus {{ color: {c['ink']}; border: 2px solid {c['vine']}; }}
+QPushButton[kind="link"]:focus {{ background: {tint('vine', 0.18)}; }}
+QPushButton[kind="primary-small"]:focus, QPushButton[kind="danger"]:focus {{ border: 2px solid {c['ink']}; }}
+#Action:focus, #Action:checked:focus {{ border-color: {c['ink']}; }}
 """

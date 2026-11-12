@@ -34,6 +34,8 @@ def build_app(argv: list[str] | None = None):
     procs.hide_windows = True  # no console window flashing up for each age run (Windows)
     app.setStyle("Fusion")  # consistent across Windows and macOS; the stylesheet does the rest
     load_fonts()
+    from . import a11y
+    app._keyboard_focus = a11y.install(app)  # kept alive with the app
     settings = load_settings()
 
     def restyle() -> None:

@@ -105,7 +105,8 @@ class ResultScreen(QWidget):
         self.report_text = v.report + (f"\n\nMessages from age:\n{age_messages}" if age_messages else "")
         clear_layout(self.body)
         clear_layout(self.foot)
-        self.body.addWidget(self._verdict(v))
+        self.verdict = self._verdict(v)
+        self.body.addWidget(self.verdict)
         if v.facts:
             self.body.addLayout(self._facts(v.facts))
         for c in v.cards:
@@ -159,6 +160,7 @@ class ResultScreen(QWidget):
         col.addWidget(label(v.message, "Lede", wrap=True))
         h.addLayout(col, 1)
         box.setAccessibleName(f"{v.word}. {v.message}")
+        box.setFocusPolicy(Qt.FocusPolicy.TabFocus)  # focus lands here when the result appears, so it's read out
         return box
 
     @staticmethod

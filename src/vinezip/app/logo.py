@@ -122,19 +122,72 @@ class VineLogo(QWidget):
         painter.end()
 
 
-def app_icon(colors: LogoColors, background: str) -> QIcon:
-    """Window / taskbar icon: the zipped logo on a rounded tile. (A simplified small variant comes in M5.)"""
-    icon = QIcon()
-    for size in (16, 24, 32, 48, 64, 128, 256):
-        pm = QPixmap(size, size)
-        pm.fill(Qt.GlobalColor.transparent)
-        p = QPainter(pm)
-        p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(QColor(background))
-        p.drawRoundedRect(QRectF(0, 0, size, size), size * 0.23, size * 0.23)
+SMALL_MAX = 48  # icon sizes at or below this use the simplified mark
+
+
+def _small_stem() -> QPainterPath:
+    p = QPainterPath(QPointF(32, 8))
+    p.cubicTo(22, 20, 42, 30, 32, 40)
+    p.cubicTo(26, 46, 28, 52, 32, 58)
+    return p
+
+
+SMALL_STEM = _small_stem()
+
+
+def paint_small_logo(painter: QPainter, rect: QRectF, colors: LogoColors) -> None:
+    """The simplified mark for 16-48 px (taskbar, title bar, file icons): a thick stem, three big leaves angled
+    outward with gaps between them, and a solid pull tab on top. The full logo turns into a thin sliver there."""
+    painter.save()
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    scale = min(rect.width() / VIEW_W, rect.height() / VIEW_H)
+    painter.translate(rect.center().x() - VIEW_W * scale / 2, rect.center().y() - VIEW_H * scale / 2)
+    painter.scale(scale, scale)
+    pen = QPen(colors.stem, 6)
+    pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+    painter.setPen(pen)
+    painter.setBrush(Qt.BrushStyle.NoBrush)
+    painter.drawPath(SMALL_STEM)
+    painter.setPen(Qt.PenStyle.NoPen)
+    painter.setBrush(colors.leaf)
+    for i in range(3):
+        f = 0.30 + i * 0.275
+        pt = SMALL_STEM.pointAtPercent(SMALL_STEM.percentAtLength(f * SMALL_STEM.length()))
+        painter.save()
+        painter.translate(pt)
+        painter.rotate(-30 if i % 2 == 0 else 210)
+        painter.scale(1.5, 1.5)
+        painter.drawPath(LEAF)
+        painter.restore()
+    top = SMALL_STEM.pointAtPercent(0)
+    painter.setBrush(colors.tab)
+    painter.drawRoundedRect(QRectF(top.x() - 6, top.y() - 4, 12, 14), 4, 4)
+    painter.restore()
+
+
+def icon_pixmap(size: int, colors: LogoColors, background: str) -> QPixmap:
+    """One square icon image: the logo on a rounded tile (simplified mark at small sizes)."""
+    pm = QPixmap(size, size)
+    pm.fill(Qt.GlobalColor.transparent)
+    p = QPainter(pm)
+    p.setRenderHint(QPainter.RenderHint.Antialiasing)
+    p.setPen(Qt.PenStyle.NoPen)
+    p.setBrush(QColor(background))
+    p.drawRoundedRect(QRectF(0, 0, size, size), size * 0.23, size * 0.23)
+    if size <= SMALL_MAX:
+        pad = size * 0.10
+        paint_small_logo(p, QRectF(pad, pad, size - 2 * pad, size - 2 * pad), colors)
+    else:
         pad = size * 0.12
-        paint_logo(p, QRectF(pad, pad, size - 2 * pad, size - 2 * pad), 1.0, colors)
-        p.end()
-        icon.addPixmap(pm)
+        # half zipped: leafy on top, zipped below - fully zipped folds the leaves into a thin line
+        paint_logo(p, QRectF(pad, pad, size - 2 * pad, size - 2 * pad), 0.5, colors)
+    p.end()
+    return pm
+
+
+def app_icon(colors: LogoColors, background: str) -> QIcon:
+    """Window / taskbar icon: Qt picks the closest size for each place it's shown."""
+    icon = QIcon()
+    for size in (16, 20, 24, 32, 40, 48, 64, 128, 256):
+        icon.addPixmap(icon_pixmap(size, colors, background))
     return icon

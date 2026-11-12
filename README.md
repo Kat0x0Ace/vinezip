@@ -42,6 +42,8 @@ Drop or choose a backup or folder, pick what to do, and the run shows each step 
 next, and a clean-up offer that follows the `after_pass` setting. **History** shows every check and can tell you
 whether a downloaded backup is exactly the file you verified. **Settings** is the same `settings.json` the command
 line uses. "Check for updates" opens the project's Releases page in your browser; the app never goes online itself.
+Keyboard: Tab moves between controls (the arrow keys switch tabs and settings choices), Ctrl+O (Cmd+O on Mac)
+chooses a backup, Esc cancels a running check.
 Fonts are bundled (Bricolage Grotesque, Atkinson Hyperlegible, JetBrains Mono; SIL Open Font License, see
 `src/vinezip/app/fonts/`), so the app never downloads anything.
 
