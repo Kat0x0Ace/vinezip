@@ -20,7 +20,7 @@ from . import messages as m
 from .archive import detect_format
 from .decrypt import SHA256_RE, find_age, looks_like_age_file, sha256_file
 from .encrypt import EncryptError, KeyFileError, derive_recipients, encrypt_file, encrypt_folder, find_age_keygen
-from .progress import ENCRYPT, Cancelled, Progress
+from .progress import COMPARE, ENCRYPT, Cancelled, Progress
 from .report import FAIL, DrillOutcome, verdict
 from .settings import Settings
 from .tempfiles import remove_stale_tempdirs
@@ -230,6 +230,7 @@ def _encrypt_folder(res: RunResult, folder: Path, key: Path, output: Path | None
     o.reference_sha256 = packed[0].tar_sha256
     drill.run(o, dest, key, progress=progress)
     if o.extract and not o.cancelled:
+        progress.step(COMPARE, f"Comparing with {folder.name}, byte for byte", check=False)
         drill.compare_with_original(o, packed[0].files)
     return res  # an original *folder* is never offered for deletion
 

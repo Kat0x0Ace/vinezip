@@ -151,5 +151,52 @@ QPushButton[kind="quiet"]:hover {{ color: {c['ink']}; border-color: {c['line']};
 #PillDot[state="done"] {{ background: {c['pass_']}; border-color: {c['pass_']}; color: {c['vine_ink']}; }}
 #PillDot[state="cur"], #PillDot[state="ready"] {{ background: {c['vine']}; border-color: {c['vine']}; color: {c['vine_ink']}; }}
 
+/* running */
+QProgressBar {{ background: {c['surface2']}; border: 1px solid {c['line']}; border-radius: 6px; }}
+QProgressBar::chunk {{ border-radius: 5px; background: qlineargradient(x1:0, y1:0, x2:1, y2:0,
+                       stop:0 {c['vine_deep']}, stop:1 {c['vine']}); }}
+#Steps {{ border: 1px solid {c['line']}; border-radius: 12px; background: {c['surface']}; }}
+#StepRow {{ background: transparent; border-top: 1px solid {c['line']}; }}
+#StepRow[first="true"] {{ border-top: 0; }}
+#StepRow[state="now"] {{ background: {tint('vine', 0.06)}; }}
+#StepRow[state="failed"] {{ background: {mix(c['fail'], c['surface'], 0.10)}; }}
+#StepTitle {{ background: transparent; }}
+#StepTitle[state="todo"], #StepTitle[state="skipped"] {{ color: {c['faint']}; }}
+#StepDetail {{ font-family: "{MONO}"; font-size: 12.5px; color: {c['mute']}; background: transparent; }}
+
+/* results */
+#Verdict {{ border: 2px solid {c['line2']}; border-radius: 14px; background: {c['surface2']}; }}
+#Verdict[kind="pass"] {{ border-color: {mix(c['pass_'], c['surface'], 0.6)}; background: {mix(c['pass_'], c['surface'], 0.10)}; }}
+#Verdict[kind="warn"] {{ border-color: {mix(c['warn'], c['surface'], 0.6)}; background: {mix(c['warn'], c['surface'], 0.10)}; }}
+#Verdict[kind="fail"] {{ border-color: {mix(c['fail'], c['surface'], 0.6)}; background: {mix(c['fail'], c['surface'], 0.10)}; }}
+#Badge {{ border-radius: 16px; font-size: 28px; font-weight: 800; background: {c['line2']}; color: {c['ink']}; }}
+#Badge[kind="pass"] {{ background: {c['pass_']}; color: {c['vine_ink']}; }}
+#Badge[kind="warn"] {{ background: {c['warn']}; color: #241600; }}
+#Badge[kind="fail"] {{ background: {c['fail']}; color: #ffffff; }}
+#VerdictWord {{ font-family: "{DISPLAY}"; font-weight: 800; font-size: 30px; background: transparent; }}
+#VerdictWord[kind="pass"] {{ color: {c['pass_']}; }}
+#VerdictWord[kind="warn"] {{ color: {c['warn']}; }}
+#VerdictWord[kind="fail"] {{ color: {c['fail']}; }}
+#Fact {{ border: 1px solid {c['line']}; border-radius: 12px; background: {c['surface2']}; }}
+#FactValue {{ font-family: "{DISPLAY}"; font-weight: 800; font-size: 22px; background: transparent; }}
+#FactValue[tone="pass"] {{ color: {c['pass_']}; }}
+#FactValue[tone="warn"] {{ color: {c['warn']}; }}
+#InfoCard {{ border: 1px solid {c['line']}; border-radius: 12px; background: {c['surface']}; }}
+#InfoCard[tone="warn"] {{ border-color: {mix(c['warn'], c['surface'], 0.5)}; background: {mix(c['warn'], c['surface'], 0.10)}; }}
+#InfoCard[tone="problem"] {{ border-color: {mix(c['fail'], c['surface'], 0.5)}; }}
+#InfoCard QLabel {{ background: transparent; }}
+#CardTitle {{ font-family: "{DISPLAY}"; font-weight: 700; font-size: 17px; }}
+#CardTitle[tone="warn"] {{ color: {c['warn']}; }}
+#CardTitle[tone="problem"] {{ color: {c['fail']}; }}
+#MonoInk {{ font-family: "{MONO}"; font-size: 12.5px; }}
+#Strong {{ font-weight: 700; }}
+#Kept {{ color: {c['warn']}; }}
+#Done {{ color: {c['pass_']}; font-weight: 700; }}
+#Report {{ border: 1px solid {c['line']}; border-radius: 12px; background: {c['surface2']}; }}
+#ReportText {{ font-family: "{MONO}"; font-size: 12px; color: {c['mute']}; background: transparent; border: 0; }}
+QPushButton[kind="primary-small"] {{ background: {c['vine']}; color: {c['vine_ink']}; border-color: {c['vine']}; }}
+QPushButton[kind="link"] {{ background: transparent; border: 0; padding: 0; color: {c['vine']};
+                            text-decoration: underline; font-weight: 700; }}
+
 #Placeholder {{ color: {c['mute']}; }}
 """

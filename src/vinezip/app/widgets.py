@@ -32,8 +32,24 @@ def set_prop(w: QWidget, name: str, value) -> None:
         restyle(w)
 
 
-def label(text: str = "", name: str | None = None, wrap: bool = False, selectable: bool = False) -> QLabel:
-    lb = QLabel(text)
+ZWSP = "​"  # zero-width space: an allowed line break that takes no room
+
+
+def breakable(text: str) -> str:
+    r"""Let long paths and file names wrap: allow a line break after / \ - _ . (display only; anything meant
+    to be copied comes from Copy details, which has the plain text)."""
+    for ch in "/\\-_.":
+        text = text.replace(ch, ch + ZWSP)
+    return text
+
+
+def label(text: str = "", name: str | None = None, wrap: bool = False, selectable: bool = False,
+          path: bool = False) -> QLabel:
+    """path=True: the text is a file name or path, which may be long with no spaces to wrap at."""
+    lb = QLabel(breakable(text) if path else text)
+    if path:
+        wrap, selectable = True, False
+        lb.setToolTip(text)
     if name:
         lb.setObjectName(name)
     lb.setWordWrap(wrap)

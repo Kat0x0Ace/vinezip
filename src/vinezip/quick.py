@@ -12,6 +12,7 @@ import tarfile
 from dataclasses import dataclass
 from pathlib import Path
 
+from . import procs
 from .archive import GZIP_MAGIC, ZIP_MAGIC, ArchiveError, Entry, TarGzArchive, ZipArchive
 from .decrypt import DecryptError
 from .extract import CHUNK, READ_ERRORS, ExtractResult, check_in_place, copy_and_check, record_check
@@ -31,7 +32,7 @@ class QuickOutcome:
 def quick_verify(age_bin: str, age_file: Path, key: Path, work: str, progress: Progress | None = None) -> QuickOutcome:
     progress = progress or Progress()
     cmd = [age_bin, "--decrypt", "--identity", str(key), str(age_file)]
-    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE)
+    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, **procs.extra(progress.age_stderr))
     with progress.track(proc):  # Cancel kills age; leaving this block always reaps it
         head = proc.stdout.read(4)
         reader = HashingReader(proc.stdout, prefix=head)

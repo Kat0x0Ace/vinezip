@@ -17,6 +17,7 @@ import tarfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from . import procs
 from .extract import os_path
 from .progress import Progress, run_watched
 from .streams import HashingReader, HashingWriter
@@ -38,7 +39,8 @@ def find_age_keygen() -> str | None:
 
 def derive_recipients(keygen_bin: str, key_file: Path) -> list[str]:
     """Ask age-keygen for the public key(s) matching the key file (key flow A)."""
-    proc = subprocess.run([keygen_bin, "-y", str(key_file)], capture_output=True, text=True, check=False)
+    proc = subprocess.run([keygen_bin, "-y", str(key_file)], capture_output=True, text=True, check=False,
+                          **procs.extra())  # its error output is captured and never shown
     recipients = [line.strip() for line in proc.stdout.splitlines() if line.strip().startswith("age1")]
     if proc.returncode != 0 or not recipients:
         raise KeyFileError("age-keygen couldn't read a key from that file")
@@ -100,7 +102,8 @@ def encrypt_folder(age_bin: str, recipients: list[str], folder: Path, dest: Path
     progress = progress or Progress()
     part = partial_path(dest)
     _discard(part)
-    proc = subprocess.Popen(_age_cmd(age_bin, recipients, part), stdin=subprocess.PIPE, stdout=subprocess.DEVNULL)
+    proc = subprocess.Popen(_age_cmd(age_bin, recipients, part), stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
+                            **procs.extra(progress.age_stderr))
     try:
         with progress.track(proc):  # Cancel kills age; leaving this block always reaps it
             writer = HashingWriter(proc.stdin)

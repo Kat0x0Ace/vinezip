@@ -24,12 +24,14 @@ def build_app(argv: list[str] | None = None):
     """Create the QApplication and main window (separate from main() so tests can drive it headless)."""
     from PySide6.QtWidgets import QApplication
 
+    from .. import procs
     from ..settings import load as load_settings
     from . import theme as th
     from .window import MainWindow
 
     app = QApplication.instance() or QApplication(argv if argv is not None else sys.argv)
     app.setApplicationName("vinezip")
+    procs.hide_windows = True  # no console window flashing up for each age run (Windows)
     app.setStyle("Fusion")  # consistent across Windows and macOS; the stylesheet does the rest
     load_fonts()
     settings = load_settings()

@@ -1,18 +1,24 @@
 """The main window: brand header, the Backup / History / Settings tabs, and the screen area."""
 from __future__ import annotations
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtWidgets import (QButtonGroup, QHBoxLayout, QMainWindow, QMessageBox, QPushButton,
                                QStackedWidget, QVBoxLayout, QWidget)
 
-from .. import history
+from .. import api, history
+from .. import messages as m
 from ..settings import Settings
+from ..settings import load as load_settings
 from . import theme as th
 from .logo import LogoColors, VineLogo, app_icon
+from .result_screen import ResultScreen
+from .run_screen import RunScreen
+from .runner import RunThread
 from .start_screen import StartScreen
 from .widgets import Backdrop, gear_icon, label
 
 MIN_W, MIN_H = 720, 640
+RESULT_DELAY_MS = 450  # a beat to see the last step tick off before the result appears
 
 
 def _placeholder(text: str) -> QWidget:
@@ -96,6 +102,17 @@ class MainWindow(QMainWindow):
         for key, w in self.screens.items():
             self.stack.addWidget(w)
             self.tabs[key].clicked.connect(lambda _=False, k=key: self.show_tab(k))
+        self.run_screen = RunScreen()
+        self.result_screen = ResultScreen()
+        self.stack.addWidget(self.run_screen)
+        self.stack.addWidget(self.result_screen)
+        self.result_screen.back_to_start.connect(self._back_to_start)
+        self.result_screen.run_again.connect(lambda: self._start_requested(self._last_state))
+        self.result_screen.start_another.connect(self._start_another)
+        self.result_screen.open_history.connect(lambda: self.show_tab("history"))
+        self.thread: RunThread | None = None
+        self._last_state = None
+        self._close_when_done = False
         cv.addWidget(self.stack, 1)
         self.show_tab("start")
         self.apply_theme()
@@ -103,15 +120,93 @@ class MainWindow(QMainWindow):
     def show_tab(self, key: str) -> None:
         self.tabs[key].setChecked(True)
         self.stack.setCurrentWidget(self.screens[key])
-        count = len(history.read_all())
-        self.tabs["history"].setText(f"History  {count}" if count else "History")
+        self._refresh_history_count()
 
     def _title(self, name: str) -> None:
         self.setWindowTitle(f"vinezip · {name}" if name else "vinezip")
 
-    def _start_requested(self, _state) -> None:
-        QMessageBox.information(self, "vinezip", "The Running and Result screens arrive in milestone 3.\n"
-                                                 "Until then, use the command line for real runs.")
+    # ----- a run: Start -> Running -> Result -----
+
+    @property
+    def running(self) -> bool:
+        return self.thread is not None and self.thread.isRunning()
+
+    def _lock_tabs(self, locked: bool) -> None:
+        for b in self.tabs.values():
+            b.setEnabled(not locked)
+
+    def _start_requested(self, state) -> None:
+        if self.running or state is None:
+            return
+        self.settings = load_settings()  # pick up changes made from the command line meanwhile
+        self._last_state = state
+        self.thread = t = RunThread(state, self)
+        t.step.connect(self.run_screen.on_step)
+        t.files.connect(self.run_screen.on_files)
+        t.data.connect(self.run_screen.on_data)
+        t.done.connect(self._run_done)
+        t.crashed.connect(self._run_crashed)
+        self.run_screen.cancel_requested.connect(t.cancel)
+        self.run_screen.begin(state)
+        self.stack.setCurrentWidget(self.run_screen)
+        self._lock_tabs(True)
+        t.start()
+
+    def _run_done(self, res: api.RunResult, age_messages: str) -> None:
+        self.run_screen.finish(res)
+        logged = False
+        if res.outcome and not res.cancelled:
+            err = api.log_run(res, self.settings)
+            logged = err is None and self.settings.log_days != 0
+        QTimer.singleShot(0 if self._close_when_done else RESULT_DELAY_MS,
+                          lambda: self._show_result(res, logged, age_messages))
+
+    def _run_crashed(self, detail: str) -> None:
+        s = self._last_state
+        self._run_done(api.RunResult(s.action, s.key, problem=m.app_unexpected(detail)), "")
+
+    def _show_result(self, res: api.RunResult, logged: bool, age_messages: str) -> None:
+        try:
+            self.run_screen.cancel_requested.disconnect()
+        except (RuntimeError, TypeError):
+            pass
+        if self.thread is not None:
+            self.thread.wait(5000)  # it has already finished its work; this just reaps the thread
+        self.thread = None
+        self._lock_tabs(False)
+        if self._close_when_done:
+            self.close()
+            return
+        self.result_screen.show_result(res, self.settings, logged, age_messages)
+        self.stack.setCurrentWidget(self.result_screen)
+        self.tabs["start"].setChecked(True)
+        self._refresh_history_count()
+
+    def _back_to_start(self) -> None:
+        self.start.refresh_picked()  # keeps the file loaded, so a different action can be tried
+        self.show_tab("start")
+
+    def _start_another(self) -> None:
+        self.start.clear()
+        self.show_tab("start")
+
+    def _refresh_history_count(self) -> None:
+        count = len(history.read_all())
+        self.tabs["history"].setText(f"History  {count}" if count else "History")
+
+    def closeEvent(self, e) -> None:
+        """Never leave temporary plaintext behind: closing mid-run cancels, waits for clean-up, then closes."""
+        if self.thread is not None:
+            if not self._close_when_done:
+                answer = QMessageBox.question(self, "Stop the run?",
+                                              "A check is still running. Stop it and close vinezip?\n"
+                                              "Temporary files are deleted before the window closes.")
+                if answer == QMessageBox.StandardButton.Yes:
+                    self._close_when_done = True
+                    self.thread.cancel()
+            e.ignore()
+            return
+        super().closeEvent(e)
 
     def apply_theme(self) -> None:
         t = th.current()

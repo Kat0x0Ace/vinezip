@@ -1,0 +1,153 @@
+"""The Running screen as plain data: which steps a run has, which one is active, how far along it is, and how
+each step ended. Engine step events (progress.py) are mapped onto these rows. No Qt here."""
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from .. import progress as pg
+from ..api import RunResult
+from ..report import FAIL, WARN
+from . import start_model as sm
+
+TODO, NOW, DONE, WARNED, FAILED, SKIPPED = "todo", "now", "done", "warn", "failed", "skipped"
+
+
+@dataclass
+class Row:
+    id: str            # an engine step name (progress.STEPS)
+    title: str
+    detail: str = ""
+    state: str = TODO
+
+
+def plan_rows(s: sm.StartState) -> list[Row]:
+    p = s.picked
+    folder = p.kind == "folder"
+    rows: list[Row] = []
+    if s.action == sm.ENCRYPT:
+        out = p.output.name if p.output else "an .age file"
+        rows.append(Row(pg.ENCRYPT, f"Pack and encrypt {p.name} → {out}", "one stream: no unencrypted archive on disk")
+                    if folder else Row(pg.ENCRYPT, f"Encrypt → {out}", "public key worked out from your key file"))
+    if s.action == sm.VERIFY and s.quick:
+        rows.append(Row(pg.QUICK, "Decrypt as a stream and check every file in place", "nothing extracted"))
+    else:
+        rows.append(Row(pg.DECRYPT, f"Decrypt with {s.key.name if s.key else 'your key'}", "into a private temp folder"))
+        ref = ("compare with the fingerprint taken while encrypting" if folder
+               else "compare with the server's fingerprint" if p.sidecar == "found" else "no server fingerprint")
+        rows.append(Row(pg.READ, "Fingerprint and check every name", f"{ref} · unsafe paths · case collisions"))
+        rows.append(Row(pg.EXTRACT, f"Extract into {s.restore_to}" if s.action == sm.RESTORE else "Extract every file"))
+        rows.append(Row(pg.VERIFY, "Re-read every file from disk", "checksum each one"))
+    if s.action == sm.ENCRYPT and folder:
+        rows.append(Row(pg.COMPARE, "Compare with your original folder", "byte for byte"))
+    rows.append(Row(pg.CLEANUP, "Delete the temporary decrypted archive" if s.action == sm.RESTORE
+                    else "Delete temporary plaintext", "always runs, even on failure"))
+    return rows
+
+
+class RunTracker:
+    """Follows engine events and works out what the Running screen shows."""
+
+    def __init__(self, rows: list[Row]):
+        self.rows = rows
+        self.index = -1
+        self.work_index = -1   # last step that did real work: clean-up always runs last, even after a failure
+        self.within = 0.0      # how far through the current row (0..1)
+        self.count_text = ""   # e.g. "1,204 / 3,485 files"
+
+    def _find(self, step: str) -> int:
+        for i, r in enumerate(self.rows):
+            if r.id == step:
+                return i
+        return -1
+
+    def step(self, name: str) -> None:
+        i = self._find(name)
+        if i < 0 or i < self.index:
+            return
+        for r in self.rows[:i]:
+            if r.state in (TODO, NOW):
+                r.state = DONE
+        self.rows[i].state = NOW
+        self.index, self.within, self.count_text = i, 0.0, ""
+        if name != pg.CLEANUP:
+            self.work_index = i
+
+    def files(self, done: int, total: int | None) -> None:
+        if total:
+            self.within = min(1.0, done / total)
+            self.count_text = f"{done:,} / {total:,} files"
+        else:
+            self.count_text = f"{done:,} files"
+        if 0 <= self.index < len(self.rows):
+            self.rows[self.index].detail = f"{done:,} of {total:,}" if total else f"{done:,} so far"
+
+    def data(self, done: int, total: int | None) -> None:
+        if total:
+            self.within = min(1.0, done / total)
+        self.count_text = f"{sm.fmt_bytes(done)} of {sm.fmt_bytes(total)}" if total else sm.fmt_bytes(done)
+
+    @property
+    def fraction(self) -> float:
+        if not self.rows or self.index < 0:
+            return 0.0
+        return min(1.0, (self.index + self.within) / len(self.rows))
+
+    def finish(self, res: RunResult) -> None:
+        """Mark how each step ended, from the final result."""
+        failed = self._failed_row(res)
+        warned = self._warned_rows(res)
+        for i, r in enumerate(self.rows):
+            if r.id == pg.CLEANUP:
+                cleanup_bad = bool(res.outcome and res.outcome.cleanup_problem)
+                r.state = FAILED if cleanup_bad else DONE if res.outcome or res.stopped else SKIPPED
+            elif failed is not None and i == failed:
+                r.state = FAILED
+            elif failed is not None and i > failed:
+                r.state = SKIPPED
+            else:
+                r.state = WARNED if r.id in warned else DONE
+        if res.verdict != FAIL:
+            self.index, self.within = len(self.rows), 0.0
+
+    def _failed_row(self, res: RunResult) -> int | None:
+        if res.problem:
+            return 0
+        if res.stopped:
+            return max(0, self._find(pg.ENCRYPT))
+        o = res.outcome
+        if not o or res.verdict != FAIL:
+            return None
+        if o.fatal:
+            return max(0, self.work_index)
+        candidates = []
+        if o.hash_mismatch or (o.plan and o.plan.blocked):
+            candidates += [pg.READ, pg.QUICK]
+        if o.extract and o.extract.problems:
+            candidates += [pg.EXTRACT, pg.QUICK]
+        if o.source_problems:
+            candidates.append(pg.COMPARE)
+        for c in candidates:
+            if (i := self._find(c)) >= 0:
+                return i
+        return None
+
+    @staticmethod
+    def _warned_rows(res: RunResult) -> set[str]:
+        o = res.outcome
+        if not o or res.verdict != WARN:
+            return set()
+        out = set()
+        if o.reference_status in ("none", "unreadable") or (o.plan and (o.plan.renamed or o.plan.skipped_links
+                                                                        or o.plan.legacy_encoding)):
+            out |= {pg.READ, pg.QUICK}
+        if o.skipped_sources:
+            out.add(pg.ENCRYPT)
+        return out
+
+
+def run_title(s: sm.StartState) -> str:
+    if s.action == sm.RESTORE:
+        return "Restoring your backup…"
+    if s.action == sm.VERIFY and s.quick:
+        return "Checking every file…"
+    return "Zipping up your backup…"

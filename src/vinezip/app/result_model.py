@@ -1,0 +1,155 @@
+"""The Result screen as plain data: the verdict, the headline numbers, and the cards to show (warnings, problems,
+what to do next). Built only from the engine's RunResult, so the window and the command line always agree.
+No Qt here."""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from .. import messages as m
+from ..api import RunResult
+from ..report import FAIL, MAX_LISTED, PASS, failures, render, warnings
+from .start_model import fmt_bytes
+
+PASS_KIND, WARN_KIND, FAIL_KIND, CANCEL_KIND = "pass", "warn", "fail", "cancel"
+
+
+@dataclass
+class Fact:
+    value: str
+    label: str
+    tone: str | None = None  # "pass" / "warn"
+
+
+@dataclass
+class Card:
+    title: str
+    tone: str | None = None              # "warn" / "problem" / "info" / None
+    body: list[str] = field(default_factory=list)
+    steps: list[str] = field(default_factory=list)   # numbered "what to do"
+    items: list[str] = field(default_factory=list)   # monospace list (file names, renames)
+    note: str = ""
+
+
+@dataclass
+class ResultView:
+    kind: str
+    word: str
+    message: str
+    facts: list[Fact] = field(default_factory=list)
+    cards: list[Card] = field(default_factory=list)
+    restored_to: Path | None = None
+    upload: list[tuple[Path, str]] = field(default_factory=list)  # (file, why) to upload next
+    report: str = ""
+
+
+def _sentence(what: str) -> str:
+    """Engine messages are written to follow "What happened:"; as a card body they need a capital - except
+    when they start with the program name age."""
+    what = what.replace("(its own message is shown above)", "(its own message is in the full report)")
+    return what if what.startswith("age ") else what[:1].upper() + what[1:]
+
+
+def _problem_card(p: m.Problem, tone: str) -> Card:
+    return Card(p.title, tone, [_sentence(p.what)], list(p.steps), note=p.note)
+
+
+def _listed(rows: list[str]) -> list[str]:
+    extra = len(rows) - MAX_LISTED
+    return rows[:MAX_LISTED] + ([f"… and {extra} more (see the full report)"] if extra > 0 else [])
+
+
+def build(res: RunResult) -> ResultView:
+    o = res.outcome
+    restore = res.action == "restore"
+    folder = bool(o and o.source_folder)
+    quick = bool(o and o.quick)
+
+    if res.cancelled:
+        v = ResultView(CANCEL_KIND, "STOPPED", "You cancelled before it finished. Temporary plaintext was deleted.")
+        enc_note = ("No .age file was written. Your originals weren't touched." if res.stopped_by_cancel
+                    else "Nothing else was changed.")
+        if restore:
+            enc_note = "The partly restored folder is kept so you can look at it or delete it."
+        v.cards.append(Card("What to do", None, steps=["Click Run again when you're ready. It starts fresh."],
+                            note=enc_note))
+        v.report = render(o) if o else m.render(res.stopped) if res.stopped else ""
+        return v
+
+    if res.problem or res.stopped:
+        p = res.problem or res.stopped
+        msg = ("Something went wrong during the run." if p.title == m.app_unexpected("").title
+               else "vinezip couldn't start. Nothing was changed." if res.problem else "Encryption didn't finish.")
+        v = ResultView(FAIL_KIND, "FAIL", msg, cards=[_problem_card(p, "problem")], report=m.render(p))
+        return v
+
+    verdict = res.verdict
+    if verdict == FAIL:
+        v = ResultView(FAIL_KIND, "FAIL", "The restore didn't complete correctly." if restore
+                       else "Don't upload this backup yet.")
+        v.cards += [_problem_card(p, "problem") for p in failures(o)]
+        v.report = render(o)
+        return v
+
+    if restore:
+        message = "Every file restored and verified."
+    elif verdict == PASS:
+        message = ("Every file comes back identical to your folder. Safe to upload." if folder
+                   else "Every file checked. Safe to upload." if quick
+                   else "This backup restores perfectly. Safe to upload.")
+    else:
+        message = "Everything in the backup checks out. A few things to know below. Safe to upload."
+    v = ResultView(PASS_KIND if verdict == PASS else WARN_KIND, verdict, message, report=render(o))
+
+    e = o.extract
+    if e:
+        v.facts.append(Fact(f"{e.files_verified:,}/{e.files_expected:,}",
+                            "files checked in place" if e.in_place else "files verified"))
+        v.facts.append(Fact(fmt_bytes(e.bytes_written) or "0 bytes",
+                            "checked, nothing extracted" if e.in_place else "restored and checked"))
+    if folder:
+        v.facts.append(Fact("Identical", "to your original folder", "pass"))
+    elif o.reference_status in ("found", "flag"):
+        v.facts.append(Fact("Match", "server fingerprint", "pass"))
+    else:
+        v.facts.append(Fact("None" if o.reference_status == "none" else "Unreadable", "server fingerprint", "warn"))
+    if e and not e.in_place:
+        v.facts.append(Fact(f"{e.long_paths:,}", "long paths handled"))
+
+    for p in warnings(o):
+        card = _problem_card(p, "warn")
+        if o.skipped_sources and p.title == m.files_not_backed_up(len(o.skipped_sources)).title:
+            card.items = _listed([f"{a}  ({why})" for a, why in o.skipped_sources])
+        v.cards.append(card)
+    if o.plan and o.plan.renamed:
+        verb = "would be renamed on restore" if quick else "renamed so nothing was overwritten"
+        n = len(o.plan.renamed)
+        v.cards.append(Card(f"{n} {'entry' if n == 1 else 'entries'} {verb}", "warn",
+                            ["Your backup has names that differ only by capital letters (or aren't allowed on "
+                             "Windows). vinezip kept every file:"],
+                            items=_listed([f"{a}  →  {b}" for a, b, _ in o.plan.renamed]),
+                            note="Only restores are renamed. The backup itself is unchanged."))
+    if o.plan and o.plan.skipped_links:
+        n = len(o.plan.skipped_links)
+        v.cards.append(Card(f"{n} {'link' if n == 1 else 'links'} not restored", "warn",
+                            ["Links are never created when restoring, for safety (they can point outside the "
+                             "restore folder)."], items=_listed([a for a, _ in o.plan.skipped_links])))
+    if o.plan and o.plan.legacy_encoding:
+        n = len(o.plan.legacy_encoding)
+        v.cards.append(Card(f"{n} {'name' if n == 1 else 'names'} in an old encoding", "warn",
+                            ["These names weren't marked as UTF-8, so they were decoded the legacy way. Check they "
+                             "look right."], items=_listed(o.plan.legacy_encoding)))
+    if quick:
+        v.cards.append(Card("Quick check", "info",
+                            ["Every file's contents were checked without extracting anything. Do a full "
+                             "test-restore at least monthly: only it catches Windows filename problems like long "
+                             "paths and case collisions."]))
+    if restore and o.kept_at:
+        v.restored_to = Path(o.kept_at)
+    elif res.age_file:
+        v.upload.append((res.age_file, ""))
+        if o.reference_status == "found" and o.reference_source:
+            sidecar = res.age_file.parent / o.reference_source
+            if sidecar.is_file():
+                v.upload.append((sidecar, "fingerprint, no secrets in it"))
+    return v

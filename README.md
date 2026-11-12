@@ -37,8 +37,10 @@ On Mac, use `.venv/bin/python -m vinezip` wherever this README says `python -m v
 python -m pip install -e ".[app]"     # adds PySide6; the command line doesn't need it
 python -m vinezip.app
 ```
-So far: the Start screen (drop or choose a backup or folder, pick an action, key found automatically).
-Running a check from the window arrives in the next milestone; until then use the commands below.
+Drop or choose a backup or folder, pick what to do, and the run shows each step live with a Cancel button
+(closing the window mid-run also cancels and cleans up first). The result screen shows the verdict, what to do
+next, and a clean-up offer that follows the `after_pass` setting. History and Settings screens are next; until
+then use `vinezip history` / `vinezip settings`.
 Fonts are bundled (Bricolage Grotesque, Atkinson Hyperlegible, JetBrains Mono; SIL Open Font License, see
 `src/vinezip/app/fonts/`), so the app never downloads anything.
 

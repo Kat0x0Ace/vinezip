@@ -189,6 +189,13 @@ def os_error(detail: str) -> Problem:
                     "If it keeps happening, rerun with --debug and keep the output."))
 
 
+def app_unexpected(detail: str) -> Problem:
+    return Problem("Something unexpected went wrong", f"vinezip hit something it doesn't know how to handle: {detail}",
+                   ("Click Copy details and keep the text: it shows what went wrong.",
+                    "Try again. If it keeps happening, run the same check from the command line with --debug."),
+                   f"Temporary plaintext was cleaned up. {DONT_UPLOAD}")
+
+
 def unexpected(detail: str) -> Problem:
     return Problem("Unexpected error", f"vinezip hit something it doesn't know how to handle: {detail}",
                    ("Run the same command again with --debug added at the end.",

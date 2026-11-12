@@ -179,6 +179,17 @@ class StartScreen(QWidget):
             self.state = replace(self.state, picked=picked)
             self.render()
 
+    def refresh_picked(self) -> None:
+        """After a run, look at the file again (it may now be encrypted, or deleted by clean-up)."""
+        p = self.state.picked
+        if p and p.path.exists():
+            fresh = sm.inspect(p.path)
+            self.state = replace(self.state, picked=replace(fresh, files=p.files, size=fresh.size or p.size))
+        elif p:
+            self.state = sm.pick(self.state, None, self.settings.check)
+        self.state = sm.with_key(self.state, self.state.key)
+        self.render()
+
     def clear(self) -> None:
         self.state = sm.pick(self.state, None, self.settings.check)
         self.render()
@@ -293,7 +304,7 @@ class StartScreen(QWidget):
         row = Row(FileIcon(ext, accent=p.kind == "age"), bad=bool(problem))
         name_line = QHBoxLayout()
         name_line.setSpacing(8)
-        name = label(("📁 " if p.kind == "folder" else "") + p.name, "FileName", wrap=True, selectable=True)
+        name = label(("📁 " if p.kind == "folder" else "") + p.name, "FileName", path=True)
         name_line.addWidget(name)
         if p.kind == "unknown":  # the type pill sits right after the name
             name_line.addWidget(Tag("unknown type"), 0, Qt.AlignmentFlag.AlignVCenter)
@@ -334,9 +345,10 @@ class StartScreen(QWidget):
         clear_layout(self.folder_slot)
         s = self.state
         row = Row(GlyphIcon("folder"), bad=bool(s.restore_problem))
-        row.meta.addWidget(label(str(s.restore_to) if s.restore_to else "No folder chosen", "FileName", wrap=True))
+        row.meta.addWidget(label(str(s.restore_to) if s.restore_to else "No folder chosen", "FileName", path=True))
         row.meta.addWidget(label(s.restore_problem or "Must be new or empty: vinezip never mixes restores.",
-                                 "ProblemTitle" if s.restore_problem else "Mute", wrap=True))
+                                 "ProblemTitle" if s.restore_problem else "Mute", wrap=True,
+                                 path=bool(s.restore_problem)))
         b = button("Choose folder…")
         b.clicked.connect(self._browse_restore_folder)
         row.add_button(b)
