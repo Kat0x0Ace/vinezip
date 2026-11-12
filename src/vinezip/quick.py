@@ -55,8 +55,11 @@ def quick_verify(age_bin: str, age_file: Path, key: Path, work: str, progress: P
 
 
 def _age_failed(proc: subprocess.Popen) -> bool:
+    """Let age finish (it can't exit while its output pipe is full) and say whether it failed. Whatever is left
+    is read and thrown away in chunks: a bad archive can stop early with gigabytes still to come."""
     try:
-        proc.stdout.read()
+        while proc.stdout.read(CHUNK):
+            pass
     except OSError:
         pass
     return proc.wait() != 0

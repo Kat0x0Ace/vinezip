@@ -48,5 +48,8 @@ exe = EXE(pyz, a.scripts, [], exclude_binaries=True, name="vinezip", console=Fal
           icon=str(ICONS / ("vinezip.ico" if sys.platform == "win32" else "vinezip.icns")))
 coll = COLLECT(exe, a.binaries, a.datas, name="vinezip", upx=False)
 if sys.platform == "darwin":
+    sys.path.insert(0, SPECPATH)
+    from macos_min import macos_minimum  # the macOS the bundled Qt needs, read from its wheels
+
     app = BUNDLE(coll, name="vinezip.app", icon=str(ICONS / "vinezip.icns"), bundle_identifier=None,
-                 info_plist={"NSHighResolutionCapable": True, "LSMinimumSystemVersion": "12.0"})
+                 info_plist={"NSHighResolutionCapable": True, "LSMinimumSystemVersion": macos_minimum()})

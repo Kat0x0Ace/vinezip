@@ -113,6 +113,7 @@ jobs:
             # a windowed exe returns at once from bash; Start-Process -Wait waits and passes the exit code on
             pwsh -Command '$p = Start-Process dist/vinezip/vinezip.exe -ArgumentList "--self-test", "selftest.txt" -Wait -PassThru; exit $p.ExitCode' || code=$?
           else
+            echo "declared minimum macOS: $(plutil -extract LSMinimumSystemVersion raw dist/vinezip.app/Contents/Info.plist)"
             dist/vinezip.app/Contents/MacOS/vinezip --self-test selftest.txt || code=$?
           fi
           cat selftest.txt || echo "::error::the app wrote no self-test report"
