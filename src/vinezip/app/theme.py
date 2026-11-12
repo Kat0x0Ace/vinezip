@@ -1,0 +1,155 @@
+"""Colours and the Qt stylesheet. Tokens match docs/mockups/vinezip-prototype.html (forest night / paper day).
+Qt stylesheets have no color-mix(), so blended colours are worked out here with mix()."""
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QColor, QGuiApplication
+
+DISPLAY, BODY, MONO = "Bricolage Grotesque", "Atkinson Hyperlegible", "JetBrains Mono"
+
+DARK = dict(bg="#0c1611", bg2="#11201a", surface="#152820", surface2="#1b3228", line="#264236", line2="#335849",
+            ink="#e8f1e4", mute="#8ea99a", faint="#5d7a6b", vine="#a6e45c", vine_deep="#6fae2c", vine_ink="#0d1a0f",
+            pass_="#5fd38d", warn="#f2b84b", fail="#ff6f61", seed="#0d1d14")
+LIGHT = dict(bg="#f3efe3", bg2="#ebe5d4", surface="#fffdf6", surface2="#f6f1e4", line="#ddd5bf", line2="#c9bfa3",
+             ink="#14241a", mute="#5c6f62", faint="#8a9a8e", vine="#3f8f2a", vine_deep="#2f6e1e", vine_ink="#f7fbef",
+             pass_="#1f8a4c", warn="#b16d00", fail="#c9372b", seed="#f3efe3")
+
+
+def mix(a: str, b: str, t: float) -> str:
+    """t of colour a over colour b, like CSS color-mix(in srgb, a t, b)."""
+    ca, cb = QColor(a), QColor(b)
+    return QColor(round(ca.red() * t + cb.red() * (1 - t)), round(ca.green() * t + cb.green() * (1 - t)),
+                  round(ca.blue() * t + cb.blue() * (1 - t))).name()
+
+
+@dataclass(frozen=True)
+class Theme:
+    dark: bool
+    c: dict
+
+    def __getattr__(self, name: str) -> str:  # theme.vine, theme.pass_, ...
+        try:
+            return self.c[name]
+        except KeyError:
+            raise AttributeError(name) from None
+
+    def q(self, name: str) -> QColor:
+        return QColor(self.c[name])
+
+
+_current = Theme(True, DARK)
+
+
+def current() -> Theme:
+    """The active theme, for widgets that paint themselves (logo, file icon, backdrop)."""
+    return _current
+
+
+def set_current(t: Theme) -> None:
+    global _current
+    _current = t
+
+
+def system_is_dark() -> bool:
+    app = QGuiApplication.instance()
+    return bool(app) and app.styleHints().colorScheme() == Qt.ColorScheme.Dark
+
+
+def resolve(choice: str) -> Theme:
+    dark = system_is_dark() if choice == "system" else choice == "dark"
+    return Theme(dark, DARK if dark else LIGHT)
+
+
+def stylesheet(t: Theme) -> str:
+    c = t.c
+    tint = lambda col, amt, base="surface": mix(c[col], c[base], amt)  # noqa: E731
+    return f"""
+* {{ font-family: "{BODY}"; font-size: 15px; color: {c['ink']}; }}
+QMainWindow, #Root {{ background: {c['bg']}; }}
+QToolTip {{ background: {c['ink']}; color: {c['bg']}; border: 0; padding: 6px 8px; }}
+QScrollArea, #ScreenHost, #Screen {{ background: transparent; border: 0; }}
+QScrollBar:vertical {{ background: transparent; width: 10px; margin: 2px; }}
+QScrollBar::handle:vertical {{ background: {c['line2']}; border-radius: 4px; min-height: 30px; }}
+QScrollBar::add-line, QScrollBar::sub-line {{ height: 0; }}
+
+#Wordmark {{ font-family: "{DISPLAY}"; font-weight: 800; font-size: 26px; }}
+#Card {{ background: {c['surface']}; border: 1px solid {c['line']}; border-radius: 14px; }}
+#H1 {{ font-family: "{DISPLAY}"; font-weight: 800; font-size: 28px; }}
+#Lede {{ color: {c['mute']}; }}
+#Label {{ color: {c['mute']}; font-size: 11.5px; font-weight: 700; letter-spacing: 1px; }}
+#Mute {{ color: {c['mute']}; font-size: 13px; }}
+#Faint {{ color: {c['faint']}; font-size: 12px; }}
+#Mono {{ font-family: "{MONO}"; font-size: 12.5px; color: {c['mute']}; }}
+#Offline {{ color: {c['mute']}; font-size: 13px; }}
+#Sep {{ background: {c['line']}; max-height: 1px; min-height: 1px; }}
+
+/* tabs */
+#Tabs {{ border-bottom: 1px solid {c['line']}; }}
+#Tab {{ background: transparent; border: 0; border-bottom: 2px solid transparent; padding: 8px 12px;
+        color: {c['mute']}; font-weight: 700; }}
+#Tab:checked {{ color: {c['ink']}; border-bottom-color: {c['vine']}; }}
+#Tab:hover:!checked {{ color: {c['ink']}; }}
+#Tab:disabled {{ color: {c['faint']}; }}
+
+/* buttons */
+QPushButton {{ background: {c['surface']}; border: 1px solid {c['line2']}; border-radius: 10px; padding: 8px 16px;
+               font-weight: 700; }}
+QPushButton:hover {{ border-color: {c['vine']}; }}
+QPushButton:focus {{ border: 2px solid {c['vine']}; }}
+QPushButton:disabled {{ color: {c['faint']}; border-color: {c['line']}; }}
+QPushButton[kind="primary"] {{ background: {c['vine']}; color: {c['vine_ink']}; border-color: {c['vine']};
+                               padding: 12px 22px; font-size: 16px; border-radius: 12px; }}
+QPushButton[kind="primary"]:hover {{ background: {mix(c['vine'], '#ffffff', 0.88)}; }}
+QPushButton[kind="primary"]:focus {{ border: 2px solid {c['ink']}; }}
+QPushButton[kind="primary"]:disabled {{ background: {tint('vine', 0.35)}; color: {tint('vine_ink', 0.7)};
+                                        border-color: {tint('vine', 0.35)}; }}
+QPushButton[kind="quiet"] {{ background: transparent; border-color: transparent; color: {c['mute']}; font-weight: 500; }}
+QPushButton[kind="quiet"]:hover {{ color: {c['ink']}; border-color: {c['line']}; }}
+
+/* drop zone */
+#Drop {{ background: {mix(c['surface2'], c['surface'], 0.6)}; border: 2px dashed {c['line2']}; border-radius: 14px; }}
+#Drop[over="true"], #Drop:hover {{ border-color: {c['vine']}; background: {mix(c['vine'], c['surface2'], 0.07)}; }}
+#DropBig {{ font-family: "{DISPLAY}"; font-weight: 700; font-size: 19px; }}
+
+/* file card, key row, folder row */
+#Row {{ background: {c['surface2']}; border: 1px solid {c['line']}; border-radius: 12px; }}
+#Row[state="bad"] {{ background: {mix(c['fail'], c['surface'], 0.10)}; border-color: {mix(c['fail'], c['surface'], 0.55)}; }}
+#FileName {{ font-weight: 700; }}
+#ProblemTitle {{ color: {c['fail']}; font-weight: 700; }}
+#KeyIcon {{ background: {c['surface']}; border: 1px solid {c['line2']}; border-radius: 8px; }}
+
+/* tags */
+#Tag {{ font-size: 11.5px; padding: 2px 8px; border-radius: 10px; border: 1px solid {c['line2']}; color: {c['mute']}; }}
+#Tag[tone="good"] {{ color: {c['pass_']}; border-color: {mix(c['pass_'], c['surface'], 0.45)};
+                     background: {mix(c['pass_'], c['surface2'], 0.10)}; }}
+#Tag[tone="lock"] {{ color: {c['vine']}; border-color: {mix(c['vine'], c['surface'], 0.45)}; }}
+#Tag[tone="warn"] {{ color: {c['warn']}; border-color: {mix(c['warn'], c['surface'], 0.45)};
+                     background: {mix(c['warn'], c['surface2'], 0.10)}; }}
+
+/* action cards */
+#Action {{ background: {c['surface']}; border: 2px solid {c['line']}; border-radius: 12px; text-align: left; }}
+#Action:hover {{ border-color: {c['line2']}; }}
+#Action:focus {{ border-color: {c['vine']}; }}
+#Action:checked {{ border-color: {c['vine']}; background: {tint('vine', 0.08)}; }}
+#Action:disabled {{ background: {mix(c['surface'], c['bg'], 0.4)}; border-color: {mix(c['line'], c['bg'], 0.5)}; }}
+#ActionTitle {{ font-family: "{DISPLAY}"; font-weight: 700; font-size: 16px; background: transparent; }}
+#ActionBody {{ color: {c['mute']}; font-size: 13px; background: transparent; }}
+#ActionWhy {{ color: {c['faint']}; font-size: 12px; background: transparent; }}
+#Suggested {{ color: {c['vine']}; font-size: 11px; font-weight: 700; letter-spacing: 1px; background: transparent; }}
+
+/* progress pills */
+#Pill {{ background: {c['surface2']}; border: 1px solid {c['line']}; border-radius: 16px; }}
+#Pill[state="cur"] {{ border-color: {c['vine']}; }}
+#Pill[state="ready"] {{ border-color: {c['vine']}; background: {mix(c['vine'], c['surface2'], 0.12)}; }}
+#PillText {{ font-size: 13px; font-weight: 700; color: {c['faint']}; background: transparent; }}
+#PillText[state="done"] {{ color: {c['mute']}; }}
+#PillText[state="cur"], #PillText[state="ready"] {{ color: {c['ink']}; }}
+#PillDot {{ border-radius: 11px; font-size: 12px; font-weight: 700; background: {c['surface']};
+            border: 1px solid {c['line2']}; color: {c['faint']}; }}
+#PillDot[state="done"] {{ background: {c['pass_']}; border-color: {c['pass_']}; color: {c['vine_ink']}; }}
+#PillDot[state="cur"], #PillDot[state="ready"] {{ background: {c['vine']}; border-color: {c['vine']}; color: {c['vine_ink']}; }}
+
+#Placeholder {{ color: {c['mute']}; }}
+"""

@@ -1,0 +1,353 @@
+"""The Start screen: pick a backup, choose what to do, confirm the key, press the big button.
+All decisions come from start_model; this file only draws them and turns clicks into model calls."""
+from __future__ import annotations
+
+from dataclasses import replace
+from pathlib import Path
+
+from PySide6.QtCore import QObject, QRunnable, Qt, QThreadPool, Signal
+from PySide6.QtWidgets import QFileDialog, QGridLayout, QHBoxLayout, QScrollArea, QVBoxLayout, QWidget
+
+from ..settings import Settings
+from . import start_model as sm
+from . import theme as th
+from .logo import LogoColors, VineLogo
+from .widgets import (ActionCard, DropZone, FileIcon, FlowRow, GlyphIcon, Row, Stepper, Tag, button, clear_layout,
+                      label, section_label)
+
+ACTION_TEXT = {
+    sm.ENCRYPT: ("Encrypt + verify", "Make the .age file, then prove it restores. Use before uploading."),
+    sm.VERIFY: ("Verify", "Check an existing .age file restores perfectly."),
+    sm.RESTORE: ("Restore to folder", "Decrypt and extract into a folder you choose, verified."),
+}
+FOLDER_ENCRYPT_TEXT = "Pack the folder and encrypt it in one go, then prove every file comes back identical."
+MODE_TEXT = {
+    False: ("Full test-restore", "Extracts every file into a private temp folder and re-reads it. Catches Windows "
+                                 "filename problems. Do this at least monthly."),
+    True: ("Quick check", "Checks every file's contents without extracting anything. For .tar.gz, nothing "
+                          "unencrypted ever touches the disk."),
+}
+
+
+class _ScanSignals(QObject):
+    done = Signal(object)
+
+
+class _FolderScan(QRunnable):
+    def __init__(self, picked: sm.Picked):
+        super().__init__()
+        self.picked, self.signals = picked, _ScanSignals()
+
+    def run(self) -> None:
+        try:
+            self.signals.done.emit(sm.scan_folder(self.picked))
+        except OSError:
+            pass  # the size line just stays blank
+
+
+class StartScreen(QWidget):
+    start_requested = Signal(object)  # a ready StartState
+    picked_changed = Signal(str)      # file name for the window title ("" when cleared)
+
+    def __init__(self, settings: Settings):
+        super().__init__()
+        self.setObjectName("Screen")
+        self.settings = settings
+        self.state = sm.with_key(sm.StartState(), settings.key_file())
+        self._key_is_custom = False
+        self._scans: list[_FolderScan] = []
+
+        # Scrolling body above a pinned footer, so the big button is always visible.
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(0)
+        body = QWidget()
+        body.setObjectName("Screen")
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QScrollArea.Shape.NoFrame)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        scroll.viewport().setAutoFillBackground(False)
+        scroll.setWidget(body)
+        outer.addWidget(scroll, 1)
+        v = QVBoxLayout(body)
+        v.setContentsMargins(0, 0, 12, 8)
+        v.setSpacing(0)
+        v.addWidget(label("Prove your backup restores.", "H1"))
+        v.addSpacing(4)
+        v.addWidget(label("Pick a backup, choose what to do, and vinezip checks every single file, offline.",
+                          "Lede", wrap=True))
+        v.addSpacing(18)
+        self.stepper = Stepper()
+        v.addWidget(self.stepper)
+        v.addSpacing(22)
+
+        v.addWidget(section_label("Backup"))
+        v.addSpacing(8)
+        self.file_slot = QVBoxLayout()
+        v.addLayout(self.file_slot)
+        v.addSpacing(20)
+
+        self.action_section = QWidget()
+        a = QVBoxLayout(self.action_section)
+        a.setContentsMargins(0, 0, 0, 20)
+        a.setSpacing(8)
+        a.addWidget(section_label("What do you want to do?"))
+        grid = QGridLayout()
+        grid.setSpacing(10)
+        self.action_cards: dict[str, ActionCard] = {}
+        for i, act in enumerate(sm.ACTIONS):
+            card = ActionCard(*ACTION_TEXT[act])
+            card.clicked.connect(lambda _=False, act=act: self._choose(act))
+            grid.addWidget(card, 0, i)
+            self.action_cards[act] = card
+        a.addLayout(grid)
+        v.addWidget(self.action_section)
+
+        self.mode_section = QWidget()
+        mv = QVBoxLayout(self.mode_section)
+        mv.setContentsMargins(0, 0, 0, 20)
+        mv.setSpacing(8)
+        mv.addWidget(section_label("How thorough?"))
+        mg = QGridLayout()
+        mg.setSpacing(10)
+        self.mode_cards: dict[bool, ActionCard] = {}
+        for i, quick in enumerate((False, True)):
+            card = ActionCard(*MODE_TEXT[quick])
+            card.clicked.connect(lambda _=False, q=quick: self._set_quick(q))
+            mg.addWidget(card, 0, i)
+            self.mode_cards[quick] = card
+        mv.addLayout(mg)
+        v.addWidget(self.mode_section)
+
+        self.folder_section = QWidget()
+        fv = QVBoxLayout(self.folder_section)
+        fv.setContentsMargins(0, 0, 0, 20)
+        fv.setSpacing(8)
+        fv.addWidget(section_label("Restore into"))
+        self.folder_slot = QVBoxLayout()
+        fv.addLayout(self.folder_slot)
+        v.addWidget(self.folder_section)
+
+        self.key_section = QWidget()
+        kv = QVBoxLayout(self.key_section)
+        kv.setContentsMargins(0, 0, 0, 0)
+        kv.setSpacing(8)
+        kv.addWidget(section_label("Key"))
+        self.key_slot = QVBoxLayout()
+        kv.addLayout(self.key_slot)
+        v.addWidget(self.key_section)
+        v.addStretch(1)
+
+        sep = QWidget()
+        sep.setObjectName("Sep")
+        sep.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
+        outer.addSpacing(10)
+        outer.addWidget(sep)
+        outer.addSpacing(18)
+        foot = QHBoxLayout()
+        self.offline = label("", "Offline")
+        self.offline.setTextFormat(Qt.TextFormat.RichText)  # fixed text only, never file names
+        foot.addWidget(self.offline)
+        foot.addStretch(1)
+        self.go = button("Choose a backup", "primary")
+        self.go.clicked.connect(lambda: self.start_requested.emit(self.state))
+        foot.addWidget(self.go)
+        outer.addLayout(foot)
+        self.render()
+
+    # ----- events -----
+
+    def pick_path(self, path: Path) -> None:
+        picked = sm.inspect(path)
+        self.state = sm.pick(self.state, picked, self.settings.check)
+        if picked.kind == "folder":
+            scan = _FolderScan(picked)
+            scan.signals.done.connect(self._scan_done)
+            self._scans.append(scan)
+            QThreadPool.globalInstance().start(scan)
+        self.render()
+
+    def _scan_done(self, picked: sm.Picked) -> None:
+        self._scans = [s for s in self._scans if s.picked.path != picked.path]
+        if self.state.picked and self.state.picked.path == picked.path:  # still the same pick
+            self.state = replace(self.state, picked=picked)
+            self.render()
+
+    def clear(self) -> None:
+        self.state = sm.pick(self.state, None, self.settings.check)
+        self.render()
+
+    def _browse_file(self) -> None:
+        path, _ = QFileDialog.getOpenFileName(self, "Choose a backup", str(self._start_dir()),
+                                              "Backups (*.age *.zip *.tar.gz *.tgz);;All files (*)")
+        if path:
+            self.pick_path(Path(path))
+
+    def _browse_folder(self) -> None:
+        path = QFileDialog.getExistingDirectory(self, "Choose a folder to back up", str(self._start_dir()))
+        if path:
+            self.pick_path(Path(path))
+
+    def _start_dir(self) -> Path:
+        downloads = Path.home() / "Downloads"
+        return downloads if downloads.is_dir() else Path.home()
+
+    def _choose(self, action: str) -> None:
+        self.state = sm.choose_action(self.state, action)
+        self.render()
+
+    def _set_quick(self, quick: bool) -> None:
+        self.state = replace(self.state, quick=quick)
+        self.render()
+
+    def _browse_restore_folder(self) -> None:
+        path = QFileDialog.getExistingDirectory(self, "Restore into (a new or empty folder)", str(self._start_dir()))
+        if path:
+            self.state = sm.choose_restore_folder(self.state, Path(path))
+            self.render()
+
+    def _browse_key(self) -> None:
+        start = self.state.key.parent if self.state.key else self._start_dir()
+        path, _ = QFileDialog.getOpenFileName(self, "Choose your age key file", str(start),
+                                              "Key files (*.txt *.key);;All files (*)")
+        if path:  # only the path is kept: vinezip never opens the key itself
+            self._key_is_custom = True
+            self.state = sm.with_key(self.state, Path(path))
+            self.render()
+
+    def refresh_key(self) -> None:
+        """Called when the window is focused again: key.txt may have just been downloaded."""
+        before = self.state.key_found
+        self.state = sm.with_key(self.state, self.state.key)
+        if self.state.key_found != before:
+            self.render()
+
+    def apply_settings(self, settings: Settings) -> None:
+        self.settings = settings
+        if not self._key_is_custom:
+            self.state = sm.with_key(self.state, settings.key_file())
+        self.render()
+
+    # ----- drawing -----
+
+    def render(self) -> None:
+        s = self.state
+        self.stepper.set_pills(sm.stepper(s))
+        self._render_file()
+        usable = s.usable
+        self.action_section.setVisible(usable)
+        suggestion = sm.suggested(s.picked)
+        for act, card in self.action_cards.items():
+            ok, reason = sm.allowed(act, s.picked)
+            card.setEnabled(ok)
+            card.setChecked(s.action == act)
+            if ok:
+                card.set_why("Suggested" if act == suggestion and s.action != act else "",
+                             suggested=act == suggestion and s.action != act)
+            else:
+                card.set_why(reason)
+        enc = self.action_cards[sm.ENCRYPT]
+        folder = bool(s.picked and s.picked.kind == "folder")
+        enc.body.setText(FOLDER_ENCRYPT_TEXT if folder else ACTION_TEXT[sm.ENCRYPT][1])
+        self.mode_section.setVisible(usable and s.action == sm.VERIFY)
+        for quick, card in self.mode_cards.items():
+            card.setChecked(s.quick is not None and s.quick == quick)
+        self.folder_section.setVisible(usable and s.action == sm.RESTORE)
+        self._render_folder()
+        self.key_section.setVisible(usable)
+        self._render_key()
+        self.offline.setText(f'<span style="color:{th.current().pass_}">●</span>&nbsp; Offline · nothing leaves '
+                             f'this computer')
+        text, ok = sm.go_button(s)
+        self.go.setText(text)
+        self.go.setEnabled(ok)
+        self.picked_changed.emit(s.picked.name if s.picked else "")
+
+    def _render_file(self) -> None:
+        clear_layout(self.file_slot)
+        p = self.state.picked
+        if not p:
+            drop = DropZone(VineLogo(64, LogoColors.for_theme(th.current())))
+            drop.dropped.connect(self.pick_path)
+            drop.browse_file.connect(self._browse_file)
+            drop.browse_folder.connect(self._browse_folder)
+            self.file_slot.addWidget(drop)
+            return
+        problem = sm.file_problem(p, self.state.action)
+        ext = {"age": "AGE", "folder": "DIR"}.get(p.kind) or {"zip": "ZIP", "tar.gz": "TGZ"}.get(p.fmt or "", "?")
+        row = Row(FileIcon(ext, accent=p.kind == "age"), bad=bool(problem))
+        name_line = QHBoxLayout()
+        name_line.setSpacing(8)
+        name = label(("📁 " if p.kind == "folder" else "") + p.name, "FileName", wrap=True, selectable=True)
+        name_line.addWidget(name)
+        if p.kind == "unknown":  # the type pill sits right after the name
+            name_line.addWidget(Tag("unknown type"), 0, Qt.AlignmentFlag.AlignVCenter)
+        name_line.addStretch(1)
+        row.meta.addLayout(name_line)
+        details = [p.where]
+        if p.kind == "folder":
+            details.append("counting files…" if p.files is None else f"{p.files:,} files")
+        if p.size is not None:
+            details.append(sm.fmt_bytes(p.size))
+        row.meta.addWidget(label(" · ".join(details), "Mute", wrap=True))
+        if not problem:
+            row.meta.addSpacing(2)
+            row.meta.addWidget(FlowRow(self._tags(p)))
+        else:
+            row.meta.addSpacing(8)
+            row.meta.addWidget(label(problem.title, "ProblemTitle", wrap=True))
+            row.meta.addWidget(label(problem.body, None, wrap=True))
+        back = button("← Back" if problem else "Change…")
+        back.setAccessibleName("Back to choose another backup" if problem else "Choose a different backup")
+        back.clicked.connect(self.clear)
+        row.add_button(back)
+        self.file_slot.addWidget(row)
+
+    @staticmethod
+    def _tags(p: sm.Picked) -> list[Tag]:
+        if p.kind == "folder":
+            return [Tag(f"folder · becomes {p.output.name if p.output else 'an .age file'}"),
+                    Tag("fingerprint taken while encrypting", "good")]
+        tags = [Tag(f"encrypted · {p.fmt}" if p.fmt else "encrypted", "lock") if p.kind == "age"
+                else Tag(f"not encrypted · {p.fmt}")]
+        tags.append({"found": Tag("server fingerprint found", "good"),
+                     "unreadable": Tag("fingerprint file unreadable", "warn")}.get(p.sidecar)
+                    or Tag("no server fingerprint", "warn"))
+        return tags
+
+    def _render_folder(self) -> None:
+        clear_layout(self.folder_slot)
+        s = self.state
+        row = Row(GlyphIcon("folder"), bad=bool(s.restore_problem))
+        row.meta.addWidget(label(str(s.restore_to) if s.restore_to else "No folder chosen", "FileName", wrap=True))
+        row.meta.addWidget(label(s.restore_problem or "Must be new or empty: vinezip never mixes restores.",
+                                 "ProblemTitle" if s.restore_problem else "Mute", wrap=True))
+        b = button("Choose folder…")
+        b.clicked.connect(self._browse_restore_folder)
+        row.add_button(b)
+        self.folder_slot.addWidget(row)
+
+    def _render_key(self) -> None:
+        clear_layout(self.key_slot)
+        s = self.state
+        use = ("your public key is worked out from it, then it unlocks the test" if s.action == sm.ENCRYPT
+               else "only handed to age, never read by vinezip")
+        if s.key_found and s.key:
+            how = "chosen by you" if self._key_is_custom else "found automatically"
+            row = Row(GlyphIcon("key"))
+            row.meta.addWidget(label(s.key.name, "FileName"))
+            row.meta.addWidget(label(f"{s.key.parent.name or s.key.parent} · {how} · {use}", "Mute", wrap=True))
+            b = button("Change…")
+            b.setAccessibleName("Choose a different key file")
+        else:
+            key = s.key or self.settings.key_file()
+            row = Row(GlyphIcon("key"), bad=True)
+            row.meta.addWidget(label(f"{key.name} not found", "ProblemTitle"))
+            row.meta.addWidget(label(f"1. Download {key.name} from your password manager into "
+                                     f"{key.parent.name or key.parent}.\n"
+                                     f"2. vinezip picks it up automatically, or choose it here.", None, wrap=True))
+            b = button("Choose key file…")
+        b.clicked.connect(self._browse_key)
+        row.add_button(b)
+        self.key_slot.addWidget(row)

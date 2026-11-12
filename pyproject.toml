@@ -5,12 +5,22 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "vinezip"
 version = "0.1.0"
-description = "Monthly restore drill for age-encrypted zip backups"
+description = "Encrypt backups with age and prove they restore"
 requires-python = ">=3.12"
 dependencies = []
+
+[project.optional-dependencies]
+# The desktop app. The command line needs nothing beyond the standard library.
+app = ["PySide6-Essentials>=6.8"]
 
 [project.scripts]
 vinezip = "vinezip.cli:main"
 
+[project.gui-scripts]
+vinezip-app = "vinezip.app.main:main"
+
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+"vinezip.app" = ["fonts/*.ttf", "fonts/*.txt"]

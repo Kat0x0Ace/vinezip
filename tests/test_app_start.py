@@ -1,0 +1,150 @@
+"""Start screen rules (pure Python, runs everywhere) and a headless smoke test of the real window
+(skipped when PySide6 isn't installed - the command line never needs it)."""
+import importlib.util
+import os
+import shutil
+import tempfile
+import unittest
+import zipfile
+from pathlib import Path
+from unittest import mock
+
+from vinezip.app import start_model as sm
+
+HAVE_QT = importlib.util.find_spec("PySide6") is not None
+
+
+class Fixture(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(tempfile.mkdtemp())
+        self.zip = self.root / "backup.zip"
+        with zipfile.ZipFile(self.zip, "w") as z:
+            z.writestr("a.txt", "a")
+        self.age = self.root / "backup.tar.gz.age"
+        self.age.write_bytes(b"age-encryption.org/v1\n-> X25519 stub\n")
+        self.pdf = self.root / "photo.pdf"
+        self.pdf.write_bytes(b"%PDF-1.4")
+        self.folder = self.root / "notes"
+        (self.folder / "sub").mkdir(parents=True)
+        (self.folder / "sub" / "n.md").write_text("hello")
+        self.key = self.root / "key.txt"
+        self.key.write_text("not a real key - only its existence is checked")
+
+    def tearDown(self):
+        shutil.rmtree(self.root, ignore_errors=True)
+
+
+class Inspect(Fixture):
+    def test_kinds_are_judged_by_content(self):
+        self.assertEqual(sm.inspect(self.zip).kind, "plain")
+        self.assertEqual((sm.inspect(self.age).kind, sm.inspect(self.age).fmt), ("age", "tar.gz"))
+        self.assertEqual(sm.inspect(self.pdf).kind, "unknown")
+        renamed = self.root / "sneaky.zip"
+        renamed.write_bytes(b"%PDF-1.4")
+        self.assertEqual(sm.inspect(renamed).kind, "unknown")  # a name alone doesn't make a backup
+        self.assertEqual(sm.inspect(self.folder).kind, "folder")
+
+    def test_sidecar_and_existing_output_are_noticed(self):
+        self.assertEqual(sm.inspect(self.zip).sidecar, "none")
+        (self.root / "backup.zip.sha256").write_text("a" * 64 + "  backup.zip\n")
+        self.assertEqual(sm.inspect(self.zip).sidecar, "found")
+        self.assertFalse(sm.inspect(self.zip).output_exists)
+        (self.root / "backup.zip.age").write_bytes(b"x")
+        self.assertTrue(sm.inspect(self.zip).output_exists)
+
+    def test_folder_scan_counts_files(self):
+        p = sm.scan_folder(sm.inspect(self.folder))
+        self.assertEqual((p.files, p.size), (1, 5))
+
+
+class Rules(Fixture):
+    def state(self, path, check="full"):
+        return sm.pick(sm.with_key(sm.StartState(), self.key), sm.inspect(path), check)
+
+    def test_nothing_is_auto_selected_but_a_suggestion_is_made(self):
+        s = self.state(self.zip)
+        self.assertIsNone(s.action)
+        self.assertEqual(sm.suggested(s.picked), sm.ENCRYPT)
+        self.assertEqual(sm.go_button(s), ("Choose what to do", False))
+
+    def test_actions_allowed_per_kind(self):
+        zp, ag, fo = sm.inspect(self.zip), sm.inspect(self.age), sm.inspect(self.folder)
+        self.assertEqual([sm.allowed(a, zp)[0] for a in sm.ACTIONS], [True, False, False])
+        self.assertEqual([sm.allowed(a, ag)[0] for a in sm.ACTIONS], [False, True, True])
+        self.assertEqual(sm.allowed(sm.VERIFY, fo), (False, "Folders get encrypted first"))
+        self.assertEqual(sm.choose_action(self.state(self.age), sm.ENCRYPT).action, None)  # refused
+
+    def test_ready_paths(self):
+        s = sm.choose_action(self.state(self.zip), sm.ENCRYPT)
+        self.assertEqual(sm.go_button(s), ("Encrypt + verify", True))
+        s = sm.choose_action(self.state(self.folder), sm.ENCRYPT)
+        self.assertEqual(sm.go_button(s), ("Encrypt folder + verify", True))
+        s = sm.choose_action(self.state(self.age, check="quick"), sm.VERIFY)
+        self.assertEqual(sm.go_button(s), ("Quick check", True))
+
+    def test_ask_each_time_requires_choosing_thoroughness(self):
+        s = sm.choose_action(self.state(self.age, check="ask"), sm.VERIFY)
+        self.assertEqual(sm.go_button(s), ("Choose how thorough", False))
+        self.assertEqual(sm.go_button(sm.replace(s, quick=False)), ("Verify", True))
+
+    def test_restore_needs_an_empty_folder(self):
+        s = sm.choose_action(self.state(self.age), sm.RESTORE)
+        self.assertEqual(sm.go_button(s), ("Choose a folder", False))
+        busy = sm.choose_restore_folder(s, self.folder)
+        self.assertIsNone(busy.restore_to)
+        self.assertIn("isn't empty", busy.restore_problem)
+        empty = self.root / "out"
+        empty.mkdir()
+        self.assertEqual(sm.go_button(sm.choose_restore_folder(s, empty)), ("Restore to folder", True))
+
+    def test_missing_key_blocks_start(self):
+        s = sm.with_key(sm.choose_action(self.state(self.zip), sm.ENCRYPT), self.root / "nope.txt")
+        self.assertEqual(sm.go_button(s), ("Add key.txt to continue", False))
+        self.assertEqual([st for _, st in sm.stepper(s)], ["done", "done", "cur", "todo"])
+
+    def test_existing_encrypted_copy_blocks_encrypt(self):
+        (self.root / "backup.zip.age").write_bytes(b"x")
+        s = sm.choose_action(self.state(self.zip), sm.ENCRYPT)
+        self.assertEqual(sm.file_problem(s.picked, s.action).title, "An encrypted copy already exists.")
+        self.assertEqual(sm.go_button(s), ("Already encrypted", False))
+
+    def test_unknown_file_has_a_problem_and_no_actions(self):
+        s = self.state(self.pdf)
+        self.assertIsNotNone(sm.file_problem(s.picked, None))
+        self.assertFalse(any(sm.allowed(a, s.picked)[0] for a in sm.ACTIONS))
+        self.assertEqual(sm.stepper(s)[0], ("Backup", "cur"))
+
+    def test_all_pills_done_reads_ready(self):
+        s = sm.choose_action(self.state(self.zip), sm.ENCRYPT)
+        self.assertEqual(sm.stepper(s)[-1], ("Ready", "ready"))
+
+
+@unittest.skipUnless(HAVE_QT, "PySide6 not installed (pip install -e .[app])")
+class WindowSmoke(Fixture):
+    @classmethod
+    def setUpClass(cls):
+        os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+    def test_window_builds_and_walks_the_start_screen(self):
+        with mock.patch.dict(os.environ, {"VINEZIP_HOME": str(self.root / "home")}):
+            from vinezip import settings
+            st = settings.load()
+            settings.set_value(st, "key_dir", str(self.root))
+            settings.save(st)
+            from vinezip.app.main import build_app
+            app, win = build_app(["test"])
+            start = win.start
+            self.assertEqual(start.go.text(), "Choose a backup")
+            start.pick_path(self.zip)
+            self.assertEqual(win.windowTitle(), "vinezip · backup.zip")
+            start.action_cards[sm.ENCRYPT].click()
+            self.assertTrue(start.go.isEnabled())
+            self.assertEqual(start.go.text(), "Encrypt + verify")
+            start.clear()
+            self.assertFalse(start.go.isEnabled())
+            win.show_tab("history")
+            win.close()
+
+
+if __name__ == "__main__":
+    unittest.main()

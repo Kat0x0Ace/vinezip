@@ -32,6 +32,16 @@ python3 -m venv .venv
 ```
 On Mac, use `.venv/bin/python -m vinezip` wherever this README says `python -m vinezip`.
 
+## Desktop app (in progress)
+```
+python -m pip install -e ".[app]"     # adds PySide6; the command line doesn't need it
+python -m vinezip.app
+```
+So far: the Start screen (drop or choose a backup or folder, pick an action, key found automatically).
+Running a check from the window arrives in the next milestone; until then use the commands below.
+Fonts are bundled (Bricolage Grotesque, Atkinson Hyperlegible, JetBrains Mono; SIL Open Font License, see
+`src/vinezip/app/fonts/`), so the app never downloads anything.
+
 ## Commands
 
 | Command | What it does |
