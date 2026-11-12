@@ -17,3 +17,6 @@ __pycache__/
 .venv/
 build/
 dist/
+
+# stamped by the release workflow (repository address) - never committed
+src/vinezip/app/_build_info.py

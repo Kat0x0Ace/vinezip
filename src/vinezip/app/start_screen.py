@@ -213,6 +213,13 @@ class StartScreen(QWidget):
         self.state = sm.choose_action(self.state, action)
         self.render()
 
+    def choose(self, action: str, quick: bool | None = None) -> None:
+        """Pre-select an action (used by History's "Verify it now")."""
+        self.state = sm.choose_action(self.state, action)
+        if quick is not None:
+            self.state = replace(self.state, quick=quick)
+        self.render()
+
     def _set_quick(self, quick: bool) -> None:
         self.state = replace(self.state, quick=quick)
         self.render()

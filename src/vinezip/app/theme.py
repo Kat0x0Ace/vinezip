@@ -198,5 +198,34 @@ QPushButton[kind="primary-small"] {{ background: {c['vine']}; color: {c['vine_in
 QPushButton[kind="link"] {{ background: transparent; border: 0; padding: 0; color: {c['vine']};
                             text-decoration: underline; font-weight: 700; }}
 
+/* settings + history */
+#Seg {{ border: 1px solid {c['line']}; border-radius: 9px; background: transparent; }}
+#SegButton {{ border: 0; border-left: 1px solid {c['line']}; border-radius: 0; background: transparent;
+              color: {c['mute']}; padding: 8px 12px; font-size: 13px; font-weight: 500; }}
+#SegButton[first="true"] {{ border-left: 0; border-top-left-radius: 8px; border-bottom-left-radius: 8px; }}
+#SegButton[last="true"] {{ border-top-right-radius: 8px; border-bottom-right-radius: 8px; }}
+#SegButton:hover {{ color: {c['ink']}; }}
+#SegButton:checked {{ background: {c['vine']}; color: {c['vine_ink']}; font-weight: 700; }}
+#SegButton:focus {{ border: 2px solid {c['ink']}; }}
+#Help {{ color: {c['mute']}; font-size: 13px; background: transparent; }}
+#Help[tone="warn"] {{ color: {c['warn']}; }}
+#LastVerified {{ border: 1px solid {c['line']}; border-radius: 14px; background: {c['surface2']}; }}
+#LastVerified QLabel {{ background: transparent; }}
+#Big {{ font-family: "{DISPLAY}"; font-weight: 800; font-size: 30px; }}
+QTableWidget {{ background: {c['surface']}; border: 1px solid {c['line']}; border-radius: 12px;
+                gridline-color: transparent; font-size: 13.5px; }}
+QTableWidget::item {{ padding: 8px 10px; border-bottom: 1px solid {c['line']}; }}
+QTableWidget::item:selected {{ background: {tint('vine', 0.12)}; color: {c['ink']}; }}
+QHeaderView::section {{ background: {c['surface2']}; color: {c['mute']}; border: 0; border-bottom: 1px solid {c['line']};
+                        padding: 8px 10px; font-size: 11px; font-weight: 700; }}
+#Check {{ border: 2px solid {c['line2']}; border-radius: 12px; background: transparent; }}
+#Check[tone="ok"] {{ border-color: {mix(c['pass_'], c['surface'], 0.6)}; background: {mix(c['pass_'], c['surface'], 0.10)}; }}
+#Check[tone="bad"] {{ border-color: {mix(c['fail'], c['surface'], 0.6)}; background: {mix(c['fail'], c['surface'], 0.10)}; }}
+#Check QLabel {{ background: transparent; }}
+#CheckWord {{ font-family: "{DISPLAY}"; font-weight: 800; font-size: 18px; }}
+#CheckWord[tone="ok"] {{ color: {c['pass_']}; }}
+#CheckWord[tone="bad"] {{ color: {c['fail']}; }}
+QPushButton[kind="danger"] {{ background: {c['fail']}; border-color: {c['fail']}; color: #ffffff; }}
+
 #Placeholder {{ color: {c['mute']}; }}
 """

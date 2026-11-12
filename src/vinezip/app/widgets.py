@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from PySide6.QtCore import QPointF, QRectF, QSize, Qt, Signal
-from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen
+from PySide6.QtGui import QColor, QFont, QIcon, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import (QFrame, QHBoxLayout, QLabel, QLayout, QPushButton, QSizePolicy, QVBoxLayout,
                                QWidget)
 
@@ -84,11 +84,11 @@ def clear_layout(layout: QLayout) -> None:
             clear_layout(sub)
 
 
-def gear_icon(color: QColor, size: int = 16) -> "QIcon":
+def gear_icon(color: QColor, size: int = 16) -> QIcon:
     """A drawn gear (the ⚙ character renders as a colour emoji on Windows)."""
     from math import cos, pi, sin
 
-    from PySide6.QtGui import QIcon, QPixmap
+    from PySide6.QtGui import QPixmap
     icon = QIcon()
     for scale in (1, 2):
         px = size * scale
@@ -442,3 +442,33 @@ class Backdrop(QWidget):
             g.setColorAt(0.6, c)
             p.fillRect(self.rect(), g)
         p.end()
+
+
+class Segmented(QFrame):
+    """A row of mutually exclusive choices (the settings pickers). Emits the chosen value."""
+
+    changed = Signal(str)
+
+    def __init__(self, options: list[tuple[str, str]], value: str, accessible_name: str = ""):
+        super().__init__()
+        self.setObjectName("Seg")
+        from PySide6.QtWidgets import QButtonGroup
+        h = QHBoxLayout(self)
+        h.setContentsMargins(0, 0, 0, 0)
+        h.setSpacing(0)
+        self._group = QButtonGroup(self)
+        self._group.setExclusive(True)
+        self.buttons: dict[str, QPushButton] = {}
+        for i, (val, text) in enumerate(options):
+            b = QPushButton(text)
+            b.setObjectName("SegButton")
+            b.setCheckable(True)
+            b.setChecked(val == value)
+            b.setProperty("first", i == 0)
+            b.setProperty("last", i == len(options) - 1)
+            b.setCursor(Qt.CursorShape.PointingHandCursor)
+            b.setAccessibleName(f"{accessible_name}: {text}" if accessible_name else text)
+            b.clicked.connect(lambda _=False, v=val: self.changed.emit(v))
+            self._group.addButton(b)
+            self.buttons[val] = b
+            h.addWidget(b, 1)

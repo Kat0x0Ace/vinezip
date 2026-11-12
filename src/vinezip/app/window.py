@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from PySide6.QtCore import Qt, QTimer, Signal
-from PySide6.QtWidgets import (QButtonGroup, QHBoxLayout, QMainWindow, QMessageBox, QPushButton,
+from PySide6.QtWidgets import (QApplication, QButtonGroup, QHBoxLayout, QMainWindow, QMessageBox, QPushButton,
                                QStackedWidget, QVBoxLayout, QWidget)
 
 from .. import api, history
@@ -10,27 +10,18 @@ from .. import messages as m
 from ..settings import Settings
 from ..settings import load as load_settings
 from . import theme as th
+from .history_model import visible as hm_visible
+from .history_screen import HistoryScreen
 from .logo import LogoColors, VineLogo, app_icon
 from .result_screen import ResultScreen
 from .run_screen import RunScreen
 from .runner import RunThread
+from .settings_screen import SettingsScreen
 from .start_screen import StartScreen
 from .widgets import Backdrop, gear_icon, label
 
 MIN_W, MIN_H = 720, 640
 RESULT_DELAY_MS = 450  # a beat to see the last step tick off before the result appears
-
-
-def _placeholder(text: str) -> QWidget:
-    w = QWidget()
-    w.setObjectName("Screen")
-    v = QVBoxLayout(w)
-    v.addStretch(1)
-    lb = label(text, "Placeholder", wrap=True)
-    lb.setAlignment(Qt.AlignmentFlag.AlignCenter)
-    v.addWidget(lb)
-    v.addStretch(2)
-    return w
 
 
 class MainWindow(QMainWindow):
@@ -93,12 +84,12 @@ class MainWindow(QMainWindow):
         self.start = StartScreen(settings)
         self.start.picked_changed.connect(self._title)
         self.start.start_requested.connect(self._start_requested)
-        self.screens = {
-            "start": self.start,
-            "history": _placeholder("History arrives in milestone 4: every backup you checked, and "
-                                    "\"is this download the one I verified?\""),
-            "settings": _placeholder("Settings arrive in milestone 4. For now:  vinezip settings"),
-        }
+        self.history_screen = HistoryScreen(settings)
+        self.history_screen.open_settings.connect(lambda: self.show_tab("settings"))
+        self.history_screen.verify_file.connect(self._verify_from_history)
+        self.settings_screen = SettingsScreen(settings)
+        self.settings_screen.settings_changed.connect(self.apply_settings)
+        self.screens = {"start": self.start, "history": self.history_screen, "settings": self.settings_screen}
         for key, w in self.screens.items():
             self.stack.addWidget(w)
             self.tabs[key].clicked.connect(lambda _=False, k=key: self.show_tab(k))
@@ -119,6 +110,10 @@ class MainWindow(QMainWindow):
 
     def show_tab(self, key: str) -> None:
         self.tabs[key].setChecked(True)
+        if key == "history":
+            self.history_screen.refresh(self.settings)
+        elif key == "settings":
+            self.settings_screen.refresh(load_settings())  # may have been changed from the command line
         self.stack.setCurrentWidget(self.screens[key])
         self._refresh_history_count()
 
@@ -190,8 +185,39 @@ class MainWindow(QMainWindow):
         self.start.clear()
         self.show_tab("start")
 
+    def _verify_from_history(self, path) -> None:
+        """'Verify it now' on a download that isn't in the log: open it on the Start screen, ready to verify."""
+        self.start.pick_path(path)
+        self.start.choose("verify", quick=False)
+        self.show_tab("start")
+
+    def apply_settings(self, settings: Settings) -> None:
+        """A setting was saved on the Settings screen: theme, key folder and counts take effect at once."""
+        theme_changed = settings.theme != self.settings.theme
+        self.settings = settings
+        self.start.apply_settings(settings)
+        if theme_changed:
+            self.restyle()
+        self._refresh_history_count()
+
+    def restyle(self) -> None:
+        th.set_current(th.resolve(self.settings.theme))
+        app = QApplication.instance()
+        if app:
+            app.setStyleSheet(th.stylesheet(th.current()))
+        self.apply_theme()
+        current = self.stack.currentWidget()
+        if current is self.settings_screen:
+            self.settings_screen.refresh()
+        elif current is self.history_screen:
+            self.history_screen.refresh()
+
+    def follow_system_theme(self, *_args) -> None:
+        if self.settings.theme == "system":
+            self.restyle()
+
     def _refresh_history_count(self) -> None:
-        count = len(history.read_all())
+        count = len(hm_visible(history.read_all(), self.settings.log_days))
         self.tabs["history"].setText(f"History  {count}" if count else "History")
 
     def closeEvent(self, e) -> None:

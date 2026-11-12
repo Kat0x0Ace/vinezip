@@ -42,11 +42,7 @@ def build_app(argv: list[str] | None = None):
 
     restyle()
     window = MainWindow(settings)
-    if settings.theme == "system":
-        def follow_system(*_):
-            restyle()
-            window.apply_theme()
-        app.styleHints().colorSchemeChanged.connect(follow_system)
+    app.styleHints().colorSchemeChanged.connect(window.follow_system_theme)  # only acts on "Match system"
     return app, window
 
 

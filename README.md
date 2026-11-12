@@ -39,8 +39,9 @@ python -m vinezip.app
 ```
 Drop or choose a backup or folder, pick what to do, and the run shows each step live with a Cancel button
 (closing the window mid-run also cancels and cleans up first). The result screen shows the verdict, what to do
-next, and a clean-up offer that follows the `after_pass` setting. History and Settings screens are next; until
-then use `vinezip history` / `vinezip settings`.
+next, and a clean-up offer that follows the `after_pass` setting. **History** shows every check and can tell you
+whether a downloaded backup is exactly the file you verified. **Settings** is the same `settings.json` the command
+line uses. "Check for updates" opens the project's Releases page in your browser; the app never goes online itself.
 Fonts are bundled (Bricolage Grotesque, Atkinson Hyperlegible, JetBrains Mono; SIL Open Font License, see
 `src/vinezip/app/fonts/`), so the app never downloads anything.
 
