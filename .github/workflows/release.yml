@@ -20,8 +20,6 @@ env:
   # (identical age.exe / age-keygen.exe / LICENSE). A different download stops the build.
   AGE_SHA256_WINDOWS: f48d8f8f9ebe903ab5027ed067652f2cc1db94bc206976430133b905dcd8e8c7
   AGE_SHA256_MACOS: e2020b073c44f692685a24d6abc378817eb81ffaaf49fd0531ef8565f767f2f5
-  PYINSTALLER: pyinstaller==6.22.3
-  PYSIDE: PySide6-Essentials==6.12.0
 
 jobs:
   build:
@@ -87,8 +85,9 @@ jobs:
           EOF
 
       - name: Install build tools
-        # vinezip itself isn't pip-installed: the build reads it from src/, which is where the stamp below goes
-        run: python -m pip install "$PYINSTALLER" "$PYSIDE"
+        # Every package is locked to exact files by SHA-256 (packaging/build-requirements.txt); a changed file
+        # stops the build. vinezip itself isn't pip-installed: the build reads src/, where the stamp below goes.
+        run: python -m pip install --require-hashes -r packaging/build-requirements.txt
 
       - name: Stamp the repository address (never committed)
         run: echo 'REPOSITORY = "${{ github.repository }}"' > src/vinezip/app/_build_info.py

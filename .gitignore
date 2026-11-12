@@ -11,6 +11,11 @@ key*.txt
 *identity*
 AGE-SECRET-KEY*
 
+# Never commit environment files (API keys, tokens). The example file is fine.
+.env
+.env.*
+!.env.example
+
 # Python
 __pycache__/
 *.egg-info/

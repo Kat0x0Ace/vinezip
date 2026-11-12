@@ -1,0 +1,4 @@
+# What the release workflow installs to build the app. Edit here, then regenerate the locked file:
+#   uv pip compile --universal --generate-hashes --python-version 3.14 packaging/build-requirements.in -o packaging/build-requirements.txt
+pyinstaller==6.22.3
+PySide6-Essentials==6.12.0

@@ -14,6 +14,7 @@ from .progress import Progress, run_watched
 
 SHA256_RE = re.compile(r"^[0-9a-fA-F]{64}$")
 AGE_MAGIC = b"age-encryption.org/v1\n"
+SIDECAR_MAX = 4096
 
 
 class DecryptError(Exception):
@@ -75,7 +76,8 @@ def find_reference_hash(age_file: Path) -> ReferenceHash:
         if not sidecar.is_file():
             continue
         try:
-            words = decode_text(sidecar.read_bytes()[:4096]).split()
+            with open(sidecar, "rb") as f:
+                words = decode_text(f.read(SIDECAR_MAX)).split()  # a real one is ~100 bytes; never load more
         except (OSError, UnicodeDecodeError):
             return ReferenceHash("unreadable", path=sidecar)
         if words and SHA256_RE.match(words[0]):
