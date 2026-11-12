@@ -118,7 +118,9 @@ QPushButton[kind="quiet"]:hover {{ color: {c['ink']}; border-color: {c['line']};
 #Row[state="bad"] {{ background: {mix(c['fail'], c['surface'], 0.10)}; border-color: {mix(c['fail'], c['surface'], 0.55)}; }}
 #FileName {{ font-weight: 700; }}
 #ProblemTitle {{ color: {c['fail']}; font-weight: 700; }}
+#Row[state="good"] {{ background: {mix(c['pass_'], c['surface'], 0.07)}; border-color: {mix(c['pass_'], c['surface'], 0.45)}; }}
 #KeyIcon {{ background: {c['surface']}; border: 1px solid {c['line2']}; border-radius: 8px; }}
+#KeyIcon[tone="good"] {{ border-color: {mix(c['pass_'], c['surface'], 0.55)}; }}
 
 /* tags */
 #Tag {{ font-size: 11.5px; padding: 2px 8px; border-radius: 10px; border: 1px solid {c['line2']}; color: {c['mute']}; }}

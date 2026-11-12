@@ -309,10 +309,12 @@ class FileIcon(QWidget):
 class GlyphIcon(QFrame):
     """The small square icon at the start of the key row and folder row."""
 
-    def __init__(self, glyph: str):
+    def __init__(self, glyph: str, tone: str | None = None):
         super().__init__()
         self.setObjectName("KeyIcon")
-        self._glyph = glyph
+        self._glyph, self._tone = glyph, tone
+        if tone:
+            self.setProperty("tone", tone)
         self.setFixedSize(30, 30)
 
     def paintEvent(self, e) -> None:
@@ -321,7 +323,7 @@ class GlyphIcon(QFrame):
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         p.translate(7, 7)
-        p.setPen(round_pen(t.q("ink"), 1.5))
+        p.setPen(round_pen(t.q("pass_" if self._tone == "good" else "ink"), 1.5))
         p.setBrush(Qt.BrushStyle.NoBrush)
         if self._glyph == "key":
             p.drawEllipse(QPointF(5, 8), 3, 3)
@@ -344,11 +346,11 @@ class GlyphIcon(QFrame):
 class Row(QFrame):
     """A rounded panel row: [icon] [text column] [button]."""
 
-    def __init__(self, icon: QWidget, bad: bool = False, dashed: bool = False):
+    def __init__(self, icon: QWidget, bad: bool = False, dashed: bool = False, good: bool = False):
         super().__init__()
         self.setObjectName("Row")
-        if bad:
-            self.setProperty("state", "bad")
+        if bad or good:
+            self.setProperty("state", "bad" if bad else "good")
         h = QHBoxLayout(self)
         h.setContentsMargins(14, 12, 14, 12)
         h.setSpacing(14)

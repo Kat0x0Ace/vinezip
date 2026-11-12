@@ -128,6 +128,20 @@ class Polish(AgeTestCase, unittest.TestCase):
         self.assertIsInstance(self.app.focusWidget(), ActionCard)
         self.assertTrue(self.app.focusWidget().isEnabled())
 
+    def test_a_found_key_is_shown_in_green_and_a_missing_one_in_red(self):
+        from vinezip.app.widgets import Row, Tag
+        self.win.start.pick_path(self.backup())
+        self.win.start.choose("verify", quick=False)
+
+        def key_row():
+            return next(r for r in self.win.start.key_section.findChildren(Row) if r.isVisibleTo(self.win.start))
+        self.assertEqual(key_row().property("state"), "good")
+        self.assertIn("✓ ready", [t.text() for t in key_row().findChildren(Tag)])
+        self.key.unlink()
+        self.win.start.refresh_key()
+        self.assertEqual(key_row().property("state"), "bad")
+        self.assertEqual(key_row().findChildren(Tag), [])
+
     # ----- window size -----
 
     def test_window_fits_a_small_screen_and_undoes_a_dpi_shrink(self):

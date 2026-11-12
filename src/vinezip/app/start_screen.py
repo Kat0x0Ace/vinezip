@@ -373,8 +373,15 @@ class StartScreen(QWidget):
                else "only handed to age, never read by vinezip")
         if s.key_found and s.key:
             how = "chosen by you" if self._key_is_custom else "found automatically"
-            row = Row(GlyphIcon("key"))
-            row.meta.addWidget(label(s.key.name, "FileName"))
+            row = Row(GlyphIcon("key", tone="good"), good=True)  # found: the green mirror of the red "not found"
+            name = QHBoxLayout()
+            name.setSpacing(8)
+            name.addWidget(label(s.key.name, "FileName"))
+            ready = Tag("✓ ready", "good")
+            ready.setAccessibleName("Key ready")
+            name.addWidget(ready)
+            name.addStretch(1)
+            row.meta.addLayout(name)
             row.meta.addWidget(label(f"{s.key.parent.name or s.key.parent} · {how} · {use}", "Mute", wrap=True))
             b = button("Change…")
             b.setAccessibleName("Choose a different key file")
