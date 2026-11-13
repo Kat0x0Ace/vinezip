@@ -2,6 +2,8 @@
 All decisions come from start_model; this file only draws them and turns clicks into model calls."""
 from __future__ import annotations
 
+import html
+
 from dataclasses import replace
 from pathlib import Path
 
@@ -17,12 +19,7 @@ from .logo import LogoColors, VineLogo
 from .widgets import (ActionCard, DropZone, FileIcon, FlowRow, GlyphIcon, Row, Stepper, Tag, button, clear_layout,
                       label, section_label)
 
-ACTION_TEXT = {
-    sm.ENCRYPT: ("Encrypt + verify", "Make the .age file, then prove it restores. Use before uploading."),
-    sm.VERIFY: ("Verify", "Check an existing .age file restores perfectly."),
-    sm.RESTORE: ("Restore to folder", "Decrypt and extract into a folder you choose, verified."),
-}
-FOLDER_ENCRYPT_TEXT = "Pack the folder and encrypt it in one go, then prove every file comes back identical."
+ACTION_TITLE = {sm.ENCRYPT: "Encrypt + verify", sm.VERIFY: "Verify", sm.RESTORE: "Extract + verify"}
 MODE_TEXT = {
     False: ("Full test-restore", "Extracts every file into a private temp folder and re-reads it. Catches Windows "
                                  "filename problems. Do this at least monthly."),
@@ -82,7 +79,7 @@ class StartScreen(QWidget):
         v.setSpacing(0)
         v.addWidget(label("Prove your backup restores.", "H1"))
         v.addSpacing(4)
-        v.addWidget(label("Pick a backup, choose what to do, and vinezip checks every single file, offline.",
+        v.addWidget(label("Pick a backup, choose what to do, and vinezip verifies every single file, offline.",
                           "Lede", wrap=True))
         v.addSpacing(18)
         self.stepper = Stepper()
@@ -104,7 +101,8 @@ class StartScreen(QWidget):
         grid.setSpacing(10)
         self.action_cards: dict[str, ActionCard] = {}
         for i, act in enumerate(sm.ACTIONS):
-            card = ActionCard(*ACTION_TEXT[act])
+            card = ActionCard(ACTION_TITLE[act], "")
+            card.body.setTextFormat(Qt.TextFormat.RichText)  # bold "For ...:" lead-in; the text is escaped
             card.clicked.connect(lambda _=False, act=act: self._choose(act))
             grid.addWidget(card, 0, i)
             self.action_cards[act] = card
@@ -131,7 +129,7 @@ class StartScreen(QWidget):
         fv = QVBoxLayout(self.folder_section)
         fv.setContentsMargins(0, 0, 0, 20)
         fv.setSpacing(8)
-        fv.addWidget(section_label("Restore into"))
+        fv.addWidget(section_label("Extract into"))
         self.folder_slot = QVBoxLayout()
         fv.addLayout(self.folder_slot)
         v.addWidget(self.folder_section)
@@ -230,7 +228,7 @@ class StartScreen(QWidget):
         self.render()
 
     def _browse_restore_folder(self) -> None:
-        path = QFileDialog.getExistingDirectory(self, "Restore into (a new or empty folder)", str(self._start_dir()))
+        path = QFileDialog.getExistingDirectory(self, "Extract into (a new or empty folder)", str(self._start_dir()))
         if path:
             self.state = sm.choose_restore_folder(self.state, Path(path))
             self.render()
@@ -284,9 +282,10 @@ class StartScreen(QWidget):
                              suggested=act == suggestion and s.action != act)
             else:
                 card.set_why(reason)
-        enc = self.action_cards[sm.ENCRYPT]
-        folder = bool(s.picked and s.picked.kind == "folder")
-        enc.body.setText(FOLDER_ENCRYPT_TEXT if folder else ACTION_TEXT[sm.ENCRYPT][1])
+        for act, card in self.action_cards.items():
+            lead, body = sm.card_text(act, s.picked)
+            card.body.setText(f"<b>{html.escape(lead)}</b> {html.escape(body)}")
+            card.setAccessibleDescription(f"{lead} {body}")
         self.mode_section.setVisible(usable and s.action == sm.VERIFY)
         for quick, card in self.mode_cards.items():
             card.setChecked(s.quick is not None and s.quick == quick)
@@ -330,7 +329,7 @@ class StartScreen(QWidget):
         row.meta.addWidget(label(" · ".join(details), "Mute", wrap=True))
         if not problem:
             row.meta.addSpacing(2)
-            row.meta.addWidget(FlowRow(self._tags(p)))
+            row.meta.addWidget(FlowRow(self._tags(p, extracting=self.state.action == sm.RESTORE)))
         else:
             row.meta.addSpacing(8)
             row.meta.addWidget(label(problem.title, "ProblemTitle", wrap=True))
@@ -342,12 +341,14 @@ class StartScreen(QWidget):
         self.file_slot.addWidget(row)
 
     @staticmethod
-    def _tags(p: sm.Picked) -> list[Tag]:
+    def _tags(p: sm.Picked, extracting: bool = False) -> list[Tag]:
         if p.kind == "folder":
             return [Tag(f"folder · becomes {p.output.name if p.output else 'an .age file'}"),
                     Tag("fingerprint taken while encrypting", "good")]
         tags = [Tag(f"encrypted · {p.fmt}" if p.fmt else "encrypted", "lock") if p.kind == "age"
                 else Tag(f"not encrypted · {p.fmt}")]
+        if extracting and p.kind == "plain" and p.sidecar == "none":  # optional here: not a warning
+            return [*tags, Tag("no fingerprint file")]
         tags.append({"found": Tag("server fingerprint found", "good"),
                      "unreadable": Tag("fingerprint file unreadable", "warn")}.get(p.sidecar)
                     or Tag("no server fingerprint", "warn"))
@@ -358,7 +359,8 @@ class StartScreen(QWidget):
         s = self.state
         row = Row(GlyphIcon("folder"), bad=bool(s.restore_problem))
         row.meta.addWidget(label(str(s.restore_to) if s.restore_to else "No folder chosen", "FileName", path=True))
-        row.meta.addWidget(label(s.restore_problem or "Must be new or empty: vinezip never mixes restores.",
+        row.meta.addWidget(label(s.restore_problem or "A new or empty folder: vinezip never extracts on top of "
+                                 "other files.",
                                  "ProblemTitle" if s.restore_problem else "Mute", wrap=True,
                                  path=bool(s.restore_problem)))
         b = button("Choose folder…")
@@ -369,6 +371,9 @@ class StartScreen(QWidget):
     def _render_key(self) -> None:
         clear_layout(self.key_slot)
         s = self.state
+        if not sm.needs_key(s):
+            self.key_slot.addWidget(label("No key needed - this archive isn't encrypted.", "Mute", wrap=True))
+            return
         use = ("your public key is worked out from it, then it unlocks the test" if s.action == sm.ENCRYPT
                else "only handed to age, never read by vinezip")
         if s.key_found and s.key:

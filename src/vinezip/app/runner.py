@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import tempfile
 import time
+from pathlib import Path
 
 from PySide6.QtCore import QThread, Signal
 
@@ -20,8 +21,8 @@ def call_for(s: sm.StartState, progress: Progress) -> api.RunResult:
     path = s.picked.path
     if s.action == sm.ENCRYPT:
         return api.encrypt(path, s.key, progress=progress)
-    if s.action == sm.RESTORE:
-        return api.restore(path, s.key, s.restore_to, progress=progress)
+    if s.action == sm.RESTORE:  # "Extract + verify": an .age file is decrypted first, a plain archive isn't
+        return api.extract(path, s.restore_to, s.key or Path("key.txt"), progress=progress)
     return api.verify(path, s.key, quick=bool(s.quick), progress=progress)
 
 

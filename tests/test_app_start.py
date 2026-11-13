@@ -69,7 +69,8 @@ class Rules(Fixture):
 
     def test_actions_allowed_per_kind(self):
         zp, ag, fo = sm.inspect(self.zip), sm.inspect(self.age), sm.inspect(self.folder)
-        self.assertEqual([sm.allowed(a, zp)[0] for a in sm.ACTIONS], [True, False, False])
+        self.assertEqual([sm.allowed(a, zp)[0] for a in sm.ACTIONS], [True, False, True])  # plain: extract ok
+        self.assertIn("Encrypt + verify already verifies", sm.allowed(sm.VERIFY, zp)[1])
         self.assertEqual([sm.allowed(a, ag)[0] for a in sm.ACTIONS], [False, True, True])
         self.assertEqual(sm.allowed(sm.VERIFY, fo), (False, "Folders get encrypted first"))
         self.assertEqual(sm.choose_action(self.state(self.age), sm.ENCRYPT).action, None)  # refused
@@ -87,15 +88,35 @@ class Rules(Fixture):
         self.assertEqual(sm.go_button(s), ("Choose how thorough", False))
         self.assertEqual(sm.go_button(sm.replace(s, quick=False)), ("Verify", True))
 
-    def test_restore_needs_an_empty_folder(self):
+    def test_extract_suggests_a_new_folder_and_needs_it_empty(self):
         s = sm.choose_action(self.state(self.age), sm.RESTORE)
-        self.assertEqual(sm.go_button(s), ("Choose a folder", False))
+        self.assertEqual(s.restore_to, self.root / "backup")  # backup.tar.gz.age -> backup, next to it
+        self.assertEqual(sm.go_button(s), ("Extract + verify", True))
+        (self.root / "backup").mkdir()
+        (self.root / "backup" / "x").write_text("taken")
+        self.assertEqual(sm.choose_action(self.state(self.age), sm.RESTORE).restore_to, self.root / "backup (2)")
         busy = sm.choose_restore_folder(s, self.folder)
         self.assertIsNone(busy.restore_to)
         self.assertIn("isn't empty", busy.restore_problem)
         empty = self.root / "out"
         empty.mkdir()
-        self.assertEqual(sm.go_button(sm.choose_restore_folder(s, empty)), ("Restore to folder", True))
+        self.assertEqual(sm.go_button(sm.choose_restore_folder(s, empty)), ("Extract + verify", True))
+
+    def test_extracting_a_plain_archive_needs_no_key(self):
+        s = sm.with_key(sm.choose_action(self.state(self.zip), sm.RESTORE), self.root / "nope.txt")
+        self.assertFalse(sm.needs_key(s))
+        self.assertEqual(sm.go_button(s), ("Extract + verify", True))  # no key.txt, still ready
+        self.assertEqual([n for n, _ in sm.stepper(s)], ["Backup", "What to do", "Folder", "Ready"])
+        lead, body = sm.card_text(sm.RESTORE, s.picked)
+        self.assertEqual(lead, "For this zip:")
+        self.assertIn("no key needed", body)
+        self.assertIn("verified", body)
+        age_lead, age_body = sm.card_text(sm.RESTORE, sm.inspect(self.age))
+        self.assertEqual(age_lead, "For this .age file:")
+        self.assertIn("decrypt it with your key", age_body)
+        # an .age file still needs the key
+        s2 = sm.with_key(sm.choose_action(self.state(self.age), sm.RESTORE), self.root / "nope.txt")
+        self.assertEqual(sm.go_button(s2), ("Add key.txt to continue", False))
 
     def test_missing_key_blocks_start(self):
         s = sm.with_key(sm.choose_action(self.state(self.zip), sm.ENCRYPT), self.root / "nope.txt")

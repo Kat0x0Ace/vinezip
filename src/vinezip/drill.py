@@ -19,7 +19,9 @@ from .tempfiles import make_private_dir, remove_tree
 def set_reference(outcome: DrillOutcome, age_file: Path, expected: str | None, anchor: str | None = None) -> None:
     """Where the 'what it should be' fingerprint comes from: a flag, or a server-made .sha256 sidecar.
     `anchor` is the file the user picked, for messages (default: the .age file itself)."""
-    outcome.reference_expected = age_file.with_suffix(".sha256").name  # the name find_reference_hash tries first
+    is_age = age_file.suffix.lower() == ".age"  # an unencrypted archive (extract) is named in full: x.zip.sha256
+    outcome.reference_expected = (age_file.with_suffix(".sha256") if is_age else
+                                  age_file.with_name(age_file.name + ".sha256")).name
     outcome.reference_anchor = anchor or age_file.name
     if expected:
         outcome.reference_status, outcome.reference_source = "flag", "--expect-sha256"
@@ -34,9 +36,10 @@ def mark_cancelled(outcome: DrillOutcome, encrypting: bool = False) -> None:
     outcome.fatal, outcome.cancelled = m.cancelled(encrypting), True
 
 
-def run(outcome: DrillOutcome, age_file: Path, key: Path, keep: str | None = None, quick: bool = False,
-        progress: Progress | None = None) -> None:
+def run(outcome: DrillOutcome, age_file: Path, key: Path | None, keep: str | None = None, quick: bool = False,
+        progress: Progress | None = None, plain: bool = False) -> None:
     """Fill `outcome`. Never raises for expected problems; the temp folder is deleted no matter what.
+    `plain`: `age_file` is an unencrypted .zip / .tar.gz (extract) - read as-is, nothing is decrypted.
 
     Cancel wins over whatever error it caused: killing age mid-way makes the archive look truncated or the
     decryption look failed, and that must be reported as "Cancelled", not as a broken backup."""
@@ -46,7 +49,7 @@ def run(outcome: DrillOutcome, age_file: Path, key: Path, keep: str | None = Non
         if quick:
             _run_quick(outcome, age_file, key, work, progress)
         else:
-            _run_full(outcome, age_file, key, work, keep, progress)
+            _run_full(outcome, age_file, key, work, keep, progress, plain)
         progress.check()
     except BaseException as e:
         if progress.cancelled or isinstance(e, Cancelled):
@@ -67,11 +70,14 @@ def run(outcome: DrillOutcome, age_file: Path, key: Path, keep: str | None = Non
             outcome.cleanup_problem = m.cleanup_failed(work, err)
 
 
-def _run_full(outcome: DrillOutcome, age_file: Path, key: Path, work: str, keep: str | None,
-              progress: Progress) -> None:
-    decrypted = Path(work) / "decrypted"
-    progress.step(DECRYPT, f"Decrypting {age_file.name}")
-    decrypt(outcome.age_bin, age_file, key, decrypted, progress)
+def _run_full(outcome: DrillOutcome, age_file: Path, key: Path | None, work: str, keep: str | None,
+              progress: Progress, plain: bool = False) -> None:
+    if plain:  # extract an unencrypted archive: read the user's file directly (never written to)
+        decrypted = age_file
+    else:
+        decrypted = Path(work) / "decrypted"
+        progress.step(DECRYPT, f"Decrypting {age_file.name}")
+        decrypt(outcome.age_bin, age_file, key, decrypted, progress)
     progress.step(READ, "Fingerprinting and checking the archive")
     outcome.sha256 = sha256_file(decrypted)
     archive = open_archive(decrypted)

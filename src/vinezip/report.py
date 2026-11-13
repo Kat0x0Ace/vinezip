@@ -10,13 +10,15 @@ from .names import NamePlan
 
 MAX_LISTED = 10
 PASS, WARN, FAIL = "PASS", "PASS WITH WARNINGS", "FAIL"
-TITLES = {"verify": "RESTORE DRILL", "encrypt": "ENCRYPT + VERIFY", "restore": "RESTORE"}
+TITLES = {"verify": "RESTORE DRILL", "encrypt": "ENCRYPT + VERIFY", "restore": "EXTRACT + VERIFY",
+          "extract": "EXTRACT + VERIFY"}
+KEEPS_FILES = ("restore", "extract")  # actions that leave the files in a folder the user chose
 
 
 @dataclass
 class DrillOutcome:
     backup_name: str
-    action: str = "verify"  # "verify" / "encrypt" / "restore"
+    action: str = "verify"  # "verify" / "encrypt" / "restore" (.age into a folder) / "extract" (plain archive)
     quick: bool = False
     age_bin: str | None = None
     archive_format: str | None = None
@@ -26,6 +28,7 @@ class DrillOutcome:
     reference_source: str | None = None
     reference_expected: str | None = None  # the sidecar name looked for, e.g. backup.tar.gz.sha256
     reference_anchor: str | None = None    # the file it should sit next to (the .age, or what was encrypted)
+    reference_optional: bool = False       # extracting a plain archive: no sidecar is normal, not a warning
     plan: NamePlan | None = None
     extract: ExtractResult | None = None
     plaintext_zip: str | None = None  # the original archive next to the .age, if any
@@ -66,7 +69,7 @@ def warnings(o: DrillOutcome) -> list[m.Problem]:
     out = []
     if o.reference_status == "unreadable":
         out.append(m.sidecar_unreadable(o.reference_source or "the .sha256 file"))
-    elif o.reference_status == "none":
+    elif o.reference_status == "none" and not o.reference_optional:
         out.append(m.no_server_hash(o.reference_expected, o.reference_anchor))
     if o.plaintext_zip_status == "differs":
         out.append(m.plaintext_differs_from_backup(o.plaintext_zip or "the plaintext file"))
@@ -93,12 +96,14 @@ def _listing(title: str, rows: list[str]) -> list[str]:
 
 def _summary(o: DrillOutcome) -> list[str]:
     lines = []
-    if o.age_bin:
+    plain = o.action == "extract"  # an unencrypted archive: nothing was decrypted, age wasn't used
+    if o.age_bin and not plain:
         lines.append(f"  age used ....... {o.age_bin}")
     if o.action == "encrypt" and o.sha256:
         lines.append(f"  encrypted ...... -> {o.backup_name}")
     if o.sha256:
-        lines.append(f"  decrypt ........ ok (sha256 {o.sha256})")
+        lines.append(f"  archive ........ not encrypted (sha256 {o.sha256})" if plain
+                     else f"  decrypt ........ ok (sha256 {o.sha256})")
     if o.reference_sha256 and o.sha256:
         match = "MATCHES" if not o.hash_mismatch else "DOES NOT MATCH"
         label = "fingerprint ...." if o.reference_status == "made" else "server hash ...."
@@ -143,15 +148,15 @@ def _summary(o: DrillOutcome) -> list[str]:
     for note in o.notes:
         lines.append(f"  note ........... {note}")
     if o.kept_at:
-        lines.append(f"  restored to .... {o.kept_at}")
+        lines.append(f"  extracted to ... {o.kept_at}")
     elif not o.cleanup_problem:
         lines.append("  temp plaintext . cleaned up")
     return lines
 
 
 def _next_step(o: DrillOutcome) -> str:
-    if o.action == "restore":
-        return f"  - Your files are restored and verified in {o.kept_at}."
+    if o.action in KEEPS_FILES:
+        return f"  - Your files are extracted and verified in {o.kept_at}."
     if o.source_folder:
         return f"  - Backup verified. Upload {o.backup_name} to your cloud storage."
     return f"  - Backup verified. Upload {o.backup_name} (and its .sha256, if you have one) to your cloud storage."
@@ -167,7 +172,7 @@ def render(o: DrillOutcome) -> str:
         lines += [m.render(p) for p in failures(o)]
     else:
         lines += [m.render(p) for p in warnings(o)]
-        if o.plan and o.plan.renamed and o.action != "restore":
+        if o.plan and o.plan.renamed and o.action not in KEEPS_FILES:
             lines.append("  - Renamed entries above only affect restores; the backup itself is unchanged.")
         lines.append(_next_step(o))
     return "\n".join(lines)

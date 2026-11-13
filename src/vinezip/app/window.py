@@ -173,7 +173,7 @@ class MainWindow(QMainWindow):
     def _run_done(self, res: api.RunResult, age_messages: str) -> None:
         self.run_screen.finish(res)
         logged = False
-        if res.outcome and not res.cancelled:
+        if res.outcome and not res.cancelled and res.action != "extract":  # plain extracts aren't backup checks
             err = api.log_run(res, self.settings)
             logged = err is None and self.settings.log_days != 0
         QTimer.singleShot(0 if self._close_when_done else RESULT_DELAY_MS,

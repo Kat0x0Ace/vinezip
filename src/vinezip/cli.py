@@ -11,7 +11,7 @@ from .commands import (EXIT_FAIL, EXIT_SETUP, cmd_check, cmd_encrypt, cmd_histor
                        cmd_verify, load_settings_noisy)
 
 MIN_PYTHON = (3, 12)
-COMMANDS = {"encrypt": cmd_encrypt, "verify": cmd_verify, "restore": cmd_restore,
+COMMANDS = {"encrypt": cmd_encrypt, "verify": cmd_verify, "extract": cmd_restore, "restore": cmd_restore,
             "history": cmd_history, "check": cmd_check, "settings": cmd_settings}
 
 
@@ -52,9 +52,12 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     thorough.add_argument("--full", action="store_true", help="full test-restore (overrides a 'quick' or 'ask' setting)")
     v.add_argument("--keep", metavar="FOLDER", help=argparse.SUPPRESS)  # old spelling of: restore --to
 
-    r = sub.add_parser("restore", parents=[common, keyed, expect], help="decrypt and extract into a folder, verified")
-    r.add_argument("backup", help="the .zip.age / .tar.gz.age backup")
-    r.add_argument("--to", required=True, metavar="FOLDER", help="a new or empty folder to restore into")
+    for name, help_text in (("extract", "extract into a folder, then verify every file: an .age backup is "
+                                        "decrypted first; a .zip / .tar.gz is just extracted (no key needed)"),
+                            ("restore", "same as extract (older name)")):
+        r = sub.add_parser(name, parents=[common, keyed, expect], help=help_text)
+        r.add_argument("backup", metavar="FILE", help="an .age backup, or an unencrypted .zip / .tar.gz")
+        r.add_argument("--to", required=True, metavar="FOLDER", help="a new or empty folder to extract into")
 
     h = sub.add_parser("history", parents=[common], help="show the local backup log")
     h.add_argument("--limit", type=int, default=20, help="how many entries to show (default 20)")

@@ -257,6 +257,14 @@ class ActionCard(QPushButton):
         self.setAccessibleName(title)
         self.setAccessibleDescription(body)
 
+    def changeEvent(self, e) -> None:
+        """A greyed-out card dims its title and text too, not just its background, so it can't pass for a choice."""
+        super().changeEvent(e)
+        if e.type() == e.Type.EnabledChange:
+            for w in (self.title, self.body):
+                w.setProperty("dim", not self.isEnabled())
+                restyle(w)
+
     def set_why(self, text: str, suggested: bool = False) -> None:
         self.why.setObjectName("Suggested" if suggested else "ActionWhy")
         self.why.setText(text.upper() if suggested else text)

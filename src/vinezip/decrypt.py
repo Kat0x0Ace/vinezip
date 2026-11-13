@@ -67,12 +67,15 @@ class ReferenceHash:
 
 
 def find_reference_hash(age_file: Path) -> ReferenceHash:
-    """Look for a server-made `sha256sum` sidecar next to the .age file.
+    """Look for a server-made `sha256sum` sidecar next to the backup.
 
-    Accepts `backup.zip.sha256` or `backup.zip.age.sha256`, in `sha256sum` format
-    ("<hash>  <filename>") or just the bare hash.
+    For an .age file: `backup.zip.sha256` or `backup.zip.age.sha256`. For an unencrypted archive (extract):
+    `backup.zip.sha256`. Either in `sha256sum` format ("<hash>  <filename>") or just the bare hash.
     """
-    for sidecar in (age_file.with_suffix(".sha256"), age_file.with_name(age_file.name + ".sha256")):
+    names = (age_file.with_suffix(".sha256"), age_file.with_name(age_file.name + ".sha256"))
+    if age_file.suffix.lower() != ".age":
+        names = (age_file.with_name(age_file.name + ".sha256"),)
+    for sidecar in names:
         if not sidecar.is_file():
             continue
         try:

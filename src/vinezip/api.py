@@ -30,8 +30,8 @@ EXIT_OK, EXIT_FAIL, EXIT_SETUP = 0, 1, 2
 
 @dataclass
 class RunResult:
-    action: str  # "verify" / "restore" / "encrypt"
-    key: Path
+    action: str  # "verify" / "restore" / "encrypt" / "extract" (an unencrypted archive into a folder)
+    key: Path | None  # None for extracting an unencrypted archive: no key involved
     problem: m.Problem | None = None   # couldn't start: nothing was done
     stopped: m.Problem | None = None   # encryption itself failed or was cancelled, so nothing was verified
     outcome: DrillOutcome | None = None
@@ -163,6 +163,30 @@ def restore(age_file: Path, key: Path, to: Path, *, expect_sha256: str | None = 
     return res
 
 
+def extract(source: Path, to: Path, key: Path, *, expect_sha256: str | None = None,
+            progress: Progress | None = None) -> RunResult:
+    """Extract + verify into a new or empty folder. An .age backup is decrypted with `key` first (same as
+    restore()); an unencrypted .zip / .tar.gz is read as-is and `key` is ignored. Either way every file is re-read
+    from disk and verified, and a server fingerprint is compared when one sits next to the file."""
+    if source.is_file() and looks_like_age_file(source):
+        return restore(source, key, to, expect_sha256=expect_sha256, progress=progress)
+    res = RunResult("extract", None)
+    if not source.is_file():
+        res.problem = m.nothing_to_extract(str(source))
+        return res
+    res.problem = ((None if detect_format(source) else m.not_extractable(str(source)))
+                   or check_empty_folder(str(to)) or check_expected_hash(expect_sha256))
+    if res.problem:
+        return res
+    res.outcome = _new_outcome(source.name, "extract")
+    res.outcome.reference_optional = True  # a plain archive often has no server fingerprint - that's fine
+    drill.set_reference(res.outcome, source, expect_sha256)
+    drill.run(res.outcome, source, None, keep=str(to), progress=progress, plain=True)
+    if res.outcome.fatal:
+        res.outcome.notes.append(f"extract didn't finish - {to} may hold a partial extract")
+    return res
+
+
 def encrypt(source: Path, key: Path, *, output: Path | None = None, expect_sha256: str | None = None,
             progress: Progress | None = None) -> RunResult:
     """Encrypt a .zip / .tar.gz backup or a folder, then prove the result restores."""
@@ -258,8 +282,8 @@ def _encrypting(res: RunResult, progress: Progress, work, detail: str) -> bool:
 def log_run(res: RunResult, st: Settings) -> str | None:
     """Record the run in the local backup log, honouring the retention setting. Returns a problem or None.
     Runs that never got going, or were cancelled, aren't logged: they say nothing about the backup."""
-    if not res.outcome or res.cancelled:
-        return None
+    if not res.outcome or res.cancelled or res.action == "extract":
+        return None  # extracting an unencrypted archive isn't a backup check: kept out of the backup log
     if st.log_days == 0:  # "don't keep a log": record nothing and remove what's there
         return history.delete_log()
     age_file = res.age_file
@@ -286,7 +310,9 @@ def cleanup_items(res: RunResult) -> list[CleanupItem]:
     """What can be deleted now: the key file (the password manager keeps the master copy) and, after a pass,
     the original archive - but only when it's proven identical to what the backup holds."""
     items = []
-    if res.key.exists():
+    if res.action == "extract":  # no key was used and nothing was decrypted: nothing to clean up
+        return items
+    if res.key and res.key.exists():
         items.append(CleanupItem(res.key, "your password manager keeps the master copy"))
     if res.passed and res.plaintext and res.plaintext.exists():
         items.append(CleanupItem(res.plaintext, "plaintext - the verified .age backup contains it"))

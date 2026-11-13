@@ -56,7 +56,8 @@ On Mac, use `.venv/bin/python -m vinezip` wherever this README says `python -m v
 python -m pip install -e ".[app]"     # adds PySide6; the command line doesn't need it
 python -m vinezip.app
 ```
-Drop or choose a backup or folder, pick what to do, and the run shows each step live with a Cancel button
+Drop or choose a backup or folder, pick what to do (Encrypt + verify, Verify, or Extract + verify - each card says
+exactly what it does for the file you picked), and the run shows each step live with a Cancel button
 (closing the window mid-run also cancels and cleans up first). The result screen shows the verdict, what to do
 next, and a clean-up offer that follows the `after_pass` setting. **History** shows every check and can tell you
 whether a downloaded backup is exactly the file you verified. **Settings** is the same `settings.json` the command
@@ -73,7 +74,7 @@ Fonts are bundled (Bricolage Grotesque, Atkinson Hyperlegible, JetBrains Mono; S
 | `python -m vinezip encrypt <backup.zip / backup.tar.gz / folder> --key key.txt` | Encrypt, then verify it restores. Your public key is derived from the key file. A folder is packed and encrypted in one stream (no unencrypted archive on disk) and the restore is compared with your original files, byte for byte. |
 | `python -m vinezip verify <backup.age> --key key.txt` | Prove an encrypted backup restores (full test-restore into a private temp folder). `vinezip <backup.age> --key …` does the same. |
 | `python -m vinezip verify <backup.age> --key key.txt --quick` | Check every file's contents without extracting them. tar.gz is fully streamed — nothing unencrypted touches the disk; zip needs the decrypted archive briefly in a private temp folder. |
-| `python -m vinezip restore <backup.age> --key key.txt --to <folder>` | Decrypt and extract into a new/empty folder, verified. |
+| `python -m vinezip extract <file> --to <folder>` | Extract + verify into a new or empty folder. An `.age` backup is decrypted first (needs `--key`, or key.txt in your key folder); an unencrypted `.zip` / `.tar.gz` is just extracted, no key needed. Then every file is re-read from disk and verified. Long paths, emoji names and names that differ only by capital letters are handled. `restore` is the older name and does the same. |
 | `python -m vinezip history` | Show the local backup log. |
 | `python -m vinezip check <backup.age>` | Is this exact file one you already verified? Use it after downloading a backup from cloud storage. |
 | `python -m vinezip settings` | Show settings; change one with e.g. `python -m vinezip settings log=30`, or `settings reset`. |

@@ -228,6 +228,18 @@ def already_encrypted(path: str) -> Problem:
                    ("To check it restores, use:  vinezip verify <file> --key <key.txt>",), NOTHING_CHANGED)
 
 
+def nothing_to_extract(path: str) -> Problem:
+    return Problem("Nothing to extract there", f"there is no file at {path}",
+                   ("Check the path in your command (drag the file into the terminal to paste its exact path).",
+                    "Run the command again."), NOTHING_CHANGED)
+
+
+def not_extractable(path: str) -> Problem:
+    return Problem("vinezip can't extract this",
+                   f"{path} isn't a .zip, .tar.gz or .age file.",
+                   ("Choose a .zip / .tar.gz archive, or an .age backup.", "Run the command again."), NOTHING_CHANGED)
+
+
 def not_a_backup_source(path: str) -> Problem:
     return Problem("vinezip can't encrypt this file",
                    f"{path} isn't a .zip or .tar.gz backup.",

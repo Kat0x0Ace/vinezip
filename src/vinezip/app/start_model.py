@@ -10,8 +10,9 @@ from .. import api
 from ..archive import detect_format
 from ..decrypt import find_reference_hash, looks_like_age_file
 
-ENCRYPT, VERIFY, RESTORE = "encrypt", "verify", "restore"
+ENCRYPT, VERIFY, RESTORE = "encrypt", "verify", "restore"  # RESTORE is shown as "Extract + verify"
 ACTIONS = (ENCRYPT, VERIFY, RESTORE)
+ARCHIVE_SUFFIXES = (".tar.gz", ".tgz", ".zip")
 
 
 @dataclass(frozen=True)
@@ -92,7 +93,50 @@ def allowed(action: str, p: Picked | None) -> tuple[bool, str]:
         return (True, "") if p.kind in ("plain", "folder") else (False, "Already encrypted")
     if p.kind == "age":
         return True, ""
-    return False, "Folders get encrypted first" if p.kind == "folder" else "Needs an .age file"
+    if p.kind == "folder":
+        return False, "Folders get encrypted first"
+    if action == RESTORE:  # an unencrypted archive: extract it, no key needed
+        return True, ""
+    return False, "Not needed here - Encrypt + verify already verifies the file it makes"
+
+
+def card_text(action: str, p: Picked | None) -> tuple[str, str]:
+    """(who it's for, what it does) for an action card, spelled out for the file that was picked."""
+    if action == ENCRYPT:
+        if p and p.kind == "folder":
+            return "For this folder:", ("pack and encrypt it in one go with your key, then verify every file comes "
+                                        "back identical to your folder.")
+        return "For .zip / .tar.gz:", ("encrypt it into an .age file with your key, then run Verify on the result. "
+                                       "Use before uploading.")
+    if action == VERIFY:
+        return "For .age files:", ("decrypt and unpack into a private temp folder, verify every file, then delete "
+                                   "it all. Nothing is kept.")
+    if p and p.kind == "plain":
+        return f"For this {p.fmt or 'archive'}:", ("unpack it into a folder you choose - no key needed, nothing to "
+                                                    "decrypt. Then every file is re-read from disk and verified "
+                                                    "against the archive.")
+    if p and p.kind == "age":
+        return "For this .age file:", ("decrypt it with your key, unpack it into a folder you choose, then re-read "
+                                       "every file from disk and verify it against the backup.")
+    return "For .age, .zip or .tar.gz:", ("unpack into a folder you choose, then verify every file. An .age backup "
+                                          "is decrypted with your key first.")
+
+
+def suggested_folder(p: Picked) -> Path:
+    """A new folder next to the file, named after it without its extensions (backup.tar.gz.age -> backup).
+    Never one that already has something in it."""
+    name = p.path.name
+    if name.lower().endswith(".age"):
+        name = name[:-4]
+    for suffix in ARCHIVE_SUFFIXES:
+        if name.lower().endswith(suffix):
+            name = name[: -len(suffix)]
+            break
+    base = p.path.parent / (name or "extracted")
+    candidate, n = base, 2
+    while api.check_empty_folder(str(candidate)):
+        candidate, n = base.with_name(f"{base.name} ({n})"), n + 1
+    return candidate
 
 
 @dataclass(frozen=True)
@@ -137,7 +181,16 @@ def pick(state: StartState, p: Picked | None, default_check: str) -> StartState:
 
 def choose_action(state: StartState, action: str) -> StartState:
     ok, _ = allowed(action, state.picked)
-    return replace(state, action=action) if ok else state
+    if not ok:
+        return state
+    if action == RESTORE and not state.restore_to:  # suggest a new folder next to the file; Change… to pick another
+        return replace(state, action=action, restore_to=suggested_folder(state.picked), restore_problem=None)
+    return replace(state, action=action)
+
+
+def needs_key(state: StartState) -> bool:
+    """Extracting an unencrypted archive is the one job that doesn't use the key."""
+    return not (state.action == RESTORE and state.picked is not None and state.picked.kind == "plain")
 
 
 def choose_restore_folder(state: StartState, folder: Path | None) -> StartState:
@@ -155,7 +208,7 @@ def action_label(state: StartState) -> str:
         return "Encrypt folder + verify" if state.picked and state.picked.kind == "folder" else "Encrypt + verify"
     if state.action == VERIFY:
         return "Quick check" if state.quick else "Verify"
-    return "Restore to folder"
+    return "Extract + verify"
 
 
 def go_button(state: StartState) -> tuple[str, bool]:
@@ -170,7 +223,7 @@ def go_button(state: StartState) -> tuple[str, bool]:
         return "Choose how thorough", False
     if state.action == RESTORE and not state.restore_to:
         return "Choose a folder", False
-    if not state.key_found:
+    if needs_key(state) and not state.key_found:
         return "Add key.txt to continue", False
     return action_label(state), True
 
@@ -179,16 +232,19 @@ PILLS = ("Backup", "What to do", "Key")
 
 
 def stepper(state: StartState) -> list[tuple[str, str]]:
-    """[(label, "done" / "cur" / "todo")] for the progress pills, ending in Start -> Ready."""
+    """[(label, "done" / "cur" / "todo")] for the progress pills, ending in Start -> Ready.
+    Extracting an unencrypted archive needs no key, so its third step is the folder instead."""
+    keyless = not needs_key(state)
     done = [
         state.usable and not file_problem(state.picked, state.action),
         state.usable and bool(state.action)
-        and not (state.action == RESTORE and not state.restore_to)
+        and not (state.action == RESTORE and not state.restore_to and not keyless)
         and not (state.action == VERIFY and state.quick is None),
-        state.usable and state.key_found,
+        state.usable and (bool(state.restore_to) if keyless else state.key_found),
     ]
+    names = ("Backup", "What to do", "Folder") if keyless else PILLS
     cur = done.index(False) if False in done else -1
-    pills = [(name, "done" if d else "cur" if i == cur else "todo") for i, (name, d) in enumerate(zip(PILLS, done))]
+    pills = [(name, "done" if d else "cur" if i == cur else "todo") for i, (name, d) in enumerate(zip(names, done))]
     pills.append(("Ready", "ready") if cur == -1 else ("Start", "todo"))
     return pills
 

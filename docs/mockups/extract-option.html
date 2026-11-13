@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>vinezip - Extract option mockup</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&family=Atkinson+Hyperlegible:wght@400;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* colours = the app's dark theme (src/vinezip/app/theme.py DARK) */
+:root {
+  --bg: #0c1611; --bg2: #11201a; --surface: #152820; --surface2: #1b3228; --line: #264236; --line2: #335849;
+  --ink: #e8f1e4; --mute: #8ea99a; --faint: #5d7a6b; --vine: #a6e45c; --vine-deep: #6fae2c; --vine-ink: #0d1a0f;
+  --pass: #5fd38d; --warn: #f2b84b;
+  --display: "Bricolage Grotesque", system-ui, sans-serif; --body: "Atkinson Hyperlegible", system-ui, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, monospace;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: radial-gradient(1100px 600px at 85% -10%, #a6e45c22, transparent 60%), var(--bg);
+       color: var(--ink); font: 15px/1.5 var(--body); min-height: 100vh; padding: 24px 16px 60px; }
+.wrap { max-width: 980px; margin: 0 auto; }
+
+/* mockup controls (not part of the app) */
+.note { color: var(--mute); font-size: 13.5px; margin: 0 0 12px; }
+.switch { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; }
+.switch button { font: 600 13px var(--body); color: var(--mute); background: transparent; border: 1px dashed var(--line2);
+                 border-radius: 999px; padding: 7px 14px; cursor: pointer; }
+.switch button[aria-pressed="true"] { color: var(--vine-ink); background: var(--vine); border: 1px solid var(--vine); }
+.newtag { font: 700 10.5px var(--body); letter-spacing: .06em; color: var(--vine-ink); background: var(--warn);
+          border-radius: 4px; padding: 1px 6px; margin-left: 8px; vertical-align: 2px; }
+
+/* the app */
+.brand { display: flex; align-items: center; gap: 10px; margin: 6px 0 16px 4px; }
+.wordmark { font: 800 26px var(--display); letter-spacing: -.02em; }
+.wordmark span { color: var(--vine); }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 14px 26px 26px; }
+.tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin-bottom: 20px; }
+.tab { font-weight: 700; color: var(--mute); padding: 8px 12px; margin-bottom: 5px; border-bottom: 2px solid transparent; }
+.tab.on { color: var(--ink); border-bottom-color: var(--vine); }
+.tab.right { margin-left: auto; }
+h1 { font: 800 30px/1.1 var(--display); letter-spacing: -.02em; margin: 0 0 6px; }
+.lede { color: var(--mute); margin: 0 0 16px; }
+.pills { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 22px; }
+.pill { display: flex; align-items: center; gap: 7px; background: var(--surface2); border: 1px solid var(--line);
+        border-radius: 16px; padding: 5px 11px 5px 5px; font-weight: 700; font-size: 13px; color: var(--mute); }
+.pill.ready { border-color: var(--vine); color: var(--ink); background: color-mix(in srgb, var(--vine) 12%, var(--surface2)); }
+.dot { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; background: var(--pass); }
+.pill.ready .dot { background: var(--vine); }
+.dot svg { width: 13px; height: 13px; stroke: var(--vine-ink); stroke-width: 2.2; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.label { font-size: 12.5px; font-weight: 700; letter-spacing: .12em; color: var(--mute); margin: 18px 0 8px; }
+.row { display: flex; align-items: center; gap: 14px; background: var(--surface2); border: 1px solid var(--line);
+       border-radius: 12px; padding: 14px 16px; }
+.row.good { border-color: color-mix(in srgb, var(--pass) 45%, var(--line)); background: color-mix(in srgb, var(--pass) 7%, var(--surface2)); }
+.fileicon { width: 40px; height: 48px; border: 1.5px solid var(--line2); border-radius: 6px; display: grid; align-items: end;
+            justify-items: center; font: 600 10px var(--mono); color: var(--mute); padding-bottom: 6px; flex: none; }
+.name { font: 700 15px var(--mono); }
+.sub { color: var(--mute); font-size: 13.5px; }
+.tags { display: flex; gap: 8px; margin-top: 6px; flex-wrap: wrap; }
+.tag { font-size: 12px; border: 1px solid var(--line2); color: var(--mute); border-radius: 10px; padding: 1px 9px; }
+.tag.good { border-color: var(--pass); color: var(--pass); }
+.btn { margin-left: auto; font: 700 14px var(--body); color: var(--ink); background: var(--surface); border: 1px solid var(--line2);
+       border-radius: 10px; padding: 8px 16px; white-space: nowrap; }
+.actions { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+.act { position: relative; background: var(--surface); border: 2px solid var(--line); border-radius: 12px; padding: 14px 16px 16px; }
+.act h3 { font: 700 17px var(--display); margin: 0 0 4px; }
+.act p { color: var(--mute); margin: 0; font-size: 14px; }
+.act .why { color: var(--faint); font-size: 13px; margin-top: 8px; }
+.act.on { border-color: var(--vine); background: color-mix(in srgb, var(--vine) 8%, var(--surface)); }
+.act.off { background: var(--bg2); border-color: var(--bg2); }
+.act.off h3, .act.off p { color: var(--faint); }
+.act .check { position: absolute; right: 12px; top: 12px; width: 22px; height: 22px; border-radius: 50%; background: var(--vine);
+              display: grid; place-items: center; }
+.act .check svg { width: 13px; height: 13px; stroke: var(--vine-ink); stroke-width: 2.4; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.changed { outline: 2px dashed var(--warn); outline-offset: 4px; }
+.foot { display: flex; align-items: center; justify-content: space-between; border-top: 1px solid var(--line); margin-top: 22px; padding-top: 18px; }
+.offline { color: var(--mute); font-size: 14px; }
+.offline::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--pass); margin-right: 9px; }
+.primary { font: 700 16px var(--body); color: var(--vine-ink); background: var(--vine); border: 0; border-radius: 12px; padding: 12px 22px; }
+.keyinfo { color: var(--mute); font-size: 14px; }
+
+/* result */
+.verdict { display: flex; gap: 18px; align-items: center; border: 2px solid var(--pass); border-radius: 14px; padding: 18px 20px;
+           background: color-mix(in srgb, var(--pass) 8%, var(--surface)); }
+.badge { width: 60px; height: 60px; border-radius: 14px; background: var(--pass); display: grid; place-items: center; flex: none; }
+.badge svg { width: 30px; height: 30px; stroke: var(--vine-ink); stroke-width: 3; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.verdict h2 { font: 800 30px var(--display); color: var(--pass); margin: 0; }
+.facts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin: 14px 0; }
+.fact { background: var(--surface2); border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; }
+.fact b { font: 800 22px var(--display); display: block; }
+.fact span { color: var(--mute); font-size: 13px; }
+.info { border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; margin-bottom: 12px; }
+.info h4 { font: 700 17px var(--display); margin: 0 0 6px; }
+.mono { font-family: var(--mono); }
+
+@media (max-width: 760px) {
+  .actions, .facts { grid-template-columns: 1fr; }
+  .row { flex-wrap: wrap; }
+  .btn { margin-left: 0; }
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <p class="note">Mockup: one <b>Extract + verify</b> card for both kinds of file (replaces "Restore to folder"). Each card says what it does <i>for the file you picked</i>. Pick a state below. Dashed yellow outlines mark what's new or changed versus today's app.</p>
+  <div class="switch" role="group" aria-label="Mockup state">
+    <button data-s="plain" aria-pressed="true">1 · Plain .tar.gz picked</button>
+    <button data-s="extract" aria-pressed="false">2 · Extract chosen</button>
+    <button data-s="age" aria-pressed="false">3 · .age picked</button>
+    <button data-s="result" aria-pressed="false">4 · Extract result</button>
+  </div>
+
+  <div class="brand"><div class="wordmark">vine<span>zip</span></div></div>
+  <div class="card">
+    <div class="tabs"><div class="tab on">Backup</div><div class="tab">History</div><div class="tab right">Settings</div></div>
+    <div id="screen"></div>
+  </div>
+</div>
+
+<template id="t-check"><svg viewBox="0 0 14 14"><path d="M2.5 7.2 5.6 10.3 11.6 3.4"/></svg></template>
+<template id="t-arrow"><svg viewBox="0 0 14 14"><path d="M2.2 7h9.6M8 3.2 11.8 7 8 10.8"/></svg></template>
+
+<script>
+const CHECK = document.getElementById("t-check").innerHTML;
+const ARROW = document.getElementById("t-arrow").innerHTML;
+const pills = (names) => `<div class="pills">${names.map((n, i) =>
+  `<div class="pill ${i === names.length - 1 ? "ready" : ""}"><span class="dot">${i === names.length - 1 ? ARROW : CHECK}</span>${n}</div>`).join("")}</div>`;
+const head = `<h1>Prove your backup restores.</h1><p class="lede">Pick a backup, choose what to do, and vinezip verifies every single file, offline.</p>`;
+const file = (name, kind, tags) => `<div class="label">BACKUP</div>
+  <div class="row"><div class="fileicon">${kind}</div><div><div class="name">${name}</div><div class="sub">Downloads · 203 MB</div>
+  <div class="tags">${tags}</div></div><span class="btn">Change…</span></div>`;
+const act = (cls, title, body, why = "", changed = false, isNew = false) =>
+  `<div class="act ${cls} ${changed ? "changed" : ""}">${cls === "on" ? `<span class="check">${CHECK}</span>` : ""}
+   <h3>${title}${isNew ? '' : ""}</h3><p>${body}</p>${why ? `<div class="why">${why}</div>` : ""}</div>`;
+const foot = (label) => `<div class="foot"><span class="offline">Offline · nothing leaves this computer</span><button class="primary">${label}</button></div>`;
+const plainTags = `<span class="tag">not encrypted · tar.gz</span>`;
+
+const S = {
+  plain: () => head + pills(["Backup", "What to do", "Key", "Ready"]) +
+    file("vault-backup-2026-11-05.tar.gz", "TGZ", plainTags) +
+    `<div class="label">WHAT DO YOU WANT TO DO?</div><div class="actions">` +
+    act("on", "Encrypt + verify", "<b>For .zip / .tar.gz:</b> encrypt it into an .age file with your key, then run Verify on the result. Use before uploading.") +
+    act("off", "Verify", "<b>For .age files:</b> decrypt and unpack into a private temp folder, verify every file, then delete it all. Nothing is kept.", "Not needed here - Encrypt + verify already verifies the file it makes", true) +
+    act("", "Extract + verify", "<b>For this .tar.gz:</b> unpack it into a folder you choose - no key needed, nothing to decrypt. Then every file is re-read from disk and verified against the archive.", "", true, true) +
+    `</div><div class="label">KEY</div><div class="row good"><div><div class="name">key.txt</div><div class="sub">in Downloads</div></div><span class="tag good" style="margin-left:auto">✓ ready</span></div>` +
+    foot("Encrypt + verify"),
+
+  extract: () => head + pills(["Backup", "What to do", "Folder", "Ready"]) +
+    file("vault-backup-2026-11-05.tar.gz", "TGZ", plainTags) +
+    `<div class="label">WHAT DO YOU WANT TO DO?</div><div class="actions">` +
+    act("", "Encrypt + verify", "<b>For .zip / .tar.gz:</b> encrypt it into an .age file with your key, then run Verify on the result. Use before uploading.") +
+    act("off", "Verify", "<b>For .age files:</b> decrypt and unpack into a private temp folder, verify every file, then delete it all. Nothing is kept.", "Not needed here - Encrypt + verify already verifies the file it makes", true) +
+    act("on", "Extract + verify", "<b>For this .tar.gz:</b> unpack it into a folder you choose - no key needed, nothing to decrypt. Then every file is re-read from disk and verified against the archive.", "", true, true) +
+    `</div><div class="label">EXTRACT TO</div><div class="row changed"><div><div class="name">Downloads\\vault-backup-2026-11-05</div>
+     <div class="sub">A new folder, next to the archive. Must be empty or not exist yet.</div></div><span class="btn">Change…</span></div>
+     <p class="keyinfo changed" style="margin-top:14px">No key needed - this archive isn't encrypted.</p>` +
+    foot("Extract + verify"),
+
+  age: () => head + pills(["Backup", "What to do", "Key", "Ready"]) +
+    file("vault-backup-2026-11-05.tar.gz.age", "AGE", `<span class="tag">encrypted · tar.gz</span>`) +
+    `<div class="label">WHAT DO YOU WANT TO DO?</div><div class="actions">` +
+    act("off", "Encrypt + verify", "<b>For .zip / .tar.gz:</b> encrypt it into an .age file with your key, then run Verify on the result. Use before uploading.", "Already encrypted") +
+    act("on", "Verify", "<b>For .age files:</b> decrypt and unpack into a private temp folder, verify every file, then delete it all. Nothing is kept.") +
+    act("", "Extract + verify", "<b>For this .age file:</b> decrypt it with your key, unpack it into a folder you choose, then re-read every file from disk and verify it against the backup.", "", true) +
+    `</div><div class="label">KEY</div><div class="row good"><div><div class="name">key.txt</div><div class="sub">in Downloads</div></div><span class="tag good" style="margin-left:auto">✓ ready</span></div>` +
+    foot("Verify"),
+
+  result: () => `<div class="verdict changed"><div class="badge">${CHECK}</div><div><h2>EXTRACTED</h2>
+     <div class="sub" style="font-size:15px">Every file is in the folder and matches the archive.</div></div></div>
+     <div class="facts"><div class="fact"><b>1,013/1,013</b><span>files extracted and verified</span></div>
+     <div class="fact"><b>209 MB</b><span>written</span></div><div class="fact"><b>11</b><span>long paths handled</span></div>
+     <div class="fact"><b>0</b><span>names renamed</span></div></div>
+     <div class="info"><h4>Extracted to</h4><div class="mono" style="margin-bottom:10px">Downloads\\vault-backup-2026-11-05</div><span class="btn" style="margin:0">Open folder</span></div>
+     <div class="info" style="color:var(--mute)">› &nbsp;Show full report</div>
+     <div class="foot"><span class="offline">Saved to History</span><button class="primary">Start another</button></div>`,
+};
+
+const screen = document.getElementById("screen");
+function show(s) {
+  screen.innerHTML = S[s]();
+  document.querySelectorAll(".switch button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.s === s)));
+}
+document.querySelectorAll(".switch button").forEach(b => b.addEventListener("click", () => show(b.dataset.s)));
+show(location.hash.slice(1) in S ? location.hash.slice(1) : "plain");
+</script>
+</body>
+</html>

@@ -113,7 +113,7 @@ class ResultScreen(QWidget):
         for c in v.cards:
             self.body.addWidget(self._info_card(c))
         if v.restored_to:
-            card, cv = _card("Restored to")
+            card, cv = _card("Extracted to")
             cv.addWidget(label(str(v.restored_to), "MonoInk", path=True))
             b = button("Open folder")
             b.clicked.connect(lambda: open_folder(v.restored_to))

@@ -28,18 +28,23 @@ def plan_rows(s: sm.StartState) -> list[Row]:
         out = p.output.name if p.output else "an .age file"
         rows.append(Row(pg.ENCRYPT, f"Pack and encrypt {p.name} → {out}", "one stream: no unencrypted archive on disk")
                     if folder else Row(pg.ENCRYPT, f"Encrypt → {out}", "public key worked out from your key file"))
+    plain = s.action == sm.RESTORE and p.kind == "plain"  # extracting an unencrypted archive: nothing to decrypt
     if s.action == sm.VERIFY and s.quick:
         rows.append(Row(pg.QUICK, "Decrypt as a stream and check every file in place", "nothing extracted"))
     else:
-        rows.append(Row(pg.DECRYPT, f"Decrypt with {s.key.name if s.key else 'your key'}", "into a private temp folder"))
+        if not plain:
+            rows.append(Row(pg.DECRYPT, f"Decrypt with {s.key.name if s.key else 'your key'}",
+                            "into a private temp folder"))
         ref = ("compare with the fingerprint taken while encrypting" if folder
-               else "compare with the server's fingerprint" if p.sidecar == "found" else "no server fingerprint")
+               else "compare with the server's fingerprint" if p.sidecar == "found"
+               else "no fingerprint file (fine for a plain archive)" if plain else "no server fingerprint")
         rows.append(Row(pg.READ, "Fingerprint and check every name", f"{ref} · unsafe paths · case collisions"))
         rows.append(Row(pg.EXTRACT, f"Extract into {s.restore_to}" if s.action == sm.RESTORE else "Extract every file"))
-        rows.append(Row(pg.VERIFY, "Re-read every file from disk", "checksum each one"))
+        rows.append(Row(pg.VERIFY, "Re-read every file from disk", "verify each one"))
     if s.action == sm.ENCRYPT and folder:
         rows.append(Row(pg.COMPARE, "Compare with your original folder", "byte for byte"))
-    rows.append(Row(pg.CLEANUP, "Delete the temporary decrypted archive" if s.action == sm.RESTORE
+    rows.append(Row(pg.CLEANUP, "Tidy up temporary files" if plain
+                    else "Delete the temporary decrypted archive" if s.action == sm.RESTORE
                     else "Delete temporary plaintext", "always runs, even on failure"))
     return rows
 
@@ -147,7 +152,7 @@ class RunTracker:
 
 def run_title(s: sm.StartState) -> str:
     if s.action == sm.RESTORE:
-        return "Restoring your backup…"
+        return "Extracting your files…"
     if s.action == sm.VERIFY and s.quick:
         return "Checking every file…"
     return "Zipping up your backup…"

@@ -144,6 +144,7 @@ QPushButton[kind="quiet"]:hover {{ color: {c['ink']}; border-color: {c['line']};
 #ActionTitle {{ font-family: "{DISPLAY}"; font-weight: 700; font-size: 16px; background: transparent; }}
 #ActionBody {{ color: {c['mute']}; font-size: 13px; background: transparent; }}
 #ActionWhy {{ color: {c['faint']}; font-size: 12px; background: transparent; }}
+#ActionTitle[dim="true"], #ActionBody[dim="true"] {{ color: {c['faint']}; }}
 #Suggested {{ color: {c['vine']}; font-size: 11px; font-weight: 700; letter-spacing: 1px; background: transparent; }}
 
 /* progress pills */

@@ -61,7 +61,8 @@ def _listed(rows: list[str]) -> list[str]:
 
 def build(res: RunResult) -> ResultView:
     o = res.outcome
-    restore = res.action == "restore"
+    restore = res.action in ("restore", "extract")  # files kept in a folder the user chose
+    plain = res.action == "extract"  # an unencrypted archive: no key, nothing decrypted
     folder = bool(o and o.source_folder)
     quick = bool(o and o.quick)
 
@@ -70,7 +71,7 @@ def build(res: RunResult) -> ResultView:
         enc_note = ("No .age file was written. Your originals weren't touched." if res.stopped_by_cancel
                     else "Nothing else was changed.")
         if restore:
-            enc_note = "The partly restored folder is kept so you can look at it or delete it."
+            enc_note = "The partly extracted folder is kept so you can look at it or delete it."
         v.cards.append(Card("What to do", None, steps=["Click Run again when you're ready. It starts fresh."],
                             note=enc_note))
         v.report = render(o) if o else m.render(res.stopped) if res.stopped else ""
@@ -85,14 +86,14 @@ def build(res: RunResult) -> ResultView:
 
     verdict = res.verdict
     if verdict == FAIL:
-        v = ResultView(FAIL_KIND, "FAIL", "The restore didn't complete correctly." if restore
+        v = ResultView(FAIL_KIND, "FAIL", "The extract didn't complete correctly." if restore
                        else "Don't upload this backup yet.")
         v.cards += [_problem_card(p, "problem") for p in failures(o)]
         v.report = render(o)
         return v
 
     if restore:
-        message = "Every file restored and verified."
+        message = "Every file extracted and verified."
     elif verdict == PASS:
         message = ("Every file comes back identical to your folder. Safe to upload." if folder
                    else "Every file checked. Safe to upload." if quick
@@ -106,12 +107,13 @@ def build(res: RunResult) -> ResultView:
         v.facts.append(Fact(f"{e.files_verified:,}/{e.files_expected:,}",
                             "files checked in place" if e.in_place else "files verified"))
         v.facts.append(Fact(fmt_bytes(e.bytes_written) or "0 bytes",
-                            "checked, nothing extracted" if e.in_place else "restored and checked"))
+                            "checked, nothing extracted" if e.in_place
+                            else "extracted and verified" if restore else "restored and checked"))
     if folder:
         v.facts.append(Fact("Identical", "to your original folder", "pass"))
     elif o.reference_status in ("found", "flag"):
         v.facts.append(Fact("Match", "server fingerprint", "pass"))
-    else:
+    elif not (plain and o.reference_status == "none"):  # a plain archive without a fingerprint file is normal
         v.facts.append(Fact("None" if o.reference_status == "none" else "Unreadable", "server fingerprint", "warn"))
     if e and not e.in_place:
         v.facts.append(Fact(f"{e.long_paths:,}", "long paths handled"))
