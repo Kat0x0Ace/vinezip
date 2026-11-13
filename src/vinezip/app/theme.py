@@ -65,6 +65,10 @@ def resolve(choice: str) -> Theme:
 def stylesheet(t: Theme) -> str:
     c = t.c
     tint = lambda col, amt, base="surface": mix(c[col], c[base], amt)  # noqa: E731
+
+    def alpha(col: str, a: float) -> str:  # a theme colour with transparency, for fades
+        q = QColor(c[col])
+        return f"rgba({q.red()}, {q.green()}, {q.blue()}, {round(a * 255)})"
     return f"""
 * {{ font-family: "{BODY}"; font-size: 15px; color: {c['ink']}; }}
 QMainWindow, #Root {{ background: {c['bg']}; }}
@@ -88,7 +92,8 @@ QScrollBar::add-line, QScrollBar::sub-line {{ height: 0; }}
 /* tabs */
 #Tabs {{ border-bottom: 1px solid {c['line']}; }}
 #Tab {{ background: transparent; border: 0; border-bottom: 2px solid transparent; padding: 8px 12px;
-        color: {c['mute']}; font-weight: 700; }}
+        color: {c['mute']}; font-weight: 700;
+        border-radius: 0; margin-bottom: 5px; }}  /* square: the button radius curled the underline's ends */
 #Tab:checked {{ color: {c['ink']}; border-bottom-color: {c['vine']}; }}
 #Tab:hover:!checked {{ color: {c['ink']}; }}
 #Tab:disabled {{ color: {c['faint']}; }}
@@ -195,6 +200,17 @@ QProgressBar::chunk {{ border-radius: 5px; background: qlineargradient(x1:0, y1:
 #Kept {{ color: {c['warn']}; }}
 #Done {{ color: {c['pass_']}; font-weight: 700; }}
 #Report {{ border: 1px solid {c['line']}; border-radius: 12px; background: {c['surface2']}; }}
+#BackLink {{ background: transparent; border: 0; border-radius: 6px; padding: 4px 8px 4px 24px; color: {c['vine']};
+             font-weight: 700; text-align: left; }}
+#BackLink:hover {{ color: {c['ink']}; }}
+#BackLink:focus {{ background: {tint('vine', 0.18)}; }}
+#Disclosure {{ background: transparent; border: 0; border-radius: 12px; text-align: left; padding: 12px 16px 12px 40px;
+               color: {c['mute']}; font-weight: 600; }}
+#Disclosure:hover, #Disclosure:checked {{ color: {c['ink']}; background: {tint('vine', 0.06)}; }}
+#MoreBelow {{ border: 0; border-radius: 0; padding: 0 0 12px 0; text-align: center; font-weight: 700;
+              color: {c['vine']}; background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
+              stop:0 {alpha('surface', 0.0)}, stop:0.55 {alpha('surface', 0.92)}, stop:1 {c['surface']}); }}
+#MoreBelow:hover {{ color: {c['ink']}; }}
 #ReportText {{ font-family: "{MONO}"; font-size: 12px; color: {c['mute']}; background: transparent; border: 0; }}
 QPushButton[kind="primary-small"] {{ background: {c['vine']}; color: {c['vine_ink']}; border-color: {c['vine']}; }}
 QPushButton[kind="link"] {{ background: transparent; border: 0; padding: 0; color: {c['vine']};
@@ -232,7 +248,7 @@ QPushButton[kind="danger"] {{ background: {c['fail']}; border-color: {c['fail']}
 #Placeholder {{ color: {c['mute']}; }}
 
 /* keyboard focus - last so it wins; buttons only take focus from Tab (a11y.py), so this is never a mouse leftover */
-#Tab:focus {{ color: {c['ink']}; background: {tint('vine', 0.14)}; border-radius: 6px; }}
+#Tab:focus {{ color: {c['ink']}; background: {tint('vine', 0.14)}; border-top-left-radius: 6px; border-top-right-radius: 6px; }}
 QPushButton[kind="quiet"]:focus {{ color: {c['ink']}; border: 2px solid {c['vine']}; }}
 QPushButton[kind="link"]:focus {{ background: {tint('vine', 0.18)}; }}
 QPushButton[kind="primary-small"]:focus, QPushButton[kind="danger"]:focus {{ border: 2px solid {c['ink']}; }}

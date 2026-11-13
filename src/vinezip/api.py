@@ -199,7 +199,7 @@ def encrypt(source: Path, key: Path, *, output: Path | None = None, expect_sha25
                        f"Encrypting {source.name} -> {dest.name}"):
         return res
     res.outcome = _new_outcome(dest.name, "encrypt")
-    drill.set_reference(res.outcome, dest, expect_sha256)
+    drill.set_reference(res.outcome, dest, expect_sha256, anchor=source.name)
     drill.run(res.outcome, dest, key, progress=progress)
     res.plaintext = drill.check_plaintext(dest, res.outcome)
     return res

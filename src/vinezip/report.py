@@ -24,6 +24,8 @@ class DrillOutcome:
     reference_status: str = "none"  # "found" / "unreadable" / "none" / "flag" / "made"
     reference_sha256: str | None = None
     reference_source: str | None = None
+    reference_expected: str | None = None  # the sidecar name looked for, e.g. backup.tar.gz.sha256
+    reference_anchor: str | None = None    # the file it should sit next to (the .age, or what was encrypted)
     plan: NamePlan | None = None
     extract: ExtractResult | None = None
     plaintext_zip: str | None = None  # the original archive next to the .age, if any
@@ -65,7 +67,7 @@ def warnings(o: DrillOutcome) -> list[m.Problem]:
     if o.reference_status == "unreadable":
         out.append(m.sidecar_unreadable(o.reference_source or "the .sha256 file"))
     elif o.reference_status == "none":
-        out.append(m.no_server_hash())
+        out.append(m.no_server_hash(o.reference_expected, o.reference_anchor))
     if o.plaintext_zip_status == "differs":
         out.append(m.plaintext_differs_from_backup(o.plaintext_zip or "the plaintext file"))
     if o.skipped_sources:

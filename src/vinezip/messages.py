@@ -130,10 +130,13 @@ def sidecar_unreadable(path: str) -> Problem:
                    "The rest of the drill still ran; check the other results above.")
 
 
-def no_server_hash() -> Problem:
+def no_server_hash(expected: str | None = None, anchor: str | None = None) -> Problem:
+    """`expected`: the sidecar name looked for; `anchor`: the file the user picked (a .zip/.tar.gz or an .age)."""
+    sidecar = expected or "a <backup>.sha256 file"
+    where = f"next to {anchor}" if anchor else "next to the backup"
     return Problem("No server fingerprint to compare against",
-                   "no <backup>.sha256 file was found next to the .age file, so the download itself wasn't verified.",
-                   ("Next time, after scp, run the ssh sha256sum command to save the .sha256 next to the backup.",),
+                   f"no {sidecar} was found {where}, so the download itself wasn't verified.",
+                   (f"Next time, after scp, run the ssh sha256sum command and save it as {sidecar} {where}.",),
                    "The backup itself restored fine - this only affects the download check.")
 
 

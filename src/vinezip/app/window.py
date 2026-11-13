@@ -94,6 +94,8 @@ class MainWindow(QMainWindow):
         self.history_screen.verify_file.connect(self._verify_from_history)
         self.settings_screen = SettingsScreen(settings)
         self.settings_screen.settings_changed.connect(self.apply_settings)
+        self.settings_screen.back.connect(lambda: self.show_tab(self._before_settings))
+        self._before_settings = "start"
         self.screens = {"start": self.start, "history": self.history_screen, "settings": self.settings_screen}
         for key, w in self.screens.items():
             self.stack.addWidget(w)
@@ -128,6 +130,8 @@ class MainWindow(QMainWindow):
         QShortcut(QKeySequence(Qt.Key.Key_Escape), self, cancel)
 
     def show_tab(self, key: str) -> None:
+        if key != "settings":
+            self._before_settings = key  # where Settings' "← Back" returns to
         self.tabs[key].setChecked(True)
         if key == "history":
             self.history_screen.refresh(self.settings)
@@ -271,6 +275,9 @@ class MainWindow(QMainWindow):
         if not self._sized:
             self._sized = True
             QTimer.singleShot(0, self.fit_to_screen)
+            # Qt would focus the first tab on launch and show its keyboard-focus style to mouse users. Park focus
+            # on the background instead; the first Tab press still lands on the Backup tab.
+            QTimer.singleShot(0, lambda: self.centralWidget().setFocus(Qt.FocusReason.OtherFocusReason))
 
     def fit_to_screen(self) -> None:
         """Size the window once it's on its screen. Two real problems this fixes: on a high-DPI display Qt can shrink

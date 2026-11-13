@@ -16,8 +16,11 @@ from .report import DrillOutcome
 from .tempfiles import make_private_dir, remove_tree
 
 
-def set_reference(outcome: DrillOutcome, age_file: Path, expected: str | None) -> None:
-    """Where the 'what it should be' fingerprint comes from: a flag, or a server-made .sha256 sidecar."""
+def set_reference(outcome: DrillOutcome, age_file: Path, expected: str | None, anchor: str | None = None) -> None:
+    """Where the 'what it should be' fingerprint comes from: a flag, or a server-made .sha256 sidecar.
+    `anchor` is the file the user picked, for messages (default: the .age file itself)."""
+    outcome.reference_expected = age_file.with_suffix(".sha256").name  # the name find_reference_hash tries first
+    outcome.reference_anchor = anchor or age_file.name
     if expected:
         outcome.reference_status, outcome.reference_source = "flag", "--expect-sha256"
         outcome.reference_sha256 = expected.lower()

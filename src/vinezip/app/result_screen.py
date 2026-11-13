@@ -1,11 +1,11 @@
-"""The Result screen: the outcome first, then what to know and do, clean-up last, and one closing button."""
+"""The Result screen: the outcome first, then what to know, clean-up, where to upload, and one closing button."""
 from __future__ import annotations
 
 import subprocess
 import sys
 from pathlib import Path
 
-from PySide6.QtCore import Qt, QUrl, Signal
+from PySide6.QtCore import QPoint, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import QDesktopServices, QGuiApplication
 from PySide6.QtWidgets import (QFrame, QGridLayout, QHBoxLayout, QPlainTextEdit, QScrollArea, QVBoxLayout,
                                QWidget)
@@ -13,7 +13,7 @@ from PySide6.QtWidgets import (QFrame, QGridLayout, QHBoxLayout, QPlainTextEdit,
 from .. import api
 from ..settings import Settings
 from . import result_model as rv
-from .widgets import button, clear_layout, label
+from .widgets import Disclosure, MoreBelow, button, clear_layout, label
 
 BADGES = {rv.PASS_KIND: "✓", rv.WARN_KIND: "!", rv.FAIL_KIND: "✕", rv.CANCEL_KIND: "■"}
 
@@ -82,6 +82,7 @@ class ResultScreen(QWidget):
         scroll.setWidget(body)
         self.scroll = scroll
         outer.addWidget(scroll, 1)
+        self.more_below = MoreBelow(scroll)
         self.body = QVBoxLayout(body)
         self.body.setContentsMargins(0, 0, 12, 8)
         self.body.setSpacing(14)
@@ -118,8 +119,11 @@ class ResultScreen(QWidget):
             b.clicked.connect(lambda: open_folder(v.restored_to))
             cv.addLayout(self._row([b]))
             self.body.addWidget(card)
+        if v.kind != rv.CANCEL_KIND:  # clean-up first: deleting the key matters more than where the file goes
+            if cleanup := self._cleanup_card(res, settings):
+                self.body.addWidget(cleanup)
         if v.upload and v.kind in (rv.PASS_KIND, rv.WARN_KIND):
-            card, cv = _card("Next: upload")
+            card, cv = _card("Upload")
             cv.addWidget(label("Upload this to your cloud storage:" if len(v.upload) == 1
                                else "Upload these to your cloud storage:", None, wrap=True))
             for path, why in v.upload:
@@ -132,9 +136,6 @@ class ResultScreen(QWidget):
             b.clicked.connect(lambda: show_in_folder(v.upload[0][0]))
             cv.addLayout(self._row([b]))
             self.body.addWidget(card)
-        if v.kind != rv.CANCEL_KIND:
-            if cleanup := self._cleanup_card(res, settings):
-                self.body.addWidget(cleanup)
         self.body.addWidget(self._report())
         self.body.addStretch(1)
         self._footer(v, logged, settings)
@@ -213,19 +214,32 @@ class ResultScreen(QWidget):
         box = QFrame()
         box.setObjectName("Report")
         v = QVBoxLayout(box)
-        v.setContentsMargins(6, 6, 6, 6)
-        toggle = button("Show full report", "quiet")
-        toggle.setCheckable(True)
+        v.setContentsMargins(0, 0, 0, 0)
+        v.setSpacing(0)
+        toggle = Disclosure("Show full report", "Hide full report")
+        self.report_toggle = toggle
         text = QPlainTextEdit(self.report_text)
         text.setObjectName("ReportText")
         text.setReadOnly(True)
         text.setMinimumHeight(260)
-        text.setVisible(False)
-        toggle.toggled.connect(lambda on: (text.setVisible(on),
-                                           toggle.setText("Hide full report" if on else "Show full report")))
-        v.addWidget(toggle, 0, Qt.AlignmentFlag.AlignLeft)
-        v.addWidget(text)
+        holder = QWidget()  # indents the report under the header text
+        hv = QVBoxLayout(holder)
+        hv.setContentsMargins(34, 0, 16, 14)
+        hv.addWidget(text)
+        holder.setVisible(False)
+        toggle.toggled.connect(holder.setVisible)
+        toggle.toggled.connect(lambda on: on and QTimer.singleShot(0, lambda: self._reveal(box)))
+        v.addWidget(toggle)
+        v.addWidget(holder)
+        self.report_text_box = holder
         return box
+
+    def _reveal(self, w: QWidget) -> None:
+        """Scroll so `w` (the just-opened report) starts near the top of the view, as far as the content allows."""
+        self.scroll.widget().layout().activate()  # the new height must be known before scrolling
+        bar = self.scroll.verticalScrollBar()
+        top = w.mapTo(self.scroll.widget(), QPoint(0, 0)).y()
+        bar.setValue(min(max(0, top - 8), bar.maximum()))
 
     # ----- clean-up -----
 

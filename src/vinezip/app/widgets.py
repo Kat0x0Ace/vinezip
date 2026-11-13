@@ -169,6 +169,37 @@ class FlowRow(QWidget):
         return y + line_h
 
 
+class PillDot(QLabel):
+    """The round badge in a step pill. A step number is text; the check and the Ready arrow are drawn with the
+    same pen, so they match in size and weight (as font glyphs the arrow came out far smaller than the check)."""
+
+    def __init__(self, mark: str):
+        super().__init__("" if mark in ("check", "arrow") else mark)
+        self.mark = mark
+
+    def paintEvent(self, e) -> None:
+        super().paintEvent(e)  # the stylesheet's circle (and the number, if any)
+        if self.mark not in ("check", "arrow"):
+            return
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        p.setPen(round_pen(self.palette().color(self.foregroundRole()), 2.0))
+        c = QPointF(self.width() / 2, self.height() / 2)
+        path = QPainterPath()
+        if self.mark == "check":
+            path.moveTo(c + QPointF(-4.5, 0.2))
+            path.lineTo(c + QPointF(-1.4, 3.3))
+            path.lineTo(c + QPointF(4.6, -3.6))
+        else:  # arrow: same width as the check
+            path.moveTo(c + QPointF(-4.8, 0))
+            path.lineTo(c + QPointF(4.8, 0))
+            path.moveTo(c + QPointF(1.0, -3.8))
+            path.lineTo(c + QPointF(4.8, 0))
+            path.lineTo(c + QPointF(1.0, 3.8))
+        p.drawPath(path)
+        p.end()
+
+
 class Stepper(QWidget):
     """The progress pills: Backup / What to do / Key / Ready."""
 
@@ -189,7 +220,7 @@ class Stepper(QWidget):
             h.setContentsMargins(5, 5, 11, 5)
             h.setSpacing(7)
             last = i == len(pills) - 1
-            dot = QLabel("→" if last else "✓" if state == "done" else str(i + 1))
+            dot = PillDot("arrow" if last else "check" if state == "done" else str(i + 1))
             dot.setObjectName("PillDot")
             dot.setProperty("state", state)
             dot.setFixedSize(22, 22)
@@ -474,3 +505,114 @@ class Segmented(QFrame):
             self._group.addButton(b)
             self.buttons[val] = b
             h.addWidget(b, 1)
+
+
+def draw_chevron(p: QPainter, center: QPointF, direction: str, color: QColor, half: float = 4.0,
+                 width: float = 2.0) -> None:
+    """A drawn chevron ("right" / "down"): font arrows vary too much in size between glyphs."""
+    p.setPen(round_pen(color, width))
+    p.setBrush(Qt.BrushStyle.NoBrush)
+    path = QPainterPath()
+    if direction == "down":
+        path.moveTo(center + QPointF(-half, -half / 2))
+        path.lineTo(center + QPointF(0, half / 2))
+        path.lineTo(center + QPointF(half, -half / 2))
+    else:
+        path.moveTo(center + QPointF(-half / 2, -half))
+        path.lineTo(center + QPointF(half / 2, 0))
+        path.lineTo(center + QPointF(-half / 2, half))
+    p.drawPath(path)
+
+
+class Disclosure(QPushButton):
+    """A full-width header that opens and closes the section below it, with a chevron (right = closed,
+    down = open). The whole header is the click target, not just its text."""
+
+    def __init__(self, closed_text: str, open_text: str):
+        super().__init__(closed_text)
+        self._texts = (closed_text, open_text)
+        self.setObjectName("Disclosure")
+        self.setCheckable(True)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        self.toggled.connect(self._sync)
+        self._sync(False)
+
+    def _sync(self, on: bool) -> None:
+        self.setText(self._texts[1] if on else self._texts[0])
+        self.setAccessibleDescription("expanded" if on else "collapsed")
+        self.update()
+
+    def paintEvent(self, e) -> None:
+        super().paintEvent(e)
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        draw_chevron(p, QPointF(22, self.height() / 2), "down" if self.isChecked() else "right",
+                     self.palette().color(self.foregroundRole()))
+        p.end()
+
+
+class MoreBelow(QPushButton):
+    """A "More below" hint pinned to the bottom of a scroll area while content continues past the visible part.
+    Hidden at the end. Clicking it scrolls down one page."""
+
+    HEIGHT = 46
+
+    def __init__(self, scroll):
+        super().__init__("More below", scroll)
+        self.setObjectName("MoreBelow")
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setFocusPolicy(Qt.FocusPolicy.NoFocus)  # a mouse shortcut; keyboard users scroll as usual
+        self._scroll = scroll
+        bar = scroll.verticalScrollBar()
+        bar.valueChanged.connect(self.refresh)
+        bar.rangeChanged.connect(self.refresh)
+        scroll.installEventFilter(self)
+        self.clicked.connect(lambda: bar.setValue(bar.value() + bar.pageStep()))
+        self.refresh()
+
+    def eventFilter(self, obj, event) -> bool:
+        if event.type() == event.Type.Resize:
+            self.refresh()
+        return False
+
+    def refresh(self, *_args) -> None:
+        bar = self._scroll.verticalScrollBar()
+        vp = self._scroll.viewport()
+        self.setGeometry(vp.x(), vp.y() + vp.height() - self.HEIGHT, vp.width(), self.HEIGHT)
+        self.setVisible(bar.maximum() > 0 and bar.value() < bar.maximum() - 4)
+        self.raise_()
+
+    def paintEvent(self, e) -> None:
+        super().paintEvent(e)
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        fm = self.fontMetrics()
+        x = (self.width() + fm.horizontalAdvance(self.text())) / 2 + 12
+        draw_chevron(p, QPointF(x, (self.height() - 12) / 2 + 1), "down",  # centred on the text line
+                     self.palette().color(self.foregroundRole()), half=4.0)
+        p.end()
+
+
+class BackLink(QPushButton):
+    """"Back" with a drawn left arrow, same weight as the step-pill arrow (a typed ← came out thin and small)."""
+
+    def __init__(self, text: str = "Back"):
+        super().__init__(text)
+        self.setObjectName("BackLink")
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setAccessibleName(text)
+
+    def paintEvent(self, e) -> None:
+        super().paintEvent(e)
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        p.setPen(round_pen(self.palette().color(self.foregroundRole()), 2.0))
+        c = QPointF(10, self.height() / 2)
+        path = QPainterPath(c + QPointF(5.5, 0))
+        path.lineTo(c + QPointF(-5.5, 0))
+        path.moveTo(c + QPointF(-1.5, -4.2))
+        path.lineTo(c + QPointF(-5.5, 0))
+        path.lineTo(c + QPointF(-1.5, 4.2))
+        p.drawPath(path)
+        p.end()
