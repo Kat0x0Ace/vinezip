@@ -3,8 +3,10 @@ progress 0 = open and leafy (pull at the bottom), 1 = fully zipped (pull at the 
 Geometry is a direct port of the SVG in docs/mockups/vinezip-prototype.html (viewBox 0 0 64 66)."""
 from __future__ import annotations
 
+from functools import lru_cache
+
 from PySide6.QtCore import QEasingCurve, QPointF, QRectF, QSize, Qt, QVariantAnimation
-from PySide6.QtGui import QColor, QIcon, QPainter, QPainterPath, QPen, QPixmap
+from PySide6.QtGui import QColor, QIcon, QPainter, QPainterPath, QPen, QPicture, QPixmap
 from PySide6.QtWidgets import QSizePolicy, QWidget
 
 TEETH = 8
@@ -45,14 +47,20 @@ class LogoColors:
         return cls(t.vine, t.vine, t.vine_deep, t.ink, t.seed)
 
 
-def paint_logo(painter: QPainter, rect: QRectF, progress: float, colors: LogoColors) -> None:
+def paint_logo(painter: QPainter, rect: QRectF, progress: float, colors: LogoColors, weight: float = 1.0,
+               view: QRectF | None = None) -> None:
+    """`weight` > 1 draws the same logo bolder (thicker stem, larger leaves and pull) so it stays legible at
+    small icon sizes. 1.0 is the logo exactly as designed. `view` is the part of the drawing to fit into
+    `rect` (default: the design's 64x66 box; icons pass the measured outline so nothing is clipped)."""
+    view = view or QRectF(0, 0, VIEW_W, VIEW_H)
     painter.save()
     painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-    scale = min(rect.width() / VIEW_W, rect.height() / VIEW_H)
-    painter.translate(rect.center().x() - VIEW_W * scale / 2, rect.center().y() - VIEW_H * scale / 2)
+    scale = min(rect.width() / view.width(), rect.height() / view.height())
+    painter.translate(rect.center().x() - view.center().x() * scale, rect.center().y() - view.center().y() * scale)
     painter.scale(scale, scale)
 
-    pen = QPen(colors.stem, 3.2)
+    grow = 1 + (weight - 1) * 0.5  # leaves and pull grow less than the stem, so they don't merge
+    pen = QPen(colors.stem, 3.2 * weight)
     pen.setCapStyle(Qt.PenCapStyle.RoundCap)
     painter.setPen(pen)
     painter.setBrush(Qt.BrushStyle.NoBrush)
@@ -69,6 +77,7 @@ def paint_logo(painter: QPainter, rect: QRectF, progress: float, colors: LogoCol
         painter.save()
         painter.translate(pt)
         painter.rotate(angle)
+        painter.scale(grow, grow)
         if closed:
             painter.scale(0.82, 0.82)
         painter.setBrush(colors.leaf_closed if closed else colors.leaf)
@@ -77,10 +86,11 @@ def paint_logo(painter: QPainter, rect: QRectF, progress: float, colors: LogoCol
 
     pp = _along(min(0.96, max(0.04, pull_at)))
     painter.translate(pp.x(), pp.y() - 1)
+    painter.scale(grow, grow)
     painter.setBrush(colors.tab)
     painter.drawRoundedRect(QRectF(-3.2, -1, 6.4, 8.5), 2.4, 2.4)
     painter.setBrush(Qt.BrushStyle.NoBrush)
-    painter.setPen(QPen(colors.tab, 1.6))
+    painter.setPen(QPen(colors.tab, 1.6 * weight / grow))
     painter.drawEllipse(QPointF(0, 10.6), 3.3, 3.3)
     painter.setPen(Qt.PenStyle.NoPen)
     painter.setBrush(colors.seed)
@@ -122,51 +132,26 @@ class VineLogo(QWidget):
         painter.end()
 
 
-SMALL_MAX = 48  # icon sizes at or below this use the simplified mark
+def outline(progress: float, weight: float = 1.0) -> QRectF:
+    """The drawing's real extent in design units (the pull ring hangs below the 64x66 box when open).
+    Recorded with QPicture, whose bounds are slightly generous - never tighter than what's painted."""
+    k = 10  # record at 10 px per unit for precision
+    pic = QPicture()
+    p = QPainter(pic)
+    paint_logo(p, QRectF(0, 0, VIEW_W * k, VIEW_H * k), progress, LogoColors(*(["white"] * 5)), weight)
+    p.end()
+    r = pic.boundingRect()
+    return QRectF(r.x() / k, r.y() / k, r.width() / k, r.height() / k)
 
 
-def _small_stem() -> QPainterPath:
-    p = QPainterPath(QPointF(32, 8))
-    p.cubicTo(22, 20, 42, 30, 32, 40)
-    p.cubicTo(26, 46, 28, 52, 32, 58)
-    return p
-
-
-SMALL_STEM = _small_stem()
-
-
-def paint_small_logo(painter: QPainter, rect: QRectF, colors: LogoColors) -> None:
-    """The simplified mark for 16-48 px (taskbar, title bar, file icons): a thick stem, three big leaves angled
-    outward with gaps between them, and a solid pull tab on top. The full logo turns into a thin sliver there."""
-    painter.save()
-    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-    scale = min(rect.width() / VIEW_W, rect.height() / VIEW_H)
-    painter.translate(rect.center().x() - VIEW_W * scale / 2, rect.center().y() - VIEW_H * scale / 2)
-    painter.scale(scale, scale)
-    pen = QPen(colors.stem, 6)
-    pen.setCapStyle(Qt.PenCapStyle.RoundCap)
-    painter.setPen(pen)
-    painter.setBrush(Qt.BrushStyle.NoBrush)
-    painter.drawPath(SMALL_STEM)
-    painter.setPen(Qt.PenStyle.NoPen)
-    painter.setBrush(colors.leaf)
-    for i in range(3):
-        f = 0.30 + i * 0.275
-        pt = SMALL_STEM.pointAtPercent(SMALL_STEM.percentAtLength(f * SMALL_STEM.length()))
-        painter.save()
-        painter.translate(pt)
-        painter.rotate(-30 if i % 2 == 0 else 210)
-        painter.scale(1.5, 1.5)
-        painter.drawPath(LEAF)
-        painter.restore()
-    top = SMALL_STEM.pointAtPercent(0)
-    painter.setBrush(colors.tab)
-    painter.drawRoundedRect(QRectF(top.x() - 6, top.y() - 4, 12, 14), 4, 4)
-    painter.restore()
+def icon_weight(size: int) -> float:
+    """How much bolder the logo is drawn in an icon: 1.0 from 64 px up, rising as the icon shrinks."""
+    return 1 + max(0, 64 - size) / 48
 
 
 def icon_pixmap(size: int, colors: LogoColors, background: str) -> QPixmap:
-    """One square icon image: the logo on a rounded tile (simplified mark at small sizes)."""
+    """One square icon image: the same logo as in the app (open, zipper pull at the bottom) on a rounded tile,
+    drawn bolder as the icon gets smaller and fitted to its real outline so the pull ring is never clipped."""
     pm = QPixmap(size, size)
     pm.fill(Qt.GlobalColor.transparent)
     p = QPainter(pm)
@@ -174,15 +159,21 @@ def icon_pixmap(size: int, colors: LogoColors, background: str) -> QPixmap:
     p.setPen(Qt.PenStyle.NoPen)
     p.setBrush(QColor(background))
     p.drawRoundedRect(QRectF(0, 0, size, size), size * 0.23, size * 0.23)
-    if size <= SMALL_MAX:
-        pad = size * 0.10
-        paint_small_logo(p, QRectF(pad, pad, size - 2 * pad, size - 2 * pad), colors)
-    else:
-        pad = size * 0.12
-        # half zipped: leafy on top, zipped below - fully zipped folds the leaves into a thin line
-        paint_logo(p, QRectF(pad, pad, size - 2 * pad, size - 2 * pad), 0.5, colors)
+    weight = icon_weight(size)
+    pad = size * 0.08
+    paint_logo(p, QRectF(pad, pad, size - 2 * pad, size - 2 * pad), 0.0, colors, weight, _outline_cached(weight))
     p.end()
     return pm
+
+
+@lru_cache(maxsize=32)
+def _outline_tuple(weight: float) -> tuple[float, float, float, float]:
+    r = outline(0.0, weight)
+    return r.x(), r.y(), r.width(), r.height()
+
+
+def _outline_cached(weight: float) -> QRectF:
+    return QRectF(*_outline_tuple(round(weight, 3)))
 
 
 def app_icon(colors: LogoColors, background: str) -> QIcon:

@@ -46,27 +46,28 @@ class Polish(AgeTestCase, unittest.TestCase):
 
     # ----- icon -----
 
-    def test_small_icon_sizes_use_the_bold_mark(self):
-        from PySide6.QtCore import QRectF, Qt
-        from PySide6.QtGui import QColor, QPainter, QPixmap
+    def test_every_icon_size_is_the_app_logo_with_its_zipper_pull_unclipped(self):
+        from PySide6.QtGui import QColor
 
         from vinezip.app import logo as lg
         from vinezip.app import theme as th
         colors, bg = lg.LogoColors.for_theme(th.resolve("dark")), "#13261b"
+        back = QColor(bg)
 
-        def coverage(pm: QPixmap) -> int:  # pixels that aren't tile background
-            img, back = pm.toImage(), QColor(bg).rgb()
-            return sum(img.pixel(x, y) != back for x in range(2, 14) for y in range(2, 14))
+        def is_logo(c: QColor) -> bool:  # neither the tile nor the transparent corners
+            return c.alpha() > 200 and abs(c.red() - back.red()) + abs(c.green() - back.green()) > 60
 
-        full = QPixmap(16, 16)
-        full.fill(Qt.GlobalColor.transparent)
-        p = QPainter(full)
-        p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(QColor(bg))
-        p.drawRect(0, 0, 16, 16)
-        lg.paint_logo(p, QRectF(2, 2, 12, 12), 1.0, colors)
-        p.end()
-        self.assertGreater(coverage(lg.icon_pixmap(16, colors, bg)), 1.5 * coverage(full))
+        for size in (16, 24, 32, 48, 64, 128, 256):
+            img = lg.icon_pixmap(size, colors, bg).toImage()
+            px = [[img.pixelColor(x, y) for x in range(size)] for y in range(size)]
+            vine = colors.leaf.lightness()  # the pull (ink colour) is the only thing brighter than the vine
+            pull = sum(1 for row in px for c in row if c.lightness() > vine + 15)
+            self.assertGreater(pull, 0, f"{size}px: zipper pull missing")
+            edge = [px[0], px[-1], [r[0] for r in px], [r[-1] for r in px]]
+            self.assertFalse(any(is_logo(c) for line in edge for c in line), f"{size}px: logo touches the edge")
+        # small sizes are drawn bolder than the design weight, so they still read
+        self.assertGreater(lg.icon_weight(16), 1.5)
+        self.assertEqual(lg.icon_weight(64), 1.0)
         sizes = {s.width() for s in lg.app_icon(colors, bg).availableSizes()}
         self.assertTrue({16, 24, 32, 48, 256} <= sizes)
 
