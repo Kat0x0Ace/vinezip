@@ -25,3 +25,6 @@ dist/
 
 # stamped by the release workflow (repository address) - never committed
 src/vinezip/app/_build_info.py
+
+# Session log archive (personal details)
+docs/SESSION_LOG_ARCHIVE.md
