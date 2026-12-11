@@ -6,7 +6,7 @@ import importlib.util
 import os
 import time
 import unittest
-from pathlib import Path
+from pathlib import Path, PurePosixPath, PureWindowsPath
 
 from helpers import AgeTestCase, make_zip
 from vinezip import api, procs, settings
@@ -24,9 +24,12 @@ class FingerprintCommand(unittest.TestCase):
 
     def test_command_uses_real_names_and_single_quotes(self):
         from vinezip.app.fingerprint import command
-        cmd = command(Path(r"C:\Users\you\Downloads\backup-2026-12-08.zip.sha256"))
-        self.assertEqual(cmd, r"ssh you@your-server 'cd <backup folder> && sha256sum backup-2026-12-08.zip' > "
-                              r"'C:\Users\you\Downloads\backup-2026-12-08.zip.sha256'")
+        # Windows and Mac/Linux paths checked explicitly, so this passes the same on every OS
+        for path in (PureWindowsPath(r"C:\Users\you\Downloads\backup-2026-12-08.zip.sha256"),
+                     PurePosixPath("/Users/you/Downloads/backup-2026-12-08.zip.sha256")):
+            with self.subTest(str(path)):
+                self.assertEqual(command(path), "ssh you@your-server 'cd <backup folder> && sha256sum "
+                                                f"backup-2026-12-08.zip' > '{path}'")
 
     def test_names_a_shell_could_act_on_never_reach_the_command(self):
         from vinezip.app.fingerprint import command
