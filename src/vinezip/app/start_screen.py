@@ -12,9 +12,10 @@ from PySide6.QtWidgets import (QApplication, QFileDialog, QGridLayout, QHBoxLayo
                                QWidget)
 
 from ..settings import Settings
-from . import a11y
+from . import a11y, fingerprint
 from . import start_model as sm
 from . import theme as th
+from .hint import FingerprintHint
 from .logo import LogoColors, VineLogo
 from .widgets import (ActionCard, DropZone, FileIcon, FlowRow, GlyphIcon, Row, Stepper, Tag, button, clear_layout,
                       label, section_label)
@@ -60,6 +61,10 @@ class StartScreen(QWidget):
         self._key_watcher = QFileSystemWatcher(self)
         self._key_watcher.directoryChanged.connect(lambda _path: self.refresh_key())
         self._watch_key_folder()
+        # Same for the picked backup's folder: the server's .sha256 is noticed as soon as it's saved there.
+        self._file_watcher = QFileSystemWatcher(self)
+        self._file_watcher.directoryChanged.connect(lambda _path: self.recheck_fingerprint())
+        self._hint_dismissed: set[Path] = set()
 
         # Scrolling body above a pinned footer, so the big button is always visible.
         outer = QVBoxLayout(self)
@@ -257,6 +262,26 @@ class StartScreen(QWidget):
         if self.state.key_found != before:
             self.render()
 
+    def _watch_backup_folder(self) -> None:
+        p = self.state.picked
+        folder = str(p.path.parent) if p and p.kind in ("age", "plain") and p.path.parent.is_dir() else None
+        if self._file_watcher.directories() != ([folder] if folder else []):
+            if old := self._file_watcher.directories():
+                self._file_watcher.removePaths(old)
+            if folder:
+                self._file_watcher.addPath(folder)
+
+    def recheck_fingerprint(self) -> None:
+        """Something changed in the backup's folder: look for its .sha256 again (only the small sidecar is read)."""
+        p = self.state.picked
+        if not p or p.kind not in ("age", "plain") or not p.path.is_file():
+            return
+        fresh = sm.inspect(p.path)
+        if (fresh.sidecar, fresh.output_exists) != (p.sidecar, p.output_exists):
+            self.state = replace(self.state, picked=replace(p, sidecar=fresh.sidecar,
+                                                            output_exists=fresh.output_exists))
+            self.render()
+
     def apply_settings(self, settings: Settings) -> None:
         self.settings = settings
         if not self._key_is_custom:
@@ -270,6 +295,7 @@ class StartScreen(QWidget):
         s = self.state
         self.stepper.set_pills(sm.stepper(s))
         self._render_file()
+        self._watch_backup_folder()
         usable = s.usable
         self.action_section.setVisible(usable)
         suggestion = sm.suggested(s.picked)
@@ -302,6 +328,7 @@ class StartScreen(QWidget):
 
     def _render_file(self) -> None:
         clear_layout(self.file_slot)
+        self.fingerprint_hint: FingerprintHint | None = None
         p = self.state.picked
         if not p:
             drop = DropZone(VineLogo(64, LogoColors.for_theme(th.current())))
@@ -339,6 +366,27 @@ class StartScreen(QWidget):
         back.clicked.connect(self.clear)
         row.add_button(back)
         self.file_slot.addWidget(row)
+        if not problem and self._wants_hint(p):
+            self.file_slot.addSpacing(10)
+            self.file_slot.addWidget(self._fingerprint_hint(p))
+
+    def _wants_hint(self, p: sm.Picked) -> bool:
+        if p.kind not in ("age", "plain") or p.sidecar != "none" or p.path in self._hint_dismissed:
+            return False
+        return not (p.kind == "plain" and self.state.action == sm.RESTORE)  # extracting a plain zip: optional
+
+    def _fingerprint_hint(self, p: sm.Picked) -> FingerprintHint:
+        sidecar = fingerprint.sidecar_for(p.path)
+        hint = FingerprintHint(
+            sidecar, f"No server fingerprint next to this {'zip' if p.fmt == 'zip' and p.kind == 'plain' else 'backup'}.",
+            "Without it, vinezip proves the backup restores, but can't prove it's exactly the file your server "
+            "made. Add it now and it's checked in this run:",
+            ("The file lands next to your backup and vinezip notices it right away." if str(sidecar) in
+             fingerprint.command(sidecar) else f"Run it in {p.where}. vinezip notices the file right away."),
+            dismiss_text="Continue without it")
+        hint.dismissed.connect(lambda: self._hint_dismissed.add(p.path))
+        self.fingerprint_hint = hint
+        return hint
 
     @staticmethod
     def _tags(p: sm.Picked, extracting: bool = False) -> list[Tag]:

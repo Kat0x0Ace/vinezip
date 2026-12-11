@@ -1,0 +1,509 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>vinezip - Result next steps mockup</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&family=Atkinson+Hyperlegible:wght@400;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+/* colours = the app's dark theme (src/vinezip/app/theme.py DARK) */
+:root {
+  --bg: #0c1611; --bg2: #11201a; --surface: #152820; --surface2: #1b3228; --line: #264236; --line2: #335849;
+  --ink: #e8f1e4; --mute: #8ea99a; --faint: #5d7a6b; --vine: #a6e45c; --vine-ink: #0d1a0f;
+  --pass: #5fd38d; --warn: #f2b84b;
+  --display: "Bricolage Grotesque", system-ui, sans-serif; --body: "Atkinson Hyperlegible", system-ui, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, monospace;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: radial-gradient(1100px 600px at 85% -10%, #a6e45c22, transparent 60%), var(--bg);
+       color: var(--ink); font: 15px/1.5 var(--body); min-height: 100vh; padding: 24px 16px 60px; }
+.wrap { max-width: 980px; margin: 0 auto; }
+
+/* mockup controls (not part of the app) */
+.note { color: var(--mute); font-size: 13.5px; margin: 0 0 12px; }
+.note b { color: var(--ink); }
+.switch { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; }
+.switch button { font: 600 13px var(--body); color: var(--mute); background: transparent; border: 1px dashed var(--line2);
+                 border-radius: 999px; padding: 7px 14px; cursor: pointer; }
+.switch button[aria-pressed="true"] { color: var(--vine-ink); background: var(--vine); border: 1px solid var(--vine); }
+.changed { outline: 2px dashed var(--warn); outline-offset: 5px; }
+.legend { color: var(--warn); font-size: 13px; margin: -6px 0 16px; }
+
+/* the app */
+.app { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 14px 26px 26px; }
+.tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin-bottom: 20px; }
+.tab { font-weight: 700; color: var(--mute); padding: 8px 12px; margin-bottom: 5px; border-bottom: 2px solid transparent; }
+.tab.on { color: var(--ink); border-bottom-color: var(--vine); }
+.tab.right { margin-left: auto; }
+.stack > * + * { margin-top: 14px; }
+
+.verdict { display: flex; align-items: center; gap: 18px; border: 2px solid var(--pass); border-radius: 14px;
+           background: color-mix(in srgb, var(--pass) 8%, var(--surface)); padding: 18px 20px; }
+.badge { width: 56px; height: 56px; border-radius: 12px; background: var(--pass); display: grid; place-items: center; flex: none; }
+.badge svg, .tick svg { stroke: var(--vine-ink); fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.badge svg { width: 28px; height: 28px; stroke-width: 3; }
+.verdict h1 { font: 800 30px/1 var(--display); color: var(--pass); margin: 0 0 6px; }
+.verdict p { color: var(--mute); margin: 0; }
+.verdict .where { margin-top: 10px; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+
+.facts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+.fact { background: var(--surface2); border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; }
+.fact b { display: block; font: 800 20px var(--display); }
+.fact b.ok { color: var(--pass); }
+.fact span { color: var(--mute); font-size: 13px; }
+
+.card { background: var(--bg2); border: 1px solid var(--line); border-radius: 14px; padding: 16px 20px 18px; }
+.card h2 { font: 700 18px var(--display); margin: 0 0 6px; }
+.card .lead { margin: 0 0 10px; }
+.file { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; margin: 6px 0; }
+.file code { font: 600 14px var(--mono); }
+.file .why { color: var(--mute); font-size: 13.5px; }
+.path { font: 400 13px var(--mono); color: var(--mute); word-break: break-all; }
+.btns { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; align-items: center; }
+.primary { font: 700 15px var(--body); color: var(--vine-ink); background: var(--vine); border: 0; border-radius: 10px; padding: 10px 18px; }
+.btn { font: 700 14px var(--body); color: var(--ink); background: var(--surface); border: 1px solid var(--line2);
+       border-radius: 10px; padding: 8px 16px; white-space: nowrap; }
+.link { font: 700 14px var(--body); color: var(--mute); background: none; border: 0; padding: 8px 6px; }
+
+/* option A: one numbered checklist */
+.steps { list-style: none; margin: 0; padding: 0; }
+.step { display: grid; grid-template-columns: 34px 1fr; gap: 14px; padding: 14px 0; border-top: 1px solid var(--line); }
+.step:first-child { border-top: 0; padding-top: 4px; }
+.num { width: 30px; height: 30px; border-radius: 50%; border: 2px solid var(--line2); display: grid; place-items: center;
+       font: 800 14px var(--display); color: var(--mute); }
+.step.now .num { border-color: var(--vine); color: var(--vine); }
+.step.done .num { background: var(--pass); border-color: var(--pass); }
+.tick svg { width: 15px; height: 15px; stroke-width: 3; }
+.step h3 { font: 700 16px var(--display); margin: 3px 0 4px; }
+.step.done h3 { color: var(--mute); }
+.step p { margin: 0; color: var(--mute); font-size: 14px; }
+
+/* option B: where everything is */
+.where-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.bucket { background: var(--surface2); border: 1px solid var(--line); border-radius: 12px; padding: 12px 16px 14px; }
+.bucket.go { border-color: color-mix(in srgb, var(--vine) 50%, var(--line)); }
+.bucket.bin { border-color: color-mix(in srgb, var(--warn) 40%, var(--line)); }
+.bucket h3 { font: 700 15px var(--display); margin: 0 0 2px; }
+.bucket .sub { color: var(--mute); font-size: 13px; margin: 0 0 8px; }
+.folderbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; background: var(--surface2);
+             border: 1px solid var(--line); border-radius: 12px; padding: 12px 16px; }
+.folderbar .ic { width: 30px; height: 24px; flex: none; }
+.folderbar .ic path { fill: none; stroke: var(--vine); stroke-width: 1.8; stroke-linejoin: round; }
+
+/* option C: banner */
+.where-pill { display: inline-flex; align-items: center; gap: 8px; background: var(--surface2); border: 1px solid var(--line2);
+              border-radius: 10px; padding: 6px 12px; font: 400 13px var(--mono); color: var(--ink); }
+.next-line { display: flex; gap: 10px; align-items: baseline; margin: 4px 0; }
+.next-line b { font: 800 13px var(--display); color: var(--vine); min-width: 46px; }
+
+/* option D: the saved file as its own hero card */
+.hero { border: 2px solid var(--pass); border-radius: 16px; overflow: hidden;
+        background: linear-gradient(160deg, color-mix(in srgb, var(--pass) 12%, var(--surface)), var(--surface2)); }
+.hero-top { display: flex; align-items: center; gap: 18px; padding: 20px 24px 18px; }
+.hero-top h1 { font: 800 34px/1 var(--display); color: var(--pass); margin: 0 0 6px; }
+.hero-top p { color: var(--mute); margin: 0; }
+.hero-top { align-items: flex-start; }
+.why-list { list-style: none; margin: 8px 0 0; padding: 0; }
+.why-list li { position: relative; padding-left: 26px; margin: 4px 0; color: var(--ink); }
+.why-list li::before { content: ""; position: absolute; left: 3px; top: 5px; width: 12px; height: 7px;
+                       border-left: 2.5px solid var(--pass); border-bottom: 2.5px solid var(--pass); transform: rotate(-45deg); }
+.saved { display: grid; grid-template-columns: auto 1fr; gap: 20px; align-items: center; padding: 20px 24px 22px;
+         border-top: 1px solid color-mix(in srgb, var(--pass) 35%, var(--line)); background: color-mix(in srgb, var(--bg) 35%, transparent); }
+.saved .kicker { font: 700 12.5px var(--body); letter-spacing: .12em; color: var(--vine); margin: 0 0 6px; }
+.saved h2 { font: 800 26px/1.15 var(--display); margin: 0 0 12px; letter-spacing: -.01em; }
+.bigfile { width: 76px; height: 92px; position: relative; flex: none; }
+.bigfile svg { width: 100%; height: 100%; }
+.bigfile .paper { fill: var(--surface2); stroke: var(--vine); stroke-width: 2.2; stroke-linejoin: round; }
+.bigfile .fold { fill: none; stroke: var(--vine); stroke-width: 2.2; stroke-linejoin: round; }
+.bigfile .lock { fill: none; stroke: var(--vine); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.bigfile .ext { font: 700 12px var(--mono); fill: var(--vine); }
+.fname { font: 700 19px var(--mono); word-break: break-all; margin: 0 0 4px; }
+.floc { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; color: var(--mute); font-size: 14.5px; margin-bottom: 4px; }
+.floc .path { font-size: 13.5px; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 0; }
+.chip { font-size: 12.5px; font-weight: 700; color: var(--pass); border: 1px solid color-mix(in srgb, var(--pass) 55%, var(--line));
+        border-radius: 999px; padding: 2px 10px; }
+.saved .btns { margin-top: 16px; }
+.verdict.slim { padding: 12px 18px; }
+.verdict.slim .badge { width: 40px; height: 40px; border-radius: 10px; }
+.verdict.slim .badge svg { width: 22px; height: 22px; }
+.verdict.slim h1 { font-size: 24px; margin: 0 0 2px; }
+@media (max-width: 720px) { .saved { grid-template-columns: 1fr; } }
+
+.hero.warn { border-color: var(--warn); background: linear-gradient(160deg, color-mix(in srgb, var(--warn) 10%, var(--surface)), var(--surface2)); }
+.hero.warn .badge { background: var(--warn); }
+.hero.warn .badge svg { stroke-width: 3.2; }
+.hero.warn h1 { color: var(--warn); }
+.hero.warn .saved { border-top-color: color-mix(in srgb, var(--warn) 35%, var(--line)); }
+.why-list li.warn { color: var(--warn); }
+.why-list li.warn::before { content: "!"; border: 0; transform: none; width: auto; height: auto; top: 0; left: 5px;
+                            font: 800 15px var(--display); color: var(--warn); }
+.fixbox { margin-top: 12px; background: var(--bg2); border: 1px solid color-mix(in srgb, var(--warn) 40%, var(--line));
+          border-radius: 12px; padding: 12px 16px 14px; }
+.fixbox p { color: var(--ink); margin: 0 0 6px; }
+.fixbox ol { margin: 0; padding-left: 20px; color: var(--mute); font-size: 14px; }
+.fixbox li { margin: 4px 0; }
+.fixbox code { font: 600 13px var(--mono); color: var(--ink); }
+.fixbox pre { font: 400 12.5px/1.5 var(--mono); color: var(--ink); background: var(--surface2); border: 1px solid var(--line);
+              border-radius: 8px; padding: 8px 10px; margin: 6px 0; white-space: pre-wrap; word-break: break-all; }
+
+.st-h1 { font: 800 30px/1.1 var(--display); letter-spacing: -.02em; margin: 0; }
+.st-label { font-size: 12.5px; font-weight: 700; letter-spacing: .12em; color: var(--mute); margin: 18px 0 0; }
+.st-row { display: flex; align-items: center; gap: 14px; background: var(--surface2); border: 1px solid var(--line);
+          border-radius: 12px; padding: 14px 16px; }
+.st-icon { width: 40px; height: 48px; border: 1.5px solid var(--line2); border-radius: 6px; display: grid; align-items: end;
+           justify-items: center; font: 600 10px var(--mono); color: var(--mute); padding-bottom: 6px; flex: none; }
+.st-name { font: 700 15px var(--mono); word-break: break-all; }
+.st-sub { color: var(--mute); font-size: 13.5px; }
+.st-tags { display: flex; gap: 8px; margin-top: 6px; flex-wrap: wrap; }
+.st-tag { font-size: 12px; border: 1px solid var(--line2); color: var(--mute); border-radius: 10px; padding: 1px 9px; }
+.st-tag.warn { border-color: var(--warn); color: var(--warn); }
+.st-small { color: var(--mute) !important; font-size: 13.5px; }
+
+.pane { display: none; }
+.pane.on { display: block; }
+.verdict-text { min-width: 0; }
+
+@media (max-width: 720px) {
+  .facts { grid-template-columns: 1fr 1fr; }
+  .where-grid { grid-template-columns: 1fr; }
+  .app { padding: 12px 14px 18px; }
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <p class="note"><b>Result screen after Encrypt + verify (PASS)</b> - three ways to make "where is my file and what now" obvious.
+    Dashed yellow = new or changed. File names are examples.</p>
+  <div class="switch" role="group" aria-label="Option">
+    <button data-pane="d">D - PASS + saved file in one card</button>
+    <button data-pane="d2">D - no fingerprint found</button>
+    <button data-pane="s">Start page - no fingerprint (new)</button>
+    <button data-pane="a">A - Next steps checklist</button>
+    <button data-pane="b">B - Where everything is</button>
+    <button data-pane="c">C - Light touch</button>
+  </div>
+
+  <div class="app">
+    <div class="tabs"><span class="tab on">Backup</span><span class="tab">History 6</span><span class="tab right">Settings</span></div>
+
+    <!-- ============ S: start page ============ -->
+    <section class="pane stack" id="s">
+      <p class="legend">Start page, a zip picked with no .sha256 next to it. Today this is only the small amber tag; the new box
+        explains it before you run anything.</p>
+      <h1 class="st-h1">Prove your backup restores</h1>
+      <p class="st-label">BACKUP</p>
+      <div class="st-row">
+        <div class="st-icon">zip</div>
+        <div style="min-width:0;flex:1">
+          <div class="st-name">backup-2026-12-08.zip</div>
+          <div class="st-sub">686 MB · in Downloads</div>
+          <div class="st-tags"><span class="st-tag">not encrypted · zip</span><span class="st-tag warn">no server fingerprint</span></div>
+        </div>
+        <button class="btn">Change…</button>
+      </div>
+      <div class="fixbox changed">
+        <p><b>No server fingerprint next to this zip.</b> Without it, vinezip can prove the backup restores, but not that the zip
+          arrived from your server undamaged. Add it now and it's checked in this run:</p>
+        <pre>ssh you@your-server "sha256sum backup-2026-12-08.zip" > backup-2026-12-08.zip.sha256</pre>
+        <p class="st-small">Run it in your Downloads folder. vinezip spots the file as soon as it appears - this box turns into a green
+          "server fingerprint found" tag.</p>
+        <div class="btns"><button class="btn">Copy command</button><button class="link">Continue without it</button></div>
+      </div>
+      <p class="legend">"Continue without it" just folds the box away for this file - the run is allowed either way, and the result
+        screen still shows the amber reason (option D, no fingerprint).</p>
+    </section>
+
+    <!-- ============ D ============ -->
+    <section class="pane stack" id="d">
+      <p class="legend">One card: the verdict on top, the new .age right under it - what it is, where it is, one click to open
+        the folder. Then A's "What to do now" list.</p>
+      <div class="hero changed">
+        <div class="hero-top">
+          <div class="badge"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>
+          <div class="verdict-text">
+            <h1>PASS</h1>
+            <ul class="why-list">
+              <li>All 5,404 files (686 MB) were restored from the encrypted backup and match, byte for byte</li>
+              <li>The zip matches the server's fingerprint - nothing changed on the way down</li>
+              <li>28 paths too long for Explorer were handled</li>
+            </ul>
+          </div>
+        </div>
+      <div class="saved">
+        <div class="bigfile" aria-hidden="true">
+          <svg viewBox="0 0 76 92">
+            <path class="paper" d="M4 6a4 4 0 0 1 4-4h40l24 24v58a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4z"/>
+            <path class="fold" d="M48 2v20a4 4 0 0 0 4 4h20"/>
+            <rect class="lock" x="26" y="44" width="24" height="18" rx="3"/>
+            <path class="lock" d="M30.5 44v-5a7.5 7.5 0 0 1 15 0v5"/>
+            <text class="ext" x="38" y="80" text-anchor="middle">.age</text>
+          </svg>
+        </div>
+        <div style="min-width:0">
+          <p class="kicker">YOUR ENCRYPTED BACKUP</p>
+          <p class="fname">backup-2026-12-08.zip.age</p>
+          <div class="floc"><span>Saved in <b style="color:var(--ink)">Downloads</b></span><span class="path">C:\Users\you\Downloads</span></div>
+          <div class="btns"><button class="primary">Show in folder</button><button class="btn">Copy path</button></div>
+        </div>
+      </div>
+      </div>
+      <div class="card">
+        <h2>What to do now</h2>
+        <ol class="steps">
+          <li class="step now">
+            <span class="num">1</span>
+            <div>
+              <h3>Delete the key and the unencrypted zip</h3>
+              <p>No longer needed: the .age above contains everything, and your password manager keeps the key.</p>
+              <div class="file"><code>key.txt</code></div>
+              <div class="file"><code>backup-2026-12-08.zip</code><span class="why">unencrypted</span></div>
+              <div class="btns"><button class="primary">Delete both</button><button class="link">Keep them</button></div>
+            </div>
+          </li>
+          <li class="step">
+            <span class="num">2</span>
+            <div>
+              <h3>Upload the .age and its fingerprint to your cloud storage</h3>
+              <div class="file"><code>backup-2026-12-08.zip.age</code><span class="why">the file above</span></div>
+              <div class="file"><code>backup-2026-12-08.zip.sha256</code><span class="why">fingerprint, no secrets - keep it with the .age
+                so a future restore can prove it matches what the server made</span></div>
+            </div>
+          </li>
+          <li class="step">
+            <span class="num">3</span>
+            <div>
+              <h3>Then you're done</h3>
+              <p>After uploading, the local copies are optional - keep the pair together either way.</p>
+            </div>
+          </li>
+        </ol>
+      </div>
+      <p class="legend">The four fact tiles become the "why it passed" list; the file part says only what and where. Full numbers stay in
+        "Show full report" below.</p>
+    </section>
+
+    <!-- ============ D2: no fingerprint ============ -->
+    <section class="pane stack" id="d2">
+      <p class="legend">Same layout when no .sha256 was found: amber instead of green, the reason says what's missing, and the fix
+        sits right under it with the command to copy.</p>
+      <div class="hero warn changed">
+        <div class="hero-top">
+          <div class="badge"><svg viewBox="0 0 24 24"><path d="M12 6v7.5M12 17.6v.1"/></svg></div>
+          <div class="verdict-text">
+            <h1>PASS WITH WARNINGS</h1>
+            <ul class="why-list">
+              <li>All 5,404 files (686 MB) were restored from the encrypted backup and match, byte for byte</li>
+              <li class="warn">No server fingerprint found, so the download itself wasn't checked. The backup is fine.</li>
+              <li>28 paths too long for Explorer were handled</li>
+            </ul>
+            <div class="fixbox">
+              <p><b>Check this download now</b> - no need to encrypt again:</p>
+              <ol>
+                <li>Save the server's fingerprint next to the .age, as <code>backup-2026-12-08.zip.sha256</code>:
+                  <pre>ssh you@your-server "sha256sum backup-2026-12-08.zip" > backup-2026-12-08.zip.sha256</pre></li>
+                <li>Verify the .age - vinezip finds the fingerprint and compares it.</li>
+              </ol>
+              <div class="btns"><button class="btn">Copy command</button><button class="btn">Verify the .age</button>
+                <button class="link">Not now</button></div>
+            </div>
+          </div>
+        </div>
+      <div class="saved">
+        <div class="bigfile" aria-hidden="true">
+          <svg viewBox="0 0 76 92">
+            <path class="paper" d="M4 6a4 4 0 0 1 4-4h40l24 24v58a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4z"/>
+            <path class="fold" d="M48 2v20a4 4 0 0 0 4 4h20"/>
+            <rect class="lock" x="26" y="44" width="24" height="18" rx="3"/>
+            <path class="lock" d="M30.5 44v-5a7.5 7.5 0 0 1 15 0v5"/>
+            <text class="ext" x="38" y="80" text-anchor="middle">.age</text>
+          </svg>
+        </div>
+        <div style="min-width:0">
+          <p class="kicker">YOUR ENCRYPTED BACKUP</p>
+          <p class="fname">backup-2026-12-08.zip.age</p>
+          <div class="floc"><span>Saved in <b style="color:var(--ink)">Downloads</b></span><span class="path">C:\Users\you\Downloads</span></div>
+          <div class="btns"><button class="primary">Show in folder</button><button class="btn">Copy path</button></div>
+        </div>
+      </div>
+      </div>
+      <div class="card">
+        <h2>What to do now</h2>
+        <ol class="steps">
+          <li class="step now">
+            <span class="num">1</span>
+            <div>
+              <h3>Delete the key and the unencrypted zip</h3>
+              <p>No longer needed: the .age above contains everything, and your password manager keeps the key.</p>
+              <div class="file"><code>key.txt</code></div>
+              <div class="file"><code>backup-2026-12-08.zip</code><span class="why">unencrypted</span></div>
+              <div class="btns"><button class="primary">Delete both</button><button class="link">Keep them</button></div>
+            </div>
+          </li>
+          <li class="step">
+            <span class="num">2</span>
+            <div>
+              <h3>Upload the .age to your cloud storage</h3>
+              <div class="file"><code>backup-2026-12-08.zip.age</code><span class="why">the file above</span></div>
+              <p>If you add the fingerprint, upload the .sha256 with it.</p>
+            </div>
+          </li>
+          <li class="step">
+            <span class="num">3</span>
+            <div>
+              <h3>Then you're done</h3>
+              <p>After uploading, the local copies are optional - keep the pair together either way.</p>
+            </div>
+          </li>
+        </ol>
+      </div>
+      <p class="legend">Real app: the ssh line uses the zip's real name; "you@your-server" stays a placeholder (vinezip never stores
+        your server). Not run with a server? See the note about making the warning optional.</p>
+    </section>
+
+    <!-- ============ A ============ -->
+    <section class="pane stack" id="a">
+      <p class="legend">Clean up + Upload become one numbered "What to do now" list. Each step ticks off when it's done.</p>
+      <div class="verdict">
+        <div class="badge"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>
+        <div class="verdict-text">
+          <h1>PASS</h1>
+          <p>Your backup is encrypted and restores perfectly.</p>
+          <div class="where changed"><span class="path">Saved as Downloads\backup-2026-12-08.zip.age</span></div>
+        </div>
+      </div>
+      <div class="facts">
+        <div class="fact"><b>5,404/5,404</b><span>files verified</span></div>
+        <div class="fact"><b>686 MB</b><span>restored and checked</span></div>
+        <div class="fact"><b class="ok">Match</b><span>server fingerprint</span></div>
+        <div class="fact"><b>28</b><span>long paths handled</span></div>
+      </div>
+      <div class="card changed">
+        <h2>What to do now</h2>
+        <ol class="steps">
+          <li class="step now">
+            <span class="num">1</span>
+            <div>
+              <h3>Delete the key and the unencrypted zip</h3>
+              <p>They're no longer needed: the verified .age contains everything, and your password manager keeps the key.</p>
+              <div class="file"><code>key.txt</code></div>
+              <div class="file"><code>backup-2026-12-08.zip</code><span class="why">unencrypted</span></div>
+              <div class="btns"><button class="primary">Delete both</button><button class="link">Keep them</button></div>
+            </div>
+          </li>
+          <li class="step">
+            <span class="num">2</span>
+            <div>
+              <h3>Upload these two files to your cloud storage</h3>
+              <p>Both are in <span class="path">C:\Users\you\Downloads</span></p>
+              <div class="file"><code>backup-2026-12-08.zip.age</code><span class="why">your encrypted backup</span></div>
+              <div class="file"><code>backup-2026-12-08.zip.sha256</code><span class="why">the server's fingerprint - no secrets in it.
+                Keep it with the .age: when you restore later, vinezip uses it to prove the backup is exactly what the server made.</span></div>
+              <div class="btns"><button class="btn">Open Downloads</button></div>
+            </div>
+          </li>
+          <li class="step">
+            <span class="num">3</span>
+            <div>
+              <h3>Then you're done</h3>
+              <p>Once both are uploaded you can delete the local copies too, or keep them as an extra copy. Keep the pair together either way.</p>
+            </div>
+          </li>
+        </ol>
+      </div>
+      <p class="legend">After "Delete both", step 1 turns into a green tick ("Deleted key.txt and the zip") and step 2 gets the highlight.</p>
+    </section>
+
+    <!-- ============ B ============ -->
+    <section class="pane stack" id="b">
+      <p class="legend">A folder bar says where the backup is; the files are sorted into "upload" and "delete".</p>
+      <div class="verdict">
+        <div class="badge"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>
+        <div class="verdict-text"><h1>PASS</h1><p>This backup restores perfectly. Safe to upload.</p></div>
+      </div>
+      <div class="folderbar changed">
+        <svg class="ic" viewBox="0 0 30 24"><path d="M2 5.5a2 2 0 0 1 2-2h7l3 3h12a2 2 0 0 1 2 2V19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2z"/></svg>
+        <div style="min-width:0;flex:1">
+          <div style="font-weight:700">Your encrypted backup is in Downloads</div>
+          <div class="path">C:\Users\you\Downloads\backup-2026-12-08.zip.age</div>
+        </div>
+        <button class="btn">Show in folder</button>
+      </div>
+      <div class="facts">
+        <div class="fact"><b>5,404/5,404</b><span>files verified</span></div>
+        <div class="fact"><b>686 MB</b><span>restored and checked</span></div>
+        <div class="fact"><b class="ok">Match</b><span>server fingerprint</span></div>
+        <div class="fact"><b>28</b><span>long paths handled</span></div>
+      </div>
+      <div class="where-grid changed">
+        <div class="bucket go">
+          <h3>Upload to your cloud storage</h3>
+          <p class="sub">Keep these two together.</p>
+          <div class="file"><code>…zip.age</code><span class="why">encrypted backup</span></div>
+          <div class="file"><code>…zip.sha256</code><span class="why">fingerprint, no secrets - lets a future restore prove it matches the server</span></div>
+        </div>
+        <div class="bucket bin">
+          <h3>Delete now</h3>
+          <p class="sub">Not needed any more - the .age contains it all.</p>
+          <div class="file"><code>key.txt</code><span class="why">master copy is in your password manager</span></div>
+          <div class="file"><code>…zip</code><span class="why">unencrypted</span></div>
+          <div class="btns"><button class="primary">Delete both</button><button class="link">Keep them</button></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ C ============ -->
+    <section class="pane stack" id="c">
+      <p class="legend">Today's layout, plus: the location in the verdict box, a "Next" line, and why the .sha256 matters.</p>
+      <div class="verdict">
+        <div class="badge"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>
+        <div class="verdict-text">
+          <h1>PASS</h1>
+          <p>This backup restores perfectly. Safe to upload.</p>
+          <div class="where changed">
+            <span class="where-pill">Downloads\backup-2026-12-08.zip.age</span>
+            <button class="btn">Show in folder</button>
+          </div>
+        </div>
+      </div>
+      <div class="facts">
+        <div class="fact"><b>5,404/5,404</b><span>files verified</span></div>
+        <div class="fact"><b>686 MB</b><span>restored and checked</span></div>
+        <div class="fact"><b class="ok">Match</b><span>server fingerprint</span></div>
+        <div class="fact"><b>28</b><span>long paths handled</span></div>
+      </div>
+      <div class="card changed">
+        <div class="next-line"><b>NEXT</b><span>Delete the key and zip below, then upload the .age and .sha256 from Downloads.</span></div>
+      </div>
+      <div class="card">
+        <h2>Clean up</h2>
+        <p class="lead">Delete these now?</p>
+        <div class="file"><code>key.txt</code><span class="why">in Downloads · your password manager keeps the master copy</span></div>
+        <div class="file"><code>backup-2026-12-08.zip</code><span class="why">in Downloads · unencrypted - the verified .age contains it</span></div>
+        <div class="btns"><button class="primary">Delete both</button><button class="link">Keep them</button></div>
+      </div>
+      <div class="card">
+        <h2>Upload</h2>
+        <p class="lead">Upload these to your cloud storage:</p>
+        <div class="file"><code>backup-2026-12-08.zip.age</code></div>
+        <div class="file"><code>backup-2026-12-08.zip.sha256</code><span class="why changed">fingerprint, no secrets in it - keep it with the .age
+          so a future restore can prove it matches what the server made</span></div>
+      </div>
+    </section>
+  </div>
+</div>
+<script>
+const buttons = document.querySelectorAll(".switch button");
+function show(id) {
+  if (!document.getElementById(id)) id = "d";
+  document.querySelectorAll(".pane").forEach(p => p.classList.toggle("on", p.id === id));
+  buttons.forEach(b => b.setAttribute("aria-pressed", String(b.dataset.pane === id)));
+  if (location.hash !== "#" + id) history.replaceState(null, "", "#" + id);
+}
+buttons.forEach(b => b.addEventListener("click", () => show(b.dataset.pane)));
+show(location.hash.slice(1));
+</script>
+</body>
+</html>

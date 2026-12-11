@@ -8,7 +8,7 @@ Fully offline. The key file is only ever handed to `age` / `age-keygen` by path 
 
 <p>
   <img src="docs/screenshots/start.png" alt="vinezip start screen: an encrypted backup picked, Verify and Full test-restore chosen" width="49%">
-  <img src="docs/screenshots/result-pass.png" alt="vinezip result screen: PASS, 241 of 241 files verified, server fingerprint matches" width="49%">
+  <img src="docs/screenshots/result-pass.png" alt="vinezip result screen: PASS with the reasons it passed, where the encrypted backup was saved, and a What to do now list" width="49%">
 </p>
 
 ## What it handles that common extractors don't

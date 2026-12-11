@@ -304,15 +304,16 @@ class ActionCard(QPushButton):
 class FileIcon(QWidget):
     """A document with a folded corner and a short label (ZIP / TGZ / AGE / DIR / ?)."""
 
-    def __init__(self, text: str, accent: bool = False):
+    def __init__(self, text: str, accent: bool = False, scale: float = 1.0):
         super().__init__()
-        self._text, self._accent = text, accent
-        self.setFixedSize(40, 48)
+        self._text, self._accent, self._scale = text, accent, scale
+        self.setFixedSize(round(40 * scale), round(48 * scale))
 
     def paintEvent(self, _e) -> None:
         t = th.current()
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        p.scale(self._scale, self._scale)  # drawn on a 40 x 48 grid
         edge = t.q("vine") if self._accent else t.q("line2")
         body = QPainterPath()
         r, fold = QRectF(0.5, 0.5, 39, 47), 12

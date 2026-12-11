@@ -200,6 +200,27 @@ QProgressBar::chunk {{ border-radius: 5px; background: qlineargradient(x1:0, y1:
 #Strong {{ font-weight: 700; }}
 #Kept {{ color: {c['warn']}; }}
 #Done {{ color: {c['pass_']}; font-weight: 700; }}
+#Reason {{ color: {c['ink']}; background: transparent; }}
+#Reason[tone="warn"] {{ color: {c['warn']}; }}
+#ReasonMark {{ font-weight: 800; color: {c['pass_']}; background: transparent; }}
+#ReasonMark[tone="warn"] {{ color: {c['warn']}; }}
+#SavedFile {{ border: none; border-top: 1px solid {mix(c['pass_'], c['line'], 0.35)};
+              background: {mix(c['bg'], c['surface'], 0.35)}; border-bottom-left-radius: 12px;
+              border-bottom-right-radius: 12px; }}
+#Verdict[kind="warn"] #SavedFile {{ border-top-color: {mix(c['warn'], c['line'], 0.35)}; }}
+#SavedFile QLabel {{ background: transparent; }}
+#Kicker {{ color: {c['vine']}; font-size: 12.5px; font-weight: 700; letter-spacing: 1.5px; }}
+#SavedName {{ font-family: "{MONO}"; font-size: 18px; font-weight: 700; }}
+#FixBox {{ border: 1px solid {mix(c['warn'], c['line'], 0.4)}; border-radius: 12px; background: {c['bg2']}; }}
+#FixBox QLabel {{ background: transparent; }}
+#Command {{ font-family: "{MONO}"; font-size: 12.5px; color: {c['ink']}; background: {c['surface2']};
+            border: 1px solid {c['line']}; border-radius: 8px; padding: 8px 10px; }}
+#StepNum {{ border: 2px solid {c['line2']}; border-radius: 15px; color: {c['mute']};
+            font-family: "{DISPLAY}"; font-weight: 800; font-size: 14px; background: transparent; }}
+#StepNum[state="now"] {{ border-color: {c['vine']}; color: {c['vine']}; }}
+#StepNum[state="done"] {{ border-color: {c['pass_']}; background: {c['pass_']}; color: {c['vine_ink']}; }}
+#StepTitle {{ font-family: "{DISPLAY}"; font-weight: 700; font-size: 16px; background: transparent; }}
+#Step {{ background: transparent; }}
 #Report {{ border: 1px solid {c['line']}; border-radius: 12px; background: {c['surface2']}; }}
 #BackLink {{ background: transparent; border: 0; border-radius: 6px; padding: 4px 8px 4px 24px; color: {c['vine']};
              font-weight: 700; text-align: left; }}

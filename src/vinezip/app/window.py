@@ -91,7 +91,7 @@ class MainWindow(QMainWindow):
         self.start.start_requested.connect(self._start_requested)
         self.history_screen = HistoryScreen(settings)
         self.history_screen.open_settings.connect(lambda: self.show_tab("settings"))
-        self.history_screen.verify_file.connect(self._verify_from_history)
+        self.history_screen.verify_file.connect(self._verify_file)
         self.settings_screen = SettingsScreen(settings)
         self.settings_screen.settings_changed.connect(self.apply_settings)
         self.settings_screen.back.connect(lambda: self.show_tab(self._before_settings))
@@ -108,6 +108,7 @@ class MainWindow(QMainWindow):
         self.result_screen.run_again.connect(lambda: self._start_requested(self._last_state))
         self.result_screen.start_another.connect(self._start_another)
         self.result_screen.open_history.connect(lambda: self.show_tab("history"))
+        self.result_screen.verify_file.connect(self._verify_file)  # "Verify the .age" after adding a fingerprint
         self.thread: RunThread | None = None
         self._last_state = None
         self._close_when_done = False
@@ -209,8 +210,9 @@ class MainWindow(QMainWindow):
         self.start.clear()
         self.show_tab("start")
 
-    def _verify_from_history(self, path) -> None:
-        """'Verify it now' on a download that isn't in the log: open it on the Start screen, ready to verify."""
+    def _verify_file(self, path) -> None:
+        """Open an .age on the Start screen, ready to verify ('Verify it now' in History, 'Verify the .age' on a
+        result)."""
         self.start.pick_path(path)
         self.start.choose("verify", quick=False)
         self.show_tab("start")

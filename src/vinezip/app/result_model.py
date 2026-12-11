@@ -1,5 +1,5 @@
-"""The Result screen as plain data: the verdict, the headline numbers, and the cards to show (warnings, problems,
-what to do next). Built only from the engine's RunResult, so the window and the command line always agree.
+"""The Result screen as plain data: the verdict and why it passed, the file it made, and the cards to show
+(warnings, problems, what to do next). Built only from the engine's RunResult, so the window and the command line always agree.
 No Qt here."""
 from __future__ import annotations
 
@@ -9,16 +9,16 @@ from pathlib import Path
 from .. import messages as m
 from ..api import RunResult
 from ..report import FAIL, MAX_LISTED, PASS, failures, render, warnings
+from . import fingerprint
 from .start_model import fmt_bytes
 
 PASS_KIND, WARN_KIND, FAIL_KIND, CANCEL_KIND = "pass", "warn", "fail", "cancel"
 
 
 @dataclass
-class Fact:
-    value: str
-    label: str
-    tone: str | None = None  # "pass" / "warn"
+class Reason:
+    text: str
+    tone: str = "pass"  # "pass" / "warn"
 
 
 @dataclass
@@ -36,10 +36,13 @@ class ResultView:
     kind: str
     word: str
     message: str
-    facts: list[Fact] = field(default_factory=list)
+    reasons: list[Reason] = field(default_factory=list)  # why it passed, one line each
     cards: list[Card] = field(default_factory=list)
     restored_to: Path | None = None
+    saved: Path | None = None        # the .age this run wrote (encrypt): shown big, with where it is
     upload: list[tuple[Path, str]] = field(default_factory=list)  # (file, why) to upload next
+    fix_sidecar: Path | None = None  # no server fingerprint: where the .sha256 should go...
+    fix_age: Path | None = None      # ...and the .age to verify once it's there
     report: str = ""
 
 
@@ -62,7 +65,6 @@ def _listed(rows: list[str]) -> list[str]:
 def build(res: RunResult) -> ResultView:
     o = res.outcome
     restore = res.action in ("restore", "extract")  # files kept in a folder the user chose
-    plain = res.action == "extract"  # an unencrypted archive: no key, nothing decrypted
     folder = bool(o and o.source_folder)
     quick = bool(o and o.quick)
 
@@ -101,24 +103,14 @@ def build(res: RunResult) -> ResultView:
     else:
         message = "Everything in the backup checks out. A few things to know below. Safe to upload."
     v = ResultView(PASS_KIND if verdict == PASS else WARN_KIND, verdict, message, report=render(o))
-
-    e = o.extract
-    if e:
-        v.facts.append(Fact(f"{e.files_verified:,}/{e.files_expected:,}",
-                            "files checked in place" if e.in_place else "files verified"))
-        v.facts.append(Fact(fmt_bytes(e.bytes_written) or "0 bytes",
-                            "checked, nothing extracted" if e.in_place
-                            else "extracted and verified" if restore else "restored and checked"))
-    if folder:
-        v.facts.append(Fact("Identical", "to your original folder", "pass"))
-    elif o.reference_status in ("found", "flag"):
-        v.facts.append(Fact("Match", "server fingerprint", "pass"))
-    elif not (plain and o.reference_status == "none"):  # a plain archive without a fingerprint file is normal
-        v.facts.append(Fact("None" if o.reference_status == "none" else "Unreadable", "server fingerprint", "warn"))
-    if e and not e.in_place:
-        v.facts.append(Fact(f"{e.long_paths:,}", "long paths handled"))
+    v.reasons = _reasons(res)
+    missing = o.reference_status == "none" and not o.reference_optional and not folder
+    if missing and res.age_file:
+        v.fix_sidecar, v.fix_age = fingerprint.sidecar_for(res.age_file), res.age_file
 
     for p in warnings(o):
+        if missing and p.title == m.no_server_hash().title:
+            continue  # said in the reasons, with the fix right under it
         card = _problem_card(p, "warn")
         if o.skipped_sources and p.title == m.files_not_backed_up(len(o.skipped_sources)).title:
             card.items = _listed([f"{a}  ({why})" for a, why in o.skipped_sources])
@@ -149,9 +141,51 @@ def build(res: RunResult) -> ResultView:
     if restore and o.kept_at:
         v.restored_to = Path(o.kept_at)
     elif res.age_file:
-        v.upload.append((res.age_file, ""))
+        if res.action == "encrypt":
+            v.saved = res.age_file
+        v.upload.append((res.age_file, "the file above" if v.saved else ""))
         if o.reference_status == "found" and o.reference_source:
             sidecar = res.age_file.parent / o.reference_source
             if sidecar.is_file():
-                v.upload.append((sidecar, "fingerprint, no secrets in it"))
+                v.upload.append((sidecar, "fingerprint, no secrets in it - keep it with the .age so a future "
+                                          "restore can prove it matches what the server made"))
+    if v.reasons and len(v.cards) > (1 if quick else 0):  # the quick-check note isn't a warning
+        v.reasons.append(Reason("A few things to know - see below", "warn"))
     return v
+
+
+def _files(n: int) -> str:
+    return f"All {n:,} files" if n != 1 else "The 1 file"
+
+
+def _reasons(res: RunResult) -> list[Reason]:
+    """Why it passed, in plain words - what the number tiles used to say, as sentences."""
+    o, e = res.outcome, res.outcome.extract
+    plain, folder = res.action == "extract", bool(o.source_folder)
+    out = []
+    if e:
+        files = (_files(e.files_verified) if e.files_verified == e.files_expected
+                 else f"{e.files_verified:,} of {e.files_expected:,} files")
+        size = f" ({fmt_bytes(e.bytes_written)})" if e.bytes_written and not e.in_place else ""
+        if e.in_place:
+            text = f"{files} were checked inside the backup, contents and all - nothing was extracted"
+        elif res.action in ("restore", "extract"):
+            text = f"{files}{size} were extracted and verified against the {'archive' if plain else 'backup'}"
+        elif folder:
+            text = f"{files}{size} came back from the encrypted backup identical to your folder"
+        else:
+            text = f"{files}{size} were restored from the encrypted backup and match, byte for byte"
+        out.append(Reason(text.replace("The 1 file were", "The 1 file was")))
+    if not folder:
+        if o.reference_status in ("found", "flag"):
+            out.append(Reason("It matches the server's fingerprint - exactly the file the server made"
+                              if not plain else "It matches its .sha256 fingerprint"))
+        elif o.reference_status == "unreadable":
+            out.append(Reason("The fingerprint file couldn't be read, so the download wasn't checked", "warn"))
+        elif not o.reference_optional:
+            out.append(Reason("No server fingerprint found, so the download itself wasn't checked. "
+                              "The backup is fine.", "warn"))
+    if e and not e.in_place and e.long_paths:
+        out.append(Reason(f"{e.long_paths:,} {'path' if e.long_paths == 1 else 'paths'} too long for Explorer "
+                          f"{'was' if e.long_paths == 1 else 'were'} handled"))
+    return out

@@ -89,7 +89,7 @@ class ResultViews(Base):
         self.assertEqual(v.kind, rv.WARN_KIND)
         self.assertTrue(any("renamed" in c.title and c.items for c in v.cards))
         self.assertEqual([p.name for p, _ in v.upload], ["b.zip.age", "b.zip.sha256"])
-        self.assertEqual(v.facts[2].value, "Match")
+        self.assertIn("matches the server's fingerprint", " ".join(r.text for r in v.reasons))
 
     def test_wrong_key_is_a_problem_card_pointing_at_the_report(self):
         age = self.age_encrypt(make_zip(self.root / "b.zip", MANY))

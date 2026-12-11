@@ -1,4 +1,5 @@
-"""The Result screen: the outcome first, then what to know, clean-up, where to upload, and one closing button."""
+"""The Result screen: the verdict with why it passed (and, after encrypting, the new .age and where it is), then
+what to know, what to do now, and one closing button."""
 from __future__ import annotations
 
 import subprocess
@@ -7,13 +8,13 @@ from pathlib import Path
 
 from PySide6.QtCore import QPoint, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import QDesktopServices, QGuiApplication
-from PySide6.QtWidgets import (QFrame, QGridLayout, QHBoxLayout, QPlainTextEdit, QScrollArea, QVBoxLayout,
-                               QWidget)
+from PySide6.QtWidgets import QFrame, QHBoxLayout, QPlainTextEdit, QScrollArea, QVBoxLayout, QWidget
 
 from .. import api
 from ..settings import Settings
 from . import result_model as rv
-from .widgets import Disclosure, MoreBelow, button, clear_layout, label
+from .hint import FingerprintHint
+from .widgets import Disclosure, FileIcon, MoreBelow, PillDot, button, clear_layout, label, set_prop
 
 BADGES = {rv.PASS_KIND: "✓", rv.WARN_KIND: "!", rv.FAIL_KIND: "✕", rv.CANCEL_KIND: "■"}
 
@@ -65,6 +66,7 @@ class ResultScreen(QWidget):
     run_again = Signal()
     start_another = Signal()
     open_history = Signal()
+    verify_file = Signal(object)  # Path of an .age to open on the Start screen, ready to verify
 
     def __init__(self):
         super().__init__()
@@ -108,8 +110,6 @@ class ResultScreen(QWidget):
         clear_layout(self.foot)
         self.verdict = self._verdict(v)
         self.body.addWidget(self.verdict)
-        if v.facts:
-            self.body.addLayout(self._facts(v.facts))
         for c in v.cards:
             self.body.addWidget(self._info_card(c))
         if v.restored_to:
@@ -119,10 +119,12 @@ class ResultScreen(QWidget):
             b.clicked.connect(lambda: open_folder(v.restored_to))
             cv.addLayout(self._row([b]))
             self.body.addWidget(card)
-        if v.kind != rv.CANCEL_KIND:  # clean-up first: deleting the key matters more than where the file goes
+        if v.saved and v.kind in (rv.PASS_KIND, rv.WARN_KIND):
+            self.body.addWidget(self._todo_card(res, settings, v))
+        elif v.kind != rv.CANCEL_KIND:  # clean-up first: deleting the key matters more than where the file goes
             if cleanup := self._cleanup_card(res, settings):
                 self.body.addWidget(cleanup)
-        if v.upload and v.kind in (rv.PASS_KIND, rv.WARN_KIND):
+        if v.upload and not v.saved and v.kind in (rv.PASS_KIND, rv.WARN_KIND):  # after encrypting it's a step
             card, cv = _card("Upload")
             cv.addWidget(label("Upload this to your cloud storage:" if len(v.upload) == 1
                                else "Upload these to your cloud storage:", None, wrap=True))
@@ -142,45 +144,98 @@ class ResultScreen(QWidget):
         self.scroll.verticalScrollBar().setValue(0)
 
     def _verdict(self, v: rv.ResultView) -> QFrame:
+        """One card: the verdict and why, then (after encrypting) the .age it made and where it is."""
         box = QFrame()
         box.setObjectName("Verdict")
         box.setProperty("kind", v.kind)
-        h = QHBoxLayout(box)
-        h.setContentsMargins(20, 20, 20, 20)
-        h.setSpacing(18)
+        outer = QVBoxLayout(box)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(0)
+        top = QHBoxLayout()
+        top.setContentsMargins(20, 20, 20, 20)
+        top.setSpacing(18)
         badge = label(BADGES[v.kind], "Badge")
         badge.setProperty("kind", v.kind)
         badge.setFixedSize(58, 58)
         badge.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        h.addWidget(badge)
+        top.addWidget(badge, 0, Qt.AlignmentFlag.AlignTop)
         col = QVBoxLayout()
         col.setSpacing(4)
         word = label(v.word, "VerdictWord")
         word.setProperty("kind", v.kind)
         col.addWidget(word)
-        col.addWidget(label(v.message, "Lede", wrap=True))
-        h.addLayout(col, 1)
-        box.setAccessibleName(f"{v.word}. {v.message}")
+        if v.reasons:
+            col.addSpacing(2)
+            for r in v.reasons:
+                line = QHBoxLayout()
+                line.setSpacing(8)
+                mark = PillDot("check" if r.tone == "pass" else "!")  # the tick is drawn: no font can miss it
+                mark.setObjectName("ReasonMark")
+                mark.setProperty("tone", r.tone)
+                mark.setFixedSize(16, 20)
+                mark.setAlignment(Qt.AlignmentFlag.AlignCenter)
+                line.addWidget(mark, 0, Qt.AlignmentFlag.AlignTop)
+                text = label(r.text, "Reason", wrap=True)
+                text.setProperty("tone", r.tone)
+                line.addWidget(text, 1)
+                col.addLayout(line)
+        else:
+            col.addWidget(label(v.message, "Lede", wrap=True))
+        if v.fix_sidecar and v.fix_age:
+            col.addSpacing(8)
+            col.addWidget(self._fix_box(v))
+        top.addLayout(col, 1)
+        outer.addLayout(top)
+        if v.saved and v.kind in (rv.PASS_KIND, rv.WARN_KIND):
+            outer.addWidget(self._saved_part(v.saved))
+        said = "; ".join(r.text for r in v.reasons) if v.reasons else v.message
+        box.setAccessibleName(f"{v.word}. {said}" + (f". Saved as {v.saved}" if v.saved else ""))
         box.setFocusPolicy(Qt.FocusPolicy.TabFocus)  # focus lands here when the result appears, so it's read out
         return box
 
-    @staticmethod
-    def _facts(facts: list[rv.Fact]) -> QGridLayout:
-        grid = QGridLayout()
-        grid.setSpacing(10)
-        for i, f in enumerate(facts):
-            box = QFrame()
-            box.setObjectName("Fact")
-            fv = QVBoxLayout(box)
-            fv.setContentsMargins(12, 10, 12, 10)
-            fv.setSpacing(2)
-            n = label(f.value, "FactValue")
-            if f.tone:
-                n.setProperty("tone", f.tone)
-            fv.addWidget(n)
-            fv.addWidget(label(f.label, "Mute", wrap=True))
-            grid.addWidget(box, 0, i)
-        return grid
+    def _fix_box(self, v: rv.ResultView) -> FingerprintHint:
+        encrypted_now = v.saved is not None
+        verify = button("Verify the .age")
+        verify.clicked.connect(lambda: self.verify_file.emit(v.fix_age))
+        box = FingerprintHint(
+            v.fix_sidecar,
+            "Check this download now - no need to encrypt again:" if encrypted_now else "Add it and verify again:",
+            f"1. Save the server's fingerprint next to the .age, as {v.fix_sidecar.name}:",
+            "2. Verify the .age - vinezip finds the fingerprint and compares it. It needs your key, so do this "
+            "before deleting key.txt.", extra=[verify])
+        self.fix_box = box
+        return box
+
+    def _saved_part(self, age: Path) -> QFrame:
+        part = QFrame()
+        part.setObjectName("SavedFile")
+        h = QHBoxLayout(part)
+        h.setContentsMargins(20, 18, 20, 20)
+        h.setSpacing(20)
+        h.addWidget(FileIcon("AGE", accent=True, scale=1.6), 0, Qt.AlignmentFlag.AlignVCenter)
+        col = QVBoxLayout()
+        col.setSpacing(4)
+        col.addWidget(label("YOUR ENCRYPTED BACKUP", "Kicker"))
+        col.addWidget(label(age.name, "SavedName", path=True))
+        folder = age.parent
+        where = QHBoxLayout()
+        where.setSpacing(10)
+        where.addWidget(label(f"Saved in {folder.name or folder}", "Strong"))
+        where.addWidget(label(str(folder), "Mute", path=True), 1)
+        col.addLayout(where)
+        show = button("Show in folder", "primary-small")
+        show.clicked.connect(lambda: show_in_folder(age))
+        copy = button("Copy path")
+
+        def do_copy() -> None:
+            QGuiApplication.clipboard().setText(str(age))
+            copy.setText("Copied ✓")
+
+        copy.clicked.connect(do_copy)
+        col.addSpacing(6)
+        col.addLayout(self._row([show, copy]))
+        h.addLayout(col, 1)
+        return part
 
     @staticmethod
     def _row(widgets: list[QWidget]) -> QHBoxLayout:
@@ -241,25 +296,102 @@ class ResultScreen(QWidget):
         top = w.mapTo(self.scroll.widget(), QPoint(0, 0)).y()
         bar.setValue(min(max(0, top - 8), bar.maximum()))
 
+    # ----- what to do now (after encrypting) -----
+
+    def _todo_card(self, res: api.RunResult, settings: Settings, v: rv.ResultView) -> QFrame:
+        """Clean-up, upload and done as one numbered list; a step's number becomes a tick once it's done."""
+        card, cv = _card("What to do now")
+        cv.setSpacing(0)
+        self.steps: list[PillDot] = []
+        items = api.cleanup_items(res)
+        if items and settings.after_pass != "never":
+            zip_too = any(i.path != res.key for i in items)
+            num, body = self._step(cv, "Delete the key and the unencrypted zip" if zip_too else "Delete the key")
+            first = num  # bound now: `num` is reused for the later steps
+            if self._cleanup_body(body, res, settings, items, on_done=lambda: self._tick(first)):
+                self._tick(first)
+        elif items:  # settings say never delete: still worth saying, as a step
+            num, body = self._step(cv, "Delete the key when you're done")
+            names = " and ".join(i.path.name for i in items)
+            body.addWidget(label(f"Kept {names}. Settings say never delete.", "Kept", wrap=True))
+        sidecar = len(v.upload) > 1
+        num, body = self._step(cv, "Upload the .age and its fingerprint to your cloud storage" if sidecar
+                               else "Upload the .age to your cloud storage")
+        for path, why in v.upload:
+            line = QHBoxLayout()
+            line.setSpacing(10)
+            line.addWidget(_name_label(path.name), 0, Qt.AlignmentFlag.AlignTop)
+            line.addWidget(label(why, "Mute", wrap=True), 1)
+            body.addLayout(line)
+        if not sidecar:
+            body.addWidget(label("If you add the fingerprint, upload the .sha256 with it.", "Mute", wrap=True))
+        num, body = self._step(cv, "Then you're done", last=True)
+        body.addWidget(label("After uploading, the local copies are optional - keep the .age and .sha256 together "
+                             "either way." if sidecar else "After uploading, the local copy is optional.",
+                             "Mute", wrap=True))
+        self._mark_current()
+        return card
+
+    def _step(self, cv: QVBoxLayout, title: str, last: bool = False) -> tuple[PillDot, QVBoxLayout]:
+        row = QFrame()
+        row.setObjectName("Step")
+        h = QHBoxLayout(row)
+        h.setContentsMargins(0, 12 if self.steps else 4, 0, 4 if last else 12)
+        h.setSpacing(14)
+        num = PillDot(str(len(self.steps) + 1))
+        num.setObjectName("StepNum")
+        num.setFixedSize(30, 30)
+        num.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        num.setProperty("state", "todo")
+        h.addWidget(num, 0, Qt.AlignmentFlag.AlignTop)
+        body = QVBoxLayout()
+        body.setSpacing(6)
+        body.addWidget(label(title, "StepTitle", wrap=True))
+        h.addLayout(body, 1)
+        cv.addWidget(row)
+        self.steps.append(num)
+        return num, body
+
+    def _tick(self, num: PillDot) -> None:
+        num.mark = "check"
+        num.setText("")
+        set_prop(num, "state", "done")
+        self._mark_current()
+
+    def _mark_current(self) -> None:
+        """The first step that isn't done gets the highlight."""
+        current = next((n for n in self.steps if n.property("state") != "done"), None)
+        for n in self.steps:
+            if n.property("state") != "done":
+                set_prop(n, "state", "now" if n is current else "todo")
+
     # ----- clean-up -----
 
     def _cleanup_card(self, res: api.RunResult, settings: Settings) -> QFrame | None:
         items = api.cleanup_items(res)
         if not items:
             return None
-        names = " and ".join(i.path.name for i in items)
         card, v = _card("Clean up")
+        self._cleanup_body(v, res, settings, items)
+        return card
+
+    def _cleanup_body(self, v: QVBoxLayout, res: api.RunResult, settings: Settings, items: list[api.CleanupItem],
+                      on_done=None) -> bool:
+        """The clean-up offer, laid out in `v`. Returns True when it's already done (settings: always delete);
+        `on_done` runs when the user deletes them."""
+        names = " and ".join(i.path.name for i in items)
         passed = res.passed
         if settings.after_pass == "never":
             v.addWidget(label(f"Kept {names}. Settings say never delete; delete "
                               f"{'them' if len(items) > 1 else 'it'} when you're done.", "Kept", wrap=True))
-            return card
+            return False
         if settings.after_pass == "always" and passed:
             self._list_items(v, items, gone=True)
             v.addWidget(self._deleted_line(api.delete_items(items), automatic=True))
-            return card
-        v.addWidget(label("Delete these now?" if passed and len(items) > 1 else "Delete the key now?" if passed
-                          else "Delete the key? Anything else is kept: you need it to retry.", None, wrap=True))
+            return True
+        if not on_done:  # as a step in "What to do now", its title already asks and each file says why
+            v.addWidget(label("Delete these now?" if passed and len(items) > 1 else "Delete the key now?" if passed
+                              else "Delete the key? Anything else is kept: you need it to retry.", None, wrap=True))
         self._list_items(v, items)
         if res.outcome and res.outcome.source_folder:
             v.addWidget(label("Your original folder is never offered for deletion.", "Mute", wrap=True))
@@ -271,7 +403,10 @@ class ResultScreen(QWidget):
 
         def do_delete() -> None:
             clear_layout(row)
-            row.addWidget(self._deleted_line(api.delete_items(items)))
+            results = api.delete_items(items)
+            row.addWidget(self._deleted_line(results))
+            if on_done and not any(err for _, err in results):
+                on_done()
 
         def do_keep() -> None:
             clear_layout(row)
@@ -279,7 +414,7 @@ class ResultScreen(QWidget):
 
         delete.clicked.connect(do_delete)
         keep.clicked.connect(do_keep)
-        return card
+        return False
 
     @staticmethod
     def _list_items(v: QVBoxLayout, items: list[api.CleanupItem], gone: bool = False) -> None:
