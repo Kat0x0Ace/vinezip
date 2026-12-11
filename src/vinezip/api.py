@@ -132,7 +132,7 @@ def _recipients(key: Path) -> list[str] | m.Problem:
 # ---------- runs ----------
 
 def verify(age_file: Path, key: Path, *, quick: bool = False, expect_sha256: str | None = None,
-           progress: Progress | None = None) -> RunResult:
+           progress: Progress | None = None, fingerprint_off: bool = False) -> RunResult:
     """Prove an .age backup restores: full test-restore into a private temp folder, or a quick in-place check."""
     res = RunResult("verify", key, age_file=age_file)
     res.problem = (check_backup(age_file) or check_key(key) or check_expected_hash(expect_sha256)
@@ -140,6 +140,7 @@ def verify(age_file: Path, key: Path, *, quick: bool = False, expect_sha256: str
     if res.problem:
         return res
     res.outcome = _new_outcome(age_file.name, "verify", quick=quick)
+    res.outcome.reference_off = fingerprint_off
     drill.set_reference(res.outcome, age_file, expect_sha256)
     drill.run(res.outcome, age_file, key, quick=quick, progress=progress)
     res.plaintext = drill.check_plaintext(age_file, res.outcome)
@@ -147,7 +148,7 @@ def verify(age_file: Path, key: Path, *, quick: bool = False, expect_sha256: str
 
 
 def restore(age_file: Path, key: Path, to: Path, *, expect_sha256: str | None = None,
-            progress: Progress | None = None) -> RunResult:
+            progress: Progress | None = None, fingerprint_off: bool = False) -> RunResult:
     """Decrypt and extract into a new or empty folder, verified."""
     res = RunResult("restore", key, age_file=age_file)
     res.problem = (check_backup(age_file) or check_key(key) or check_empty_folder(str(to))
@@ -156,6 +157,7 @@ def restore(age_file: Path, key: Path, to: Path, *, expect_sha256: str | None = 
     if res.problem:
         return res
     res.outcome = _new_outcome(age_file.name, "restore")
+    res.outcome.reference_off = fingerprint_off
     drill.set_reference(res.outcome, age_file, expect_sha256)
     drill.run(res.outcome, age_file, key, keep=str(to), progress=progress)
     if res.outcome.fatal:
@@ -164,12 +166,13 @@ def restore(age_file: Path, key: Path, to: Path, *, expect_sha256: str | None = 
 
 
 def extract(source: Path, to: Path, key: Path, *, expect_sha256: str | None = None,
-            progress: Progress | None = None) -> RunResult:
+            progress: Progress | None = None, fingerprint_off: bool = False) -> RunResult:
     """Extract + verify into a new or empty folder. An .age backup is decrypted with `key` first (same as
     restore()); an unencrypted .zip / .tar.gz is read as-is and `key` is ignored. Either way every file is re-read
     from disk and verified, and a server fingerprint is compared when one sits next to the file."""
     if source.is_file() and looks_like_age_file(source):
-        return restore(source, key, to, expect_sha256=expect_sha256, progress=progress)
+        return restore(source, key, to, expect_sha256=expect_sha256, progress=progress,
+                       fingerprint_off=fingerprint_off)
     res = RunResult("extract", None)
     if not source.is_file():
         res.problem = m.nothing_to_extract(str(source))
@@ -188,7 +191,7 @@ def extract(source: Path, to: Path, key: Path, *, expect_sha256: str | None = No
 
 
 def encrypt(source: Path, key: Path, *, output: Path | None = None, expect_sha256: str | None = None,
-            progress: Progress | None = None) -> RunResult:
+            progress: Progress | None = None, fingerprint_off: bool = False) -> RunResult:
     """Encrypt a .zip / .tar.gz backup or a folder, then prove the result restores."""
     progress = progress or Progress()
     res = RunResult("encrypt", key)
@@ -223,6 +226,7 @@ def encrypt(source: Path, key: Path, *, output: Path | None = None, expect_sha25
                        f"Encrypting {source.name} -> {dest.name}"):
         return res
     res.outcome = _new_outcome(dest.name, "encrypt")
+    res.outcome.reference_off = fingerprint_off
     drill.set_reference(res.outcome, dest, expect_sha256, anchor=source.name)
     drill.run(res.outcome, dest, key, progress=progress)
     res.plaintext = drill.check_plaintext(dest, res.outcome)

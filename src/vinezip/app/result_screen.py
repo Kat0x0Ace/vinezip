@@ -108,6 +108,7 @@ class ResultScreen(QWidget):
         self.report_text = v.report + (f"\n\nMessages from age:\n{age_messages}" if age_messages else "")
         clear_layout(self.body)
         clear_layout(self.foot)
+        self.fix_box: FingerprintHint | None = None  # set by _verdict when a fingerprint is missing
         self.verdict = self._verdict(v)
         self.body.addWidget(self.verdict)
         for c in v.cards:
@@ -169,7 +170,7 @@ class ResultScreen(QWidget):
             for r in v.reasons:
                 line = QHBoxLayout()
                 line.setSpacing(8)
-                mark = PillDot("check" if r.tone == "pass" else "!")  # the tick is drawn: no font can miss it
+                mark = PillDot({"pass": "check", "quiet": "–"}.get(r.tone, "!"))  # a drawn tick: no font can miss it
                 mark.setObjectName("ReasonMark")
                 mark.setProperty("tone", r.tone)
                 mark.setFixedSize(16, 20)

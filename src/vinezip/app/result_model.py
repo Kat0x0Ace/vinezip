@@ -104,7 +104,7 @@ def build(res: RunResult) -> ResultView:
         message = "Everything in the backup checks out. A few things to know below. Safe to upload."
     v = ResultView(PASS_KIND if verdict == PASS else WARN_KIND, verdict, message, report=render(o))
     v.reasons = _reasons(res)
-    missing = o.reference_status == "none" and not o.reference_optional and not folder
+    missing = o.reference_status == "none" and not (o.reference_optional or o.reference_off) and not folder
     if missing and res.age_file:
         v.fix_sidecar, v.fix_age = fingerprint.sidecar_for(res.age_file), res.age_file
 
@@ -182,7 +182,11 @@ def _reasons(res: RunResult) -> list[Reason]:
                               if not plain else "It matches its .sha256 fingerprint"))
         elif o.reference_status == "unreadable":
             out.append(Reason("The fingerprint file couldn't be read, so the download wasn't checked", "warn"))
-        elif not o.reference_optional:
+        elif o.reference_optional:
+            pass
+        elif o.reference_off:  # never let the result look stronger than what was checked
+            out.append(Reason("Server fingerprint not checked - turned off in Settings", "quiet"))
+        else:
             out.append(Reason("No server fingerprint found, so the download itself wasn't checked. "
                               "The backup is fine.", "warn"))
     if e and not e.in_place and e.long_paths:

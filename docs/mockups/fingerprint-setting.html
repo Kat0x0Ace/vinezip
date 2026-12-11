@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>vinezip - Server fingerprint setting mockup</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&family=Atkinson+Hyperlegible:wght@400;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+/* colours = the app's dark theme (src/vinezip/app/theme.py DARK) */
+:root {
+  --bg: #0c1611; --bg2: #11201a; --surface: #152820; --surface2: #1b3228; --line: #264236; --line2: #335849;
+  --ink: #e8f1e4; --mute: #8ea99a; --faint: #5d7a6b; --vine: #a6e45c; --vine-ink: #0d1a0f;
+  --pass: #5fd38d; --warn: #f2b84b;
+  --display: "Bricolage Grotesque", system-ui, sans-serif; --body: "Atkinson Hyperlegible", system-ui, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, monospace;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: radial-gradient(1100px 600px at 85% -10%, #a6e45c22, transparent 60%), var(--bg);
+       color: var(--ink); font: 15px/1.5 var(--body); min-height: 100vh; padding: 24px 16px 60px; }
+.wrap { max-width: 980px; margin: 0 auto; }
+
+/* mockup controls (not part of the app) */
+.note { color: var(--mute); font-size: 13.5px; margin: 0 0 12px; }
+.note b { color: var(--ink); }
+.switch { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; }
+.switch button { font: 600 13px var(--body); color: var(--mute); background: transparent; border: 1px dashed var(--line2);
+                 border-radius: 999px; padding: 7px 14px; cursor: pointer; }
+.switch button[aria-pressed="true"] { color: var(--vine-ink); background: var(--vine); border: 1px solid var(--vine); }
+.changed { outline: 2px dashed var(--warn); outline-offset: 5px; }
+.legend { color: var(--warn); font-size: 13px; margin: -6px 0 16px; }
+.pane { display: none; }
+.pane.on { display: block; }
+
+/* the app */
+.app { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 14px 26px 22px; }
+.tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin-bottom: 20px; }
+.tab { font-weight: 700; color: var(--mute); padding: 8px 12px; margin-bottom: 5px; border-bottom: 2px solid transparent; }
+.tab.on { color: var(--ink); border-bottom-color: var(--vine); }
+.tab.right { margin-left: auto; }
+.stack > * + * { margin-top: 14px; }
+.back { color: var(--vine); font-weight: 700; margin-bottom: 8px; }
+.h1 { font: 800 32px/1.1 var(--display); margin: 0 0 8px; }
+.lead { color: var(--mute); margin: 0 0 14px; }
+
+.card { background: var(--bg2); border: 1px solid var(--line); border-radius: 14px; padding: 16px 20px 18px; }
+.card h2 { font: 700 18px var(--display); margin: 0 0 8px; }
+.help { color: var(--mute); font-size: 14px; margin: 0 0 10px; }
+.help.amber { color: var(--warn); }
+.seg { display: flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.seg span { flex: 1; text-align: center; padding: 9px 8px; color: var(--mute); font-size: 14px; }
+.seg span + span { border-left: 1px solid var(--line); }
+.seg span.on { background: var(--vine); color: var(--vine-ink); font-weight: 700; }
+.foot { display: flex; justify-content: space-between; color: var(--mute); font-size: 13px; border-top: 1px solid var(--line);
+        padding-top: 12px; margin-top: 16px; }
+.dim { opacity: .45; }
+
+.verdict { border: 2px solid var(--pass); border-radius: 14px; background: color-mix(in srgb, var(--pass) 8%, var(--surface));
+           padding: 18px 20px; display: flex; gap: 18px; }
+.badge { width: 56px; height: 56px; border-radius: 12px; background: var(--pass); display: grid; place-items: center; flex: none; }
+.badge svg { width: 28px; height: 28px; stroke: var(--vine-ink); fill: none; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.verdict h1 { font: 800 30px/1 var(--display); color: var(--pass); margin: 4px 0 10px; }
+.reason { display: flex; gap: 10px; margin: 4px 0; }
+.reason i { font-style: normal; color: var(--pass); width: 14px; flex: none; }
+.reason.quiet { color: var(--mute); }
+.reason.quiet i { color: var(--faint); }
+
+.row { display: flex; align-items: center; gap: 14px; background: var(--bg2); border: 1px solid var(--line); border-radius: 14px; padding: 14px 18px; }
+.ficon { width: 40px; height: 48px; border: 2px solid var(--mute); border-radius: 6px; display: grid; place-items: end center;
+         font: 700 10px var(--mono); color: var(--mute); padding-bottom: 5px; flex: none; }
+.name { font: 700 16px var(--display); }
+.chips { display: flex; gap: 6px; margin-top: 6px; }
+.chip { font-size: 12px; border: 1px solid var(--line2); border-radius: 999px; padding: 1px 9px; color: var(--mute); }
+.chip.amber { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 50%, var(--line)); }
+.report { font: 13px/1.7 var(--mono); background: var(--surface2); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; color: var(--mute); }
+.report b { color: var(--ink); font-weight: 600; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <p class="note">Mockup of the new <b>Server fingerprint</b> setting. Dashed amber outline = what's new or changed. Made-up data.</p>
+  <div class="switch">
+    <button data-pane="warn">1 · Settings: Warn if missing (default)</button>
+    <button data-pane="off">2 · Settings: I don't use one</button>
+    <button data-pane="start">3 · Start page, setting off</button>
+    <button data-pane="ra">4A · Result, setting off: say nothing</button>
+    <button data-pane="rb">4B · Result, setting off: quiet line</button>
+  </div>
+
+  <!-- 1 + 2: Settings -->
+  <section class="pane" id="warn"></section>
+  <section class="pane" id="off"></section>
+  <template id="settings">
+    <div class="app">
+      <div class="tabs"><span class="tab">Backup</span><span class="tab">History 6</span><span class="tab right on">⚙ Settings</span></div>
+      <div class="back">← Back</div>
+      <div class="h1">Settings</div>
+      <p class="lead">Saved on this computer only. The command line uses the same settings, so both always behave alike.</p>
+      <div class="stack">
+        <div class="card dim"><h2>Keep the backup log for</h2><p class="help">Entries older than 30 days are removed each time a new check is saved.</p>
+          <div class="seg"><span>Forever</span><span>1 year</span><span>90 days</span><span class="on">30 days</span><span>Don't keep a log</span></div></div>
+        <div class="card dim"><h2>After a pass</h2><p class="help">After every pass, vinezip asks before deleting anything.</p>
+          <div class="seg"><span class="on">Ask me</span><span>Always delete key + verified plaintext</span><span>Never delete</span></div></div>
+        <div class="card dim"><h2>Default check for .age files</h2><p class="help">Recommended. Also catches Windows filename problems like long paths and case collisions.</p>
+          <div class="seg"><span class="on">Full test-restore</span><span>Quick check</span><span>Ask each time</span></div></div>
+        <div class="card changed"><h2>Server fingerprint (.sha256)</h2>
+          <p class="help" data-help></p>
+          <div class="seg"><span data-opt="warn">Warn if missing</span><span data-opt="off">I don't use one</span></div></div>
+      </div>
+      <div class="foot"><span>Saved to C:\Users\you\AppData\Local\vinezip\settings.json</span><span>Reset to defaults</span></div>
+    </div>
+  </template>
+
+  <!-- 3: Start page, setting off -->
+  <section class="pane" id="start">
+    <p class="legend">No amber "No server fingerprint" box. The chip stays, but neutral grey instead of amber.</p>
+    <div class="app">
+      <div class="tabs"><span class="tab on">Backup</span><span class="tab">History 6</span><span class="tab right">⚙ Settings</span></div>
+      <div class="h1">Prove your backup restores.</div>
+      <p class="lead">Pick a backup, choose what to do, and vinezip verifies every single file, offline.</p>
+      <div class="row changed">
+        <div class="ficon">ZIP</div>
+        <div><div class="name">backup-2026-12-08.zip</div><div style="color:var(--mute);font-size:13px">Downloads · 990 KB</div>
+          <div class="chips"><span class="chip">not encrypted · zip</span><span class="chip">no server fingerprint</span></div></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 4A / 4B: Result, setting off -->
+  <section class="pane" id="ra">
+    <p class="legend">Plain PASS, nothing about the fingerprint on screen. Only the full report notes it wasn't checked.</p>
+    <div data-result="a"></div>
+  </section>
+  <section class="pane" id="rb">
+    <p class="legend">Plain PASS (green, not amber) plus one grey line with no tick, so the result never looks stronger than it is.</p>
+    <div data-result="b"></div>
+  </section>
+  <template id="result">
+    <div class="app">
+      <div class="tabs"><span class="tab on">Backup</span><span class="tab">History 7</span><span class="tab right">⚙ Settings</span></div>
+      <div class="stack">
+        <div class="verdict">
+          <div class="badge"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>
+          <div>
+            <h1>PASS</h1>
+            <div class="reason"><i>✓</i><span>All 241 files (115 KB) were restored from the encrypted backup and match, byte for byte</span></div>
+            <div class="reason quiet changed" data-quiet><i>–</i><span>Server fingerprint not checked - turned off in Settings</span></div>
+          </div>
+        </div>
+        <div class="report changed">
+          <b>vinezip report</b><br>
+          verdict ......... PASS<br>
+          files ........... 241 / 241 match<br>
+          server hash ..... <b>not checked (turned off in Settings)</b>
+        </div>
+      </div>
+    </div>
+  </template>
+</div>
+
+<script>
+const help = {
+  warn: "Recommended. A backup without its .sha256 gets PASS WITH WARNINGS, so you know the download wasn't checked against your server.",
+  off: "For backups made on this computer. No warning when the .sha256 is missing. If one is there it's still checked - a mismatch still fails."
+};
+for (const id of ["warn", "off"]) {
+  const pane = document.getElementById(id);
+  pane.append(document.getElementById("settings").content.cloneNode(true));
+  pane.querySelector("[data-help]").textContent = help[id];
+  pane.querySelector(`[data-opt="${id}"]`).classList.add("on");
+}
+for (const slot of document.querySelectorAll("[data-result]")) {
+  slot.append(document.getElementById("result").content.cloneNode(true));
+  if (slot.dataset.result === "a") slot.querySelector("[data-quiet]").remove();
+}
+const buttons = document.querySelectorAll(".switch button");
+function show(id) {
+  if (!document.getElementById(id)) id = "warn";
+  document.querySelectorAll(".pane").forEach(p => p.classList.toggle("on", p.id === id));
+  buttons.forEach(b => b.setAttribute("aria-pressed", String(b.dataset.pane === id)));
+  if (location.hash !== "#" + id) history.replaceState(null, "", "#" + id);
+}
+buttons.forEach(b => b.addEventListener("click", () => show(b.dataset.pane)));
+show(location.hash.slice(1));
+</script>
+</body>
+</html>

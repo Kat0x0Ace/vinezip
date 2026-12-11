@@ -142,7 +142,8 @@ class RunTracker:
         if not o or res.verdict != WARN:
             return set()
         out = set()
-        if o.reference_status in ("none", "unreadable") or (o.plan and (o.plan.renamed or o.plan.skipped_links
+        no_fp = o.reference_status == "none" and not (o.reference_optional or o.reference_off)
+        if no_fp or o.reference_status == "unreadable" or (o.plan and (o.plan.renamed or o.plan.skipped_links
                                                                         or o.plan.legacy_encoding)):
             out |= {pg.READ, pg.QUICK}
         if o.skipped_sources:

@@ -23,6 +23,7 @@ CHOICES = {
     "after_pass": ("ask", "always", "never"),
     "check": ("full", "quick", "ask"),
     "theme": ("system", "light", "dark"),
+    "fingerprint": ("warn", "off"),
 }
 LOG_DAYS = {"forever": None, "365": 365, "90": 90, "30": 30, "none": 0}
 EXPLAIN = {
@@ -31,6 +32,8 @@ EXPLAIN = {
     "check": "default check for .age files: full test-restore, quick check, or ask each time",
     "key_dir": "folder where vinezip looks for key.txt when --key isn't given",
     "theme": "desktop app theme: system, light or dark",
+    "fingerprint": "a backup without its server fingerprint (.sha256): warn, or off = I don't use one "
+                   "(a .sha256 that is there is still checked)",
 }
 ALIASES = {"after-pass": "after_pass", "key-dir": "key_dir"}
 MAX_PATH_LEN = 1024
@@ -47,6 +50,7 @@ class Settings:
     check: str = "full"
     key_dir: str = field(default_factory=default_key_dir)
     theme: str = "system"
+    fingerprint: str = "warn"
     warnings: list[str] = field(default_factory=list, compare=False, repr=False)
 
     def to_dict(self) -> dict:
@@ -58,6 +62,11 @@ class Settings:
     def log_days(self) -> int | None:
         """None = keep forever, 0 = don't keep a log, otherwise the number of days."""
         return LOG_DAYS[self.log]
+
+    @property
+    def fingerprint_off(self) -> bool:
+        """True when the user doesn't use server fingerprints: a missing .sha256 is no longer a warning."""
+        return self.fingerprint == "off"
 
     def key_file(self) -> Path:
         return Path(self.key_dir).expanduser() / "key.txt"

@@ -159,7 +159,7 @@ class MainWindow(QMainWindow):
             return
         self.settings = load_settings()  # pick up changes made from the command line meanwhile
         self._last_state = state
-        self.thread = t = RunThread(state, self)
+        self.thread = t = RunThread(state, self, fingerprint_off=self.settings.fingerprint_off)
         t.step.connect(self.run_screen.on_step)
         t.files.connect(self.run_screen.on_files)
         t.data.connect(self.run_screen.on_data)

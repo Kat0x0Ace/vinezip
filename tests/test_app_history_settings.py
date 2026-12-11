@@ -100,7 +100,7 @@ class Screens(AgeTestCase, unittest.TestCase):
         self.segs()[1].buttons["never"].click()
         self.assertEqual(settings.load().after_pass, "never")
         self.assertEqual(self.win.settings.after_pass, "never")
-        self.segs()[3].buttons["light"].click()
+        next(s for s in self.segs() if "light" in s.buttons).buttons["light"].click()  # found by option, not position
         from vinezip.app import theme as th
         self.assertFalse(th.current().dark)
         self.win.settings_screen._reset()

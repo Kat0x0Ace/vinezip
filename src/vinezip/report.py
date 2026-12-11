@@ -29,6 +29,7 @@ class DrillOutcome:
     reference_expected: str | None = None  # the sidecar name looked for, e.g. backup.tar.gz.sha256
     reference_anchor: str | None = None    # the file it should sit next to (the .age, or what was encrypted)
     reference_optional: bool = False       # extracting a plain archive: no sidecar is normal, not a warning
+    reference_off: bool = False            # the user turned the fingerprint warning off in Settings
     plan: NamePlan | None = None
     extract: ExtractResult | None = None
     plaintext_zip: str | None = None  # the original archive next to the .age, if any
@@ -69,7 +70,7 @@ def warnings(o: DrillOutcome) -> list[m.Problem]:
     out = []
     if o.reference_status == "unreadable":
         out.append(m.sidecar_unreadable(o.reference_source or "the .sha256 file"))
-    elif o.reference_status == "none" and not o.reference_optional:
+    elif o.reference_status == "none" and not (o.reference_optional or o.reference_off):
         out.append(m.no_server_hash(o.reference_expected, o.reference_anchor))
     if o.plaintext_zip_status == "differs":
         out.append(m.plaintext_differs_from_backup(o.plaintext_zip or "the plaintext file"))
@@ -108,6 +109,8 @@ def _summary(o: DrillOutcome) -> list[str]:
         match = "MATCHES" if not o.hash_mismatch else "DOES NOT MATCH"
         label = "fingerprint ...." if o.reference_status == "made" else "server hash ...."
         lines.append(f"  {label} {match} ({o.reference_source})")
+    elif o.reference_status == "none" and o.reference_off and not o.reference_optional:
+        lines.append("  server hash .... not checked (turned off in Settings)")
     if o.plaintext_zip_status == "matches":
         lines.append(f"  plaintext ...... {o.plaintext_zip} is identical to the backup's contents")
     if o.archive_format:

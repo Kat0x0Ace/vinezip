@@ -111,6 +111,7 @@ Exit codes: `0` pass, `1` fail, `2` couldn't start (setup problem).
 | `check` | `full`, `quick`, `ask` (asks in a terminal; runs full when nobody can answer) | `full` |
 | `key_dir` | a folder | your Downloads folder |
 | `theme` | `system`, `light`, `dark` (desktop app) | `system` |
+| `fingerprint` | `warn` (a backup without its `.sha256` gets PASS WITH WARNINGS), `off` (you don't use server fingerprints: no warning, the report notes it wasn't checked; a `.sha256` that is there is still checked) | `warn` |
 
 Settings never contain secrets - only the key *folder* is stored. Invalid values are ignored with a warning, and
 a damaged settings file never blocks a check: defaults are used and you're told what was ignored.

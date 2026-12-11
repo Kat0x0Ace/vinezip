@@ -18,6 +18,13 @@ LOG_OPTIONS = [("forever", "Forever"), ("365", "1 year"), ("90", "90 days"), ("3
                ("none", "Don't keep a log")]
 AFTER_OPTIONS = [("ask", "Ask me"), ("always", "Always delete key + verified plaintext"), ("never", "Never delete")]
 CHECK_OPTIONS = [("full", "Full test-restore"), ("quick", "Quick check"), ("ask", "Ask each time")]
+FINGERPRINT_OPTIONS = [("warn", "Warn if missing"), ("off", "I don't use one")]
+FINGERPRINT_HELP = {
+    "warn": "Recommended. A backup without its .sha256 gets PASS WITH WARNINGS, so you know the download wasn't "
+            "checked against your server.",
+    "off": "For backups made on this computer. No warning when the .sha256 is missing. If one is there it's still "
+           "checked - a mismatch still fails.",
+}
 THEME_OPTIONS = [("system", "Match system"), ("light", "Light"), ("dark", "Dark")]
 
 AFTER_HELP = {
@@ -154,6 +161,11 @@ class SettingsScreen(QWidget):
         card, v, _ = _card("Default check for .age files")
         v.addWidget(label(CHECK_HELP[s.check], "Help", wrap=True))
         v.addWidget(self._picker("check", CHECK_OPTIONS, s.check, "Default check"))
+        self.body.addWidget(card)
+
+        card, v, _ = _card("Server fingerprint (.sha256)")
+        v.addWidget(label(FINGERPRINT_HELP[s.fingerprint], "Help", wrap=True))
+        v.addWidget(self._picker("fingerprint", FINGERPRINT_OPTIONS, s.fingerprint, "Server fingerprint"))
         self.body.addWidget(card)
 
         card, v, _ = _card("Where to look for key.txt")

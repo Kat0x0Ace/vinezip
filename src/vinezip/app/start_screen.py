@@ -356,7 +356,8 @@ class StartScreen(QWidget):
         row.meta.addWidget(label(" · ".join(details), "Mute", wrap=True))
         if not problem:
             row.meta.addSpacing(2)
-            row.meta.addWidget(FlowRow(self._tags(p, extracting=self.state.action == sm.RESTORE)))
+            row.meta.addWidget(FlowRow(self._tags(p, extracting=self.state.action == sm.RESTORE,
+                                                       fingerprint_off=self.settings.fingerprint_off)))
         else:
             row.meta.addSpacing(8)
             row.meta.addWidget(label(problem.title, "ProblemTitle", wrap=True))
@@ -372,6 +373,8 @@ class StartScreen(QWidget):
 
     def _wants_hint(self, p: sm.Picked) -> bool:
         if p.kind not in ("age", "plain") or p.sidecar != "none" or p.path in self._hint_dismissed:
+            return False
+        if self.settings.fingerprint_off:  # Settings: "I don't use one"
             return False
         return not (p.kind == "plain" and self.state.action == sm.RESTORE)  # extracting a plain zip: optional
 
@@ -389,7 +392,7 @@ class StartScreen(QWidget):
         return hint
 
     @staticmethod
-    def _tags(p: sm.Picked, extracting: bool = False) -> list[Tag]:
+    def _tags(p: sm.Picked, extracting: bool = False, fingerprint_off: bool = False) -> list[Tag]:
         if p.kind == "folder":
             return [Tag(f"folder · becomes {p.output.name if p.output else 'an .age file'}"),
                     Tag("fingerprint taken while encrypting", "good")]
@@ -399,7 +402,7 @@ class StartScreen(QWidget):
             return [*tags, Tag("no fingerprint file")]
         tags.append({"found": Tag("server fingerprint found", "good"),
                      "unreadable": Tag("fingerprint file unreadable", "warn")}.get(p.sidecar)
-                    or Tag("no server fingerprint", "warn"))
+                    or Tag("no server fingerprint", None if fingerprint_off else "warn"))
         return tags
 
     def _render_folder(self) -> None:

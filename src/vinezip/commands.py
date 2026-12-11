@@ -102,7 +102,7 @@ def cmd_verify(args: argparse.Namespace) -> int:
         return setup_failed(problem)  # before asking "full or quick?" about a file that can't be checked
     quick = _resolve_quick(args)
     return _finish(args, api.verify(age_file, key, quick=quick, expect_sha256=args.expect_sha256,
-                                    progress=_terminal_progress()))
+                                    progress=_terminal_progress(), fingerprint_off=args.settings.fingerprint_off))
 
 
 def cmd_restore(args: argparse.Namespace) -> int:
@@ -110,14 +110,14 @@ def cmd_restore(args: argparse.Namespace) -> int:
     source, key, to = Path(args.backup).expanduser(), _key_path(args), Path(args.to).expanduser()
     print(f"Extracting {source.name} into {to}", flush=True)
     return _finish(args, api.extract(source, to, key, expect_sha256=args.expect_sha256,
-                                     progress=_terminal_progress()))
+                                     progress=_terminal_progress(), fingerprint_off=args.settings.fingerprint_off))
 
 
 def cmd_encrypt(args: argparse.Namespace) -> int:
     src, key = Path(args.source).expanduser(), _key_path(args)
     output = Path(args.output).expanduser() if args.output else None
     return _finish(args, api.encrypt(src, key, output=output, expect_sha256=args.expect_sha256,
-                                     progress=_terminal_progress()))
+                                     progress=_terminal_progress(), fingerprint_off=args.settings.fingerprint_off))
 
 
 # ---------- settings ----------

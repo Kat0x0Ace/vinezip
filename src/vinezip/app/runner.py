@@ -16,14 +16,15 @@ THROTTLE_SECONDS = 0.05   # at most ~20 progress updates a second reach the wind
 MAX_AGE_MESSAGES = 8192   # bytes of age's own messages kept for "Copy details"
 
 
-def call_for(s: sm.StartState, progress: Progress) -> api.RunResult:
-    """The engine call a ready Start screen asks for."""
+def call_for(s: sm.StartState, progress: Progress, fingerprint_off: bool = False) -> api.RunResult:
+    """The engine call a ready Start screen asks for. fingerprint_off = the Settings choice "I don't use one"."""
     path = s.picked.path
     if s.action == sm.ENCRYPT:
-        return api.encrypt(path, s.key, progress=progress)
+        return api.encrypt(path, s.key, progress=progress, fingerprint_off=fingerprint_off)
     if s.action == sm.RESTORE:  # "Extract + verify": an .age file is decrypted first, a plain archive isn't
-        return api.extract(path, s.restore_to, s.key or Path("key.txt"), progress=progress)
-    return api.verify(path, s.key, quick=bool(s.quick), progress=progress)
+        return api.extract(path, s.restore_to, s.key or Path("key.txt"), progress=progress,
+                           fingerprint_off=fingerprint_off)
+    return api.verify(path, s.key, quick=bool(s.quick), progress=progress, fingerprint_off=fingerprint_off)
 
 
 class RunThread(QThread):
@@ -33,9 +34,10 @@ class RunThread(QThread):
     done = Signal(object, str)     # RunResult, age's own messages
     crashed = Signal(str)          # a bug: short description (never a traceback in the window)
 
-    def __init__(self, state: sm.StartState, parent=None):
+    def __init__(self, state: sm.StartState, parent=None, fingerprint_off: bool = False):
         super().__init__(parent)
         self.state = state
+        self.fingerprint_off = fingerprint_off
         self._last = 0.0
         self._stderr = tempfile.TemporaryFile()  # anonymous: deleted automatically when closed
         self.progress = Progress(on_step=self._on_step, on_files=self._on_files, on_data=self._on_data,
@@ -77,7 +79,7 @@ class RunThread(QThread):
 
     def run(self) -> None:
         try:
-            res = call_for(self.state, self.progress)
+            res = call_for(self.state, self.progress, self.fingerprint_off)
         except Exception as e:  # noqa: BLE001 - last resort, same as the command line's
             self._age_messages()
             self.crashed.emit(f"{type(e).__name__}: {e}")
