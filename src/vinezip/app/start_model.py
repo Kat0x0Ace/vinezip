@@ -9,6 +9,7 @@ from pathlib import Path
 from .. import api
 from ..archive import detect_format
 from ..decrypt import find_reference_hash, looks_like_age_file
+from ..names import TopLevel
 
 ENCRYPT, VERIFY, RESTORE = "encrypt", "verify", "restore"  # RESTORE is shown as "Extract + verify"
 ACTIONS = (ENCRYPT, VERIFY, RESTORE)
@@ -25,6 +26,7 @@ class Picked:
     sidecar: str = "none"         # server fingerprint: "found" / "unreadable" / "none"
     output: Path | None = None    # where encrypting would write the .age
     output_exists: bool = False
+    top: TopLevel | None = None   # unencrypted archives: what's at the top (None = couldn't tell cheaply)
 
     @property
     def name(self) -> str:
@@ -61,7 +63,8 @@ def inspect(path: Path) -> Picked:
         return Picked(path, "unknown", size=size)
     out = path.with_name(path.name + ".age")
     ref = find_reference_hash(out)  # the sidecar is named after the archive: backup.zip.sha256
-    return Picked(path, "plain", fmt, size, sidecar=ref.status, output=out, output_exists=out.exists())
+    return Picked(path, "plain", fmt, size, sidecar=ref.status, output=out, output_exists=out.exists(),
+                  top=api.archive_top(path))
 
 
 def scan_folder(picked: Picked, limit: int = 1_000_000) -> Picked:
@@ -122,9 +125,29 @@ def card_text(action: str, p: Picked | None) -> tuple[str, str]:
                                           "is decrypted with your key first.")
 
 
-def suggested_folder(p: Picked) -> Path:
-    """A new folder next to the file, named after it without its extensions (backup.tar.gz.age -> backup).
+def _unused(base: Path, taken) -> Path:
+    """base, or "base (2)", "base (3)"... - the first one `taken` says is free."""
+    candidate, n = base, 2
+    while taken(candidate):
+        candidate, n = base.with_name(f"{base.name} ({n})"), n + 1
+    return candidate
+
+
+def into_folder(p: Picked, parent: Path) -> Path | None:
+    """An archive with everything inside one folder can go straight into `parent` (like Downloads): returns the
+    one new folder that creates - named after the archive's folder, or "name (2)" if that's taken. None when the
+    archive has loose items at the top (they'd scatter across `parent`) or its contents aren't known."""
+    if not (p.top and p.top.folder):
+        return None
+    return _unused(parent / p.top.folder, lambda c: c.exists())
+
+
+def suggested_folder(p: Picked) -> tuple[Path, bool]:
+    """(folder, into_top). An archive with one top folder goes next to the file the way Explorer would put it;
+    anything else gets a new folder named after the file without its extensions (backup.tar.gz.age -> backup).
     Never one that already has something in it."""
+    if into := into_folder(p, p.path.parent):
+        return into, True
     name = p.path.name
     if name.lower().endswith(".age"):
         name = name[:-4]
@@ -132,11 +155,7 @@ def suggested_folder(p: Picked) -> Path:
         if name.lower().endswith(suffix):
             name = name[: -len(suffix)]
             break
-    base = p.path.parent / (name or "extracted")
-    candidate, n = base, 2
-    while api.check_empty_folder(str(candidate)):
-        candidate, n = base.with_name(f"{base.name} ({n})"), n + 1
-    return candidate
+    return _unused(p.path.parent / (name or "extracted"), lambda c: api.check_empty_folder(str(c))), False
 
 
 @dataclass(frozen=True)
@@ -165,6 +184,7 @@ class StartState:
     quick: bool | None = None          # verify only; None = "ask each time" and not chosen yet
     restore_to: Path | None = None
     restore_problem: str | None = None  # e.g. the folder isn't empty
+    into_top: bool = False             # restore_to is a new folder for the archive's one top folder (see api)
     key: Path | None = None
     key_found: bool = False
 
@@ -176,7 +196,8 @@ class StartState:
 def pick(state: StartState, p: Picked | None, default_check: str) -> StartState:
     """A new file or folder: nothing is auto-selected (the person chooses; we only mark a suggestion)."""
     quick = None if default_check == "ask" else default_check == "quick"
-    return replace(state, picked=p, action=None, quick=quick, restore_to=None, restore_problem=None)
+    return replace(state, picked=p, action=None, quick=quick, restore_to=None, restore_problem=None,
+                   into_top=False)
 
 
 def choose_action(state: StartState, action: str) -> StartState:
@@ -184,7 +205,8 @@ def choose_action(state: StartState, action: str) -> StartState:
     if not ok:
         return state
     if action == RESTORE and not state.restore_to:  # suggest a new folder next to the file; Change… to pick another
-        return replace(state, action=action, restore_to=suggested_folder(state.picked), restore_problem=None)
+        folder, into = suggested_folder(state.picked)
+        return replace(state, action=action, restore_to=folder, into_top=into, restore_problem=None)
     return replace(state, action=action)
 
 
@@ -194,8 +216,12 @@ def needs_key(state: StartState) -> bool:
 
 
 def choose_restore_folder(state: StartState, folder: Path | None) -> StartState:
+    """A new or empty folder is used as it is. A folder with things in it (like Downloads) works only for an
+    archive with one top folder: that adds one new folder there and touches nothing else."""
     problem = api.check_empty_folder(str(folder)) if folder else None
-    return replace(state, restore_to=None if problem else folder,
+    if problem and state.picked and (into := into_folder(state.picked, folder)):
+        return replace(state, restore_to=into, into_top=True, restore_problem=None)
+    return replace(state, restore_to=None if problem else folder, into_top=False,
                    restore_problem=f"{folder} isn't empty. Choose a new or empty folder." if problem else None)
 
 

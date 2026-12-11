@@ -13,6 +13,7 @@ from PySide6.QtWidgets import QFrame, QHBoxLayout, QPlainTextEdit, QScrollArea, 
 from .. import api
 from ..settings import Settings
 from . import result_model as rv
+from .cleanup_offer import CleanupOffer
 from .hint import FingerprintHint
 from .widgets import Disclosure, FileIcon, MoreBelow, PillDot, button, clear_layout, label, set_prop
 
@@ -109,6 +110,7 @@ class ResultScreen(QWidget):
         clear_layout(self.body)
         clear_layout(self.foot)
         self.fix_box: FingerprintHint | None = None  # set by _verdict when a fingerprint is missing
+        self.cleanup_offer: CleanupOffer | None = None
         self.verdict = self._verdict(v)
         self.body.addWidget(self.verdict)
         for c in v.cards:
@@ -116,6 +118,8 @@ class ResultScreen(QWidget):
         if v.restored_to:
             card, cv = _card("Extracted to")
             cv.addWidget(label(str(v.restored_to), "MonoInk", path=True))
+            if v.restored_note:
+                cv.addWidget(label(v.restored_note, "Mute", wrap=True))
             b = button("Open folder")
             b.clicked.connect(lambda: open_folder(v.restored_to))
             cv.addLayout(self._row([b]))
@@ -307,7 +311,7 @@ class ResultScreen(QWidget):
         items = api.cleanup_items(res)
         if items and settings.after_pass != "never":
             zip_too = any(i.path != res.key for i in items)
-            num, body = self._step(cv, "Delete the key and the unencrypted zip" if zip_too else "Delete the key")
+            num, body = self._step(cv, "Delete the key and the unencrypted backup" if zip_too else "Delete the key")
             first = num  # bound now: `num` is reused for the later steps
             if self._cleanup_body(body, res, settings, items, on_done=lambda: self._tick(first)):
                 self._tick(first)
@@ -379,7 +383,7 @@ class ResultScreen(QWidget):
     def _cleanup_body(self, v: QVBoxLayout, res: api.RunResult, settings: Settings, items: list[api.CleanupItem],
                       on_done=None) -> bool:
         """The clean-up offer, laid out in `v`. Returns True when it's already done (settings: always delete);
-        `on_done` runs when the user deletes them."""
+        `on_done` runs once every file is deleted or kept."""
         names = " and ".join(i.path.name for i in items)
         passed = res.passed
         if settings.after_pass == "never":
@@ -393,28 +397,13 @@ class ResultScreen(QWidget):
         if not on_done:  # as a step in "What to do now", its title already asks and each file says why
             v.addWidget(label("Delete these now?" if passed and len(items) > 1 else "Delete the key now?" if passed
                               else "Delete the key? Anything else is kept: you need it to retry.", None, wrap=True))
-        self._list_items(v, items)
+        offer = CleanupOffer(items, res.key, primary=passed)
+        self.cleanup_offer = offer
+        v.addWidget(offer)
         if res.outcome and res.outcome.source_folder:
             v.addWidget(label("Your original folder is never offered for deletion.", "Mute", wrap=True))
-        delete = button("Delete both" if len(items) > 1 else f"Delete {items[0].path.name}",
-                        "primary-small" if passed else None)
-        keep = button("Keep them" if len(items) > 1 else "Keep it", "quiet")
-        row = self._row([delete, keep])
-        v.addLayout(row)
-
-        def do_delete() -> None:
-            clear_layout(row)
-            results = api.delete_items(items)
-            row.addWidget(self._deleted_line(results))
-            if on_done and not any(err for _, err in results):
-                on_done()
-
-        def do_keep() -> None:
-            clear_layout(row)
-            row.addWidget(label(f"Kept. Reminder: delete {names} when you're done.", "Kept", wrap=True))
-
-        delete.clicked.connect(do_delete)
-        keep.clicked.connect(do_keep)
+        if on_done:
+            offer.settled.connect(on_done)
         return False
 
     @staticmethod

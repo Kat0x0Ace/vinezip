@@ -150,3 +150,35 @@ def plan_names(entries: list[Entry]) -> NamePlan:
             why_text = ", ".join(dict.fromkeys(reasons)) or "inside a renamed folder"
             plan.renamed.append((name, "/".join(disk), why_text))
     return plan
+
+
+@dataclass(frozen=True)
+class TopLevel:
+    """What sits at the top of an archive, judged from its planned disk names."""
+
+    folder: str | None  # the one folder everything is inside, or None
+    items: int          # how many files/folders sit at the top
+
+
+def top_level(entries: list[Entry], plan: NamePlan) -> TopLevel:
+    tops: set[str] = set()
+    top_files: set[str] = set()
+    for entry, target in zip(entries, plan.targets):
+        if not target:
+            continue
+        tops.add(target[0])
+        if len(target) == 1 and not entry.is_dir:
+            top_files.add(target[0])
+    single = next(iter(tops)) if len(tops) == 1 and not top_files else None
+    return TopLevel(single, len(tops))
+
+
+def strip_top_folder(entries: list[Entry], plan: NamePlan) -> str | None:
+    """If everything is inside one top folder, drop that folder from every target, so extracting into a new
+    folder named after it gives the same layout as extracting the archive in place. Returns the folder's name,
+    or None (plan unchanged). Targets stay distinct: they all shared the same first part."""
+    top = top_level(entries, plan).folder
+    if top is None:
+        return None
+    plan.targets = [t[1:] or None if t else None for t in plan.targets]
+    return top

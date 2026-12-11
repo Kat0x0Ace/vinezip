@@ -39,6 +39,7 @@ class DrillOutcome:
     source_problems: list[tuple[str, str]] = field(default_factory=list)
     skipped_sources: list[tuple[str, str]] = field(default_factory=list)
     kept_at: str | None = None
+    stripped_top: str | None = None        # extract: the archive's one top folder, extracted as `kept_at`
     fatal: m.Problem | None = None
     cancelled: bool = False  # stopped with Cancel (the app shows its own screen for this)
     cleanup_problem: m.Problem | None = None

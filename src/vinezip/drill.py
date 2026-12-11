@@ -9,7 +9,7 @@ from . import messages as m
 from .archive import ArchiveError, open_archive
 from .decrypt import DecryptError, decrypt, find_reference_hash, sha256_file
 from .extract import check_free_space, extract_and_verify
-from .names import plan_names
+from .names import plan_names, strip_top_folder
 from .progress import CLEANUP, DECRYPT, QUICK, READ, Cancelled, Progress
 from .quick import quick_verify
 from .report import DrillOutcome
@@ -37,9 +37,10 @@ def mark_cancelled(outcome: DrillOutcome, encrypting: bool = False) -> None:
 
 
 def run(outcome: DrillOutcome, age_file: Path, key: Path | None, keep: str | None = None, quick: bool = False,
-        progress: Progress | None = None, plain: bool = False) -> None:
+        progress: Progress | None = None, plain: bool = False, strip_top: bool = False) -> None:
     """Fill `outcome`. Never raises for expected problems; the temp folder is deleted no matter what.
     `plain`: `age_file` is an unencrypted .zip / .tar.gz (extract) - read as-is, nothing is decrypted.
+    `strip_top`: when everything is inside one top folder, extract its contents straight into `keep`.
 
     Cancel wins over whatever error it caused: killing age mid-way makes the archive look truncated or the
     decryption look failed, and that must be reported as "Cancelled", not as a broken backup."""
@@ -49,7 +50,7 @@ def run(outcome: DrillOutcome, age_file: Path, key: Path | None, keep: str | Non
         if quick:
             _run_quick(outcome, age_file, key, work, progress)
         else:
-            _run_full(outcome, age_file, key, work, keep, progress, plain)
+            _run_full(outcome, age_file, key, work, keep, progress, plain, strip_top)
         progress.check()
     except BaseException as e:
         if progress.cancelled or isinstance(e, Cancelled):
@@ -71,7 +72,7 @@ def run(outcome: DrillOutcome, age_file: Path, key: Path | None, keep: str | Non
 
 
 def _run_full(outcome: DrillOutcome, age_file: Path, key: Path | None, work: str, keep: str | None,
-              progress: Progress, plain: bool = False) -> None:
+              progress: Progress, plain: bool = False, strip_top: bool = False) -> None:
     if plain:  # extract an unencrypted archive: read the user's file directly (never written to)
         decrypted = age_file
     else:
@@ -85,6 +86,8 @@ def _run_full(outcome: DrillOutcome, age_file: Path, key: Path | None, work: str
         outcome.archive_format = archive.format
         archive.verify_container()
         outcome.plan = plan_names(archive.entries)
+        if strip_top and keep:
+            outcome.stripped_top = strip_top_folder(archive.entries, outcome.plan)
         dest = keep or os.path.join(work, "restore")
         os.makedirs(dest, exist_ok=True)
         if short := check_free_space(archive.entries, dest):

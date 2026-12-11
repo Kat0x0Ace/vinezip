@@ -39,6 +39,7 @@ class ResultView:
     reasons: list[Reason] = field(default_factory=list)  # why it passed, one line each
     cards: list[Card] = field(default_factory=list)
     restored_to: Path | None = None
+    restored_note: str = ""          # e.g. "One new folder in Downloads - nothing else there was touched."
     saved: Path | None = None        # the .age this run wrote (encrypt): shown big, with where it is
     upload: list[tuple[Path, str]] = field(default_factory=list)  # (file, why) to upload next
     fix_sidecar: Path | None = None  # no server fingerprint: where the .sha256 should go...
@@ -140,6 +141,9 @@ def build(res: RunResult) -> ResultView:
                              "paths and case collisions."]))
     if restore and o.kept_at:
         v.restored_to = Path(o.kept_at)
+        if o.stripped_top:
+            parent = v.restored_to.parent
+            v.restored_note = f"One new folder in {parent.name or parent} - nothing else there was touched."
     elif res.age_file:
         if res.action == "encrypt":
             v.saved = res.age_file
@@ -167,15 +171,16 @@ def _reasons(res: RunResult) -> list[Reason]:
         files = (_files(e.files_verified) if e.files_verified == e.files_expected
                  else f"{e.files_verified:,} of {e.files_expected:,} files")
         size = f" ({fmt_bytes(e.bytes_written)})" if e.bytes_written and not e.in_place else ""
+        were = "was" if e.files_verified == 1 else "were"
         if e.in_place:
-            text = f"{files} were checked inside the backup, contents and all - nothing was extracted"
+            text = f"{files} {were} checked inside the backup, contents and all - nothing was extracted"
         elif res.action in ("restore", "extract"):
-            text = f"{files}{size} were extracted and verified against the {'archive' if plain else 'backup'}"
+            text = f"{files}{size} {were} extracted and verified against the {'archive' if plain else 'backup'}"
         elif folder:
             text = f"{files}{size} came back from the encrypted backup identical to your folder"
         else:
-            text = f"{files}{size} were restored from the encrypted backup and match, byte for byte"
-        out.append(Reason(text.replace("The 1 file were", "The 1 file was")))
+            text = f"{files}{size} {were} restored from the encrypted backup and match, byte for byte"
+        out.append(Reason(text))
     if not folder:
         if o.reference_status in ("found", "flag"):
             out.append(Reason("It matches the server's fingerprint - exactly the file the server made"

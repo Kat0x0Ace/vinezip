@@ -44,6 +44,12 @@ class FingerprintCommand(unittest.TestCase):
 
 
 class ResultModel(AgeTestCase, unittest.TestCase):
+    def test_one_file_reads_was_even_with_its_size(self):
+        from vinezip.app import result_model as rv
+        src = make_zip(self.root / "one.zip", [("a.txt", b"a" * 2000)])
+        v = rv.build(api.extract(src, self.root / "out", self.key))
+        self.assertRegex(v.reasons[0].text, r"^The 1 file \(.+\) was extracted")
+
     def test_encrypt_with_fingerprint_says_why_and_shows_the_saved_file(self):
         from vinezip.app import result_model as rv
         src = make_zip(self.root / "b.zip", ENTRIES)
@@ -151,7 +157,7 @@ class InTheApp(AgeTestCase, unittest.TestCase):
         texts = [lb.text() for lb in rs.findChildren(QLabel)]
         self.assertIn("YOUR ENCRYPTED BACKUP", texts)
         titles = [lb.text() for lb in rs.findChildren(QLabel) if lb.objectName() == "StepTitle"]
-        self.assertEqual(titles, ["Delete the key and the unencrypted zip",
+        self.assertEqual(titles, ["Delete the key and the unencrypted backup",
                                   "Upload the .age and its fingerprint to your cloud storage", "Then you're done"])
         self.assertEqual([n.property("state") for n in rs.steps], ["now", "todo", "todo"])
         cards = [lb.text() for lb in rs.findChildren(QLabel) if lb.objectName() == "CardTitle"]

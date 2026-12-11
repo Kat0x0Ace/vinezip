@@ -112,6 +112,7 @@ QPushButton[kind="primary"]:disabled {{ background: {tint('vine', 0.35)}; color:
                                         border-color: {tint('vine', 0.35)}; }}
 QPushButton[kind="quiet"] {{ background: transparent; border-color: transparent; color: {c['mute']}; font-weight: 500; }}
 QPushButton[kind="quiet"]:hover {{ color: {c['ink']}; border-color: {c['line']}; }}
+QPushButton[kind="small"] {{ padding: 3px 10px; font-size: 12.5px; border-radius: 8px; }}
 
 /* drop zone */
 #Drop {{ background: {mix(c['surface2'], c['surface'], 0.6)}; border: 2px dashed {c['line2']}; border-radius: 14px; }}

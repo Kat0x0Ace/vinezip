@@ -17,15 +17,17 @@ from pathlib import Path
 
 from . import drill, history
 from . import messages as m
-from .archive import detect_format
+from .archive import ArchiveError, detect_format, open_archive
 from .decrypt import SHA256_RE, find_age, looks_like_age_file, sha256_file
 from .encrypt import EncryptError, KeyFileError, derive_recipients, encrypt_file, encrypt_folder, find_age_keygen
+from .names import TopLevel, plan_names, top_level
 from .progress import COMPARE, ENCRYPT, Cancelled, Progress
 from .report import FAIL, DrillOutcome, verdict
 from .settings import Settings
 from .tempfiles import remove_stale_tempdirs
 
 EXIT_OK, EXIT_FAIL, EXIT_SETUP = 0, 1, 2
+TOP_LOOKUP_MAX_TAR_GZ = 100 * 1024 * 1024  # a .tar.gz listing reads the whole stream: only for small ones
 
 
 @dataclass
@@ -165,11 +167,29 @@ def restore(age_file: Path, key: Path, to: Path, *, expect_sha256: str | None = 
     return res
 
 
+def archive_top(source: Path) -> TopLevel | None:
+    """What's at the top of an unencrypted .zip / .tar.gz, for choosing where to extract it. None when it
+    can't be told cheaply (an .age, a large .tar.gz, an unreadable file). Only reads the listing."""
+    try:
+        fmt = detect_format(source)
+        if fmt is None or (fmt == "tar.gz" and source.stat().st_size > TOP_LOOKUP_MAX_TAR_GZ):
+            return None
+        archive = open_archive(source)
+    except (OSError, ArchiveError):
+        return None
+    try:
+        return top_level(archive.entries, plan_names(archive.entries))
+    finally:
+        archive.close()
+
+
 def extract(source: Path, to: Path, key: Path, *, expect_sha256: str | None = None,
-            progress: Progress | None = None, fingerprint_off: bool = False) -> RunResult:
+            progress: Progress | None = None, fingerprint_off: bool = False, into_top: bool = False) -> RunResult:
     """Extract + verify into a new or empty folder. An .age backup is decrypted with `key` first (same as
     restore()); an unencrypted .zip / .tar.gz is read as-is and `key` is ignored. Either way every file is re-read
-    from disk and verified, and a server fingerprint is compared when one sits next to the file."""
+    from disk and verified, and a server fingerprint is compared when one sits next to the file.
+    `into_top` (unencrypted archives): `to` is a new folder named after the archive's one top folder, so that
+    folder's contents go straight into it - the same layout as extracting the archive where `to` sits."""
     if source.is_file() and looks_like_age_file(source):
         return restore(source, key, to, expect_sha256=expect_sha256, progress=progress,
                        fingerprint_off=fingerprint_off)
@@ -184,7 +204,7 @@ def extract(source: Path, to: Path, key: Path, *, expect_sha256: str | None = No
     res.outcome = _new_outcome(source.name, "extract")
     res.outcome.reference_optional = True  # a plain archive often has no server fingerprint - that's fine
     drill.set_reference(res.outcome, source, expect_sha256)
-    drill.run(res.outcome, source, None, keep=str(to), progress=progress, plain=True)
+    drill.run(res.outcome, source, None, keep=str(to), progress=progress, plain=True, strip_top=into_top)
     if res.outcome.fatal:
         res.outcome.notes.append(f"extract didn't finish - {to} may hold a partial extract")
     return res

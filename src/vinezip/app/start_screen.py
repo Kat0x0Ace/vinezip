@@ -3,6 +3,7 @@ All decisions come from start_model; this file only draws them and turns clicks 
 from __future__ import annotations
 
 import html
+import os
 
 from dataclasses import replace
 from pathlib import Path
@@ -398,8 +399,8 @@ class StartScreen(QWidget):
                     Tag("fingerprint taken while encrypting", "good")]
         tags = [Tag(f"encrypted · {p.fmt}" if p.fmt else "encrypted", "lock") if p.kind == "age"
                 else Tag(f"not encrypted · {p.fmt}")]
-        if extracting and p.kind == "plain" and p.sidecar == "none":  # optional here: not a warning
-            return [*tags, Tag("no fingerprint file")]
+        if extracting and p.kind == "plain" and p.sidecar == "none":  # optional here: nothing worth saying
+            return tags
         tags.append({"found": Tag("server fingerprint found", "good"),
                      "unreadable": Tag("fingerprint file unreadable", "warn")}.get(p.sidecar)
                     or Tag("no server fingerprint", None if fingerprint_off else "warn"))
@@ -409,15 +410,36 @@ class StartScreen(QWidget):
         clear_layout(self.folder_slot)
         s = self.state
         row = Row(GlyphIcon("folder"), bad=bool(s.restore_problem))
-        row.meta.addWidget(label(str(s.restore_to) if s.restore_to else "No folder chosen", "FileName", path=True))
-        row.meta.addWidget(label(s.restore_problem or "A new or empty folder: vinezip never extracts on top of "
-                                 "other files.",
-                                 "ProblemTitle" if s.restore_problem else "Mute", wrap=True,
+        shown, note, tree = self._folder_text(s)
+        row.meta.addWidget(label(shown, "FileName", path=True))
+        row.meta.addWidget(label(note, "ProblemTitle" if s.restore_problem else "Mute", wrap=True,
                                  path=bool(s.restore_problem)))
+        if tree:
+            row.meta.addWidget(label(tree, "Mono", wrap=True))
         b = button("Choose folder…")
         b.clicked.connect(self._browse_restore_folder)
         row.add_button(b)
         self.folder_slot.addWidget(row)
+
+    @staticmethod
+    def _folder_text(s: sm.StartState) -> tuple[str, str, str]:
+        """(folder shown, what will happen there, a small picture of the new folder or "")."""
+        if s.restore_problem or not s.restore_to:
+            return (str(s.restore_to) if s.restore_to else "No folder chosen",
+                    s.restore_problem or "A new or empty folder: vinezip never extracts on top of other files.", "")
+        to, top = s.restore_to, s.picked.top if s.picked else None
+        parent = to.parent.name or str(to.parent)
+        if s.into_top and top and to.name == top.folder:
+            return (str(to.parent), f"Creates one new folder here: {to.name}. Nothing else in {parent} is touched.",
+                    f"{parent}{os.sep}\n  └ {to.name}{os.sep}   ← new")
+        if s.into_top and top:
+            return (str(to), f'"{top.folder}" already exists in {parent}, so vinezip uses a new folder instead - '
+                             "it never extracts on top of other files.", "")
+        if top and top.items > 1:
+            what = s.picked.fmt or "archive"
+            return (str(to), f"This {what} has {top.items} loose items at the top, so they go into their own new "
+                             f"folder instead of scattering across {parent}.", "")
+        return str(to), "A new or empty folder: vinezip never extracts on top of other files.", ""
 
     def _render_key(self) -> None:
         clear_layout(self.key_slot)
