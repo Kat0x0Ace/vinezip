@@ -1,4 +1,4 @@
-"""Turn a run's findings into a PASS / PASS WITH WARNINGS / FAIL verdict, a summary,
+"""Turn a run's findings into a PASS / PASS WITH WARNINGS / FAIL (or THREAT FOUND) verdict, a summary,
 and a "what to do next" section."""
 from __future__ import annotations
 
@@ -11,6 +11,8 @@ from .safety import SafetyReport
 
 MAX_LISTED = 10
 PASS, WARN, FAIL = "PASS", "PASS WITH WARNINGS", "FAIL"
+THREAT = "THREAT FOUND"  # Windows Defender recognised malware in an unzipped archive: a failure, said plainly
+FAILED = (FAIL, THREAT)
 TITLES = {"verify": "RESTORE DRILL", "encrypt": "ENCRYPT + VERIFY", "restore": "EXTRACT + VERIFY",
           "extract": "EXTRACT + VERIFY"}
 KEEPS_FILES = ("restore", "extract")  # actions that leave the files in a folder the user chose
@@ -66,6 +68,8 @@ def failures(o: DrillOutcome) -> list[m.Problem]:
         out.append(m.restore_differs_from_original(len(o.source_problems)))
     if o.cleanup_problem:
         out.append(o.cleanup_problem)
+    if o.safety and o.safety.threats:
+        out.insert(0, m.malware_found(o.safety.threats))
     return out
 
 
@@ -79,12 +83,14 @@ def warnings(o: DrillOutcome) -> list[m.Problem]:
         out.append(m.plaintext_differs_from_backup(o.plaintext_zip or "the plaintext file"))
     if o.skipped_sources:
         out.append(m.files_not_backed_up(len(o.skipped_sources)))
-    if o.safety and o.safety.flags:
+    if o.safety and o.safety.flags and not o.safety.threats:
         out.append(m.safety_flags(o.safety.headline()))
     return out
 
 
 def verdict(o: DrillOutcome) -> str:
+    if o.safety and o.safety.threats:
+        return THREAT
     if failures(o):
         return FAIL
     if warnings(o) or (o.plan and (o.plan.renamed or o.plan.legacy_encoding or o.plan.skipped_links)):
@@ -165,7 +171,7 @@ def _summary(o: DrillOutcome) -> list[str]:
 
 
 def _safety_lines(s: SafetyReport) -> list[str]:
-    marks = {"ok": "ok", "warn": "!!", "na": "--"}
+    marks = {"ok": "ok", "warn": "!!", "na": "--", "bad": "XX"}
     if s.flags:
         lines = _listing(f"SAFETY CHECK - {s.headline()}", [f"{f.title}. {f.detail}" for f in s.flags])
     else:
@@ -189,7 +195,7 @@ def render(o: DrillOutcome) -> str:
     lines += _summary(o)
 
     lines += ["", "WHAT TO DO NEXT"]
-    if v == FAIL:
+    if v in FAILED:
         lines += [m.render(p) for p in failures(o)]
     else:
         lines += [m.render(p) for p in warnings(o)]

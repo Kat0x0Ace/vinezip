@@ -11,6 +11,8 @@ from .archive import ArchiveError, open_archive
 from .decrypt import DecryptError, decrypt, find_reference_hash, sha256_file
 from .extract import check_free_space, extract_and_verify
 from .names import plan_names, strip_top_folder
+from .peek import is_bomb
+from .safety import human_size
 from .progress import CLEANUP, DECRYPT, QUICK, READ, SAFETY, Cancelled, Progress
 from .quick import quick_verify
 from .report import DrillOutcome
@@ -89,6 +91,12 @@ def _run_full(outcome: DrillOutcome, age_file: Path, key: Path | None, work: str
         outcome.plan = plan_names(archive.entries)
         if strip_top and keep:
             outcome.stripped_top = strip_top_folder(archive.entries, outcome.plan)
+        if plain:  # the look-inside before Unzip skips big .tar.gz files; this one runs on every plain archive
+            packed = age_file.stat().st_size
+            unpacked = sum(e.size for e, t in zip(archive.entries, outcome.plan.targets) if t and e.kind == "file")
+            if is_bomb(packed, unpacked):
+                outcome.fatal = m.zip_bomb(human_size(packed), human_size(unpacked))
+                return
         dest = keep or os.path.join(work, "restore")
         os.makedirs(dest, exist_ok=True)
         if short := check_free_space(archive.entries, dest):

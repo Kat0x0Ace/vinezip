@@ -15,7 +15,7 @@ from ..settings import Settings
 from . import result_model as rv
 from .cleanup_offer import CleanupOffer
 from .hint import FingerprintHint
-from .safety_card import SafetyCard
+from .safety_card import SafetyCard, ThreatActions
 from .widgets import Disclosure, FileIcon, MoreBelow, PillDot, button, clear_layout, label, set_prop
 
 BADGES = {rv.PASS_KIND: "✓", rv.WARN_KIND: "!", rv.FAIL_KIND: "✕", rv.CANCEL_KIND: "■"}
@@ -116,12 +116,16 @@ class ResultScreen(QWidget):
         self.cleanup_offer: CleanupOffer | None = None
         self.verdict = self._verdict(v)
         self.body.addWidget(self.verdict)
+        threat = v.word == rv.THREAT
+        if threat:  # what to do (delete everything) comes before the details
+            for c in v.cards:
+                self.body.addWidget(self._info_card(c))
         self.safety_card: SafetyCard | None = None
         if v.safety:  # unzipped a plain archive: what the Safety check found, right under the verdict
             self.safety_card = SafetyCard(v.safety, self._safety_open)
             self.safety_card.toggled.connect(self._remember_safety)
             self.body.addWidget(self.safety_card)
-        for c in v.cards:
+        for c in ([] if threat else v.cards):
             self.body.addWidget(self._info_card(c))
         if v.restored_to:
             card, cv = _card("Extracted to")
@@ -276,6 +280,10 @@ class ResultScreen(QWidget):
         if c.note:
             v.addSpacing(4)
             v.addWidget(label(c.note, "Mute", wrap=True))
+        if c.threat_actions and self.view and self.view.safety:
+            v.addSpacing(6)
+            self.threat_actions = ThreatActions(self.view.safety)
+            v.addWidget(self.threat_actions)
         return card
 
     def _report(self) -> QWidget:
@@ -458,7 +466,7 @@ class ResultScreen(QWidget):
         elif settings.log_days == 0 and v.kind != rv.CANCEL_KIND:
             self.foot.addWidget(label("Not logged: the log is off in Settings", "Offline"))
         self.foot.addStretch(1)
-        if v.word == rv.REFUSED_WORD:
+        if v.word in (rv.REFUSED_WORD, rv.THREAT):  # trying again won't help
             other = button("Choose another file", "primary")
             other.clicked.connect(self.back_to_start)
             self.foot.addWidget(other)

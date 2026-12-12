@@ -18,6 +18,7 @@ from .progress import EXTRACT, VERIFY, Progress
 
 WINDOWS_MAX_PATH = 260
 CHUNK = 1 << 20
+VIRUS_ERRORS = (225, 226)  # Windows: "contains a virus" / "potentially unwanted software" - Defender blocked it
 READ_ERRORS = (OSError, zipfile.BadZipFile, tarfile.TarError, gzip.BadGzipFile, zlib.error, EOFError)
 
 
@@ -44,6 +45,13 @@ def os_path(path: str) -> str:
     if path.startswith("\\\\"):  # network share
         return "\\\\?\\UNC\\" + path[2:]
     return "\\\\?\\" + path
+
+
+def os_problem(e: OSError, what: str) -> str:
+    """Describe an OS error for the report; Windows Defender blocking a file is said plainly."""
+    if getattr(e, "winerror", None) in VIRUS_ERRORS:
+        return "Windows Defender blocked this file as malware"
+    return f"{what}: {e.strerror or e}"
 
 
 def check_free_space(entries: list[Entry], dest: str) -> tuple[int, int] | None:
@@ -86,7 +94,7 @@ def copy_and_check(stream, entry: Entry, out=None) -> tuple[str, int] | str:
     except zipfile.BadZipFile as e:
         return f"archive checksum failed: {e}"
     except OSError as e:
-        return f"read failed: {e.strerror or e}"
+        return os_problem(e, "read failed")
     if size != entry.size:
         return f"size mismatch: archive says {entry.size:,} bytes, got {size:,}"
     if entry.crc is not None and crc != entry.crc:
@@ -151,7 +159,7 @@ def extract_and_verify(archive: ZipArchive | TarGzArchive, plan: NamePlan, dest:
                 result.problems.append((entry.name, "file on disk differs from what was extracted"))
                 continue
         except OSError as e:
-            result.problems.append((entry.name, f"could not re-read from disk: {e.strerror}"))
+            result.problems.append((entry.name, os_problem(e, "could not re-read from disk")))
             continue
         result.files_verified += 1
         result.digests[entry.name] = digest
@@ -173,7 +181,7 @@ def _write_one(stream, entry: Entry, full: str) -> tuple[str, int] | str:
         return "target already exists - would have overwritten another file"
     except OSError as e:
         stream.close()
-        return f"extract failed: {e.strerror or e}"
+        return os_problem(e, "extract failed")
     with out:
         return copy_and_check(stream, entry, out)
 

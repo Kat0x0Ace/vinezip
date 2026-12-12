@@ -47,12 +47,18 @@ class Peek:
 
     @property
     def bomb(self) -> bool:
-        return self.unpacked > BOMB_MIN_BYTES and self.unpacked > BOMB_RATIO * max(self.packed, 1)
+        return is_bomb(self.packed, self.unpacked)
 
     @property
     def findings(self) -> int:
         """How many things need a look (each one is a line on screen)."""
         return len(self.escapes) + len(self.links) + len(self.risky) + int(self.bomb)
+
+
+def is_bomb(packed: int, unpacked: int) -> bool:
+    """Sizes come from the archive's own listing. They can't undersell: zip and tar never hand out more bytes
+    than an entry declares (vinezip checks every size), so a bomb has to declare its real size to work."""
+    return unpacked > BOMB_MIN_BYTES and unpacked > BOMB_RATIO * max(packed, 1)
 
 
 def _ext(name: str) -> str:

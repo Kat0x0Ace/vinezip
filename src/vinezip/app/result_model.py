@@ -8,7 +8,7 @@ from pathlib import Path
 
 from .. import messages as m
 from ..api import RunResult
-from ..report import FAIL, MAX_LISTED, PASS, failures, render, warnings
+from ..report import FAIL, MAX_LISTED, PASS, THREAT, failures, render, warnings
 from ..safety import SafetyReport
 from . import fingerprint
 from .start_model import fmt_bytes
@@ -31,6 +31,7 @@ class Card:
     steps: list[str] = field(default_factory=list)   # numbered "what to do"
     items: list[str] = field(default_factory=list)   # monospace list (file names, renames)
     note: str = ""
+    threat_actions: bool = False  # Defender found malware: offer to delete the folder + archive
 
 
 @dataclass
@@ -83,18 +84,27 @@ def build(res: RunResult) -> ResultView:
         v.report = render(o) if o else m.render(res.stopped) if res.stopped else ""
         return v
 
+    bomb = res.problem or (o.fatal if o else None)
+    if bomb and bomb.title == m.zip_bomb("", "").title:  # refused before anything was written
+        card = _problem_card(bomb, "problem")
+        card.note = ""  # the verdict already says nothing was written
+        return ResultView(FAIL_KIND, REFUSED_WORD, "Nothing was written.", cards=[card], report=m.render(bomb))
     if res.problem or res.stopped:
         p = res.problem or res.stopped
-        if p.title == m.zip_bomb("", "").title:  # refused before anything was written
-            card = _problem_card(p, "problem")
-            card.note = ""  # the verdict already says nothing was written
-            return ResultView(FAIL_KIND, REFUSED_WORD, "Nothing was written.", cards=[card], report=m.render(p))
         msg = ("Something went wrong during the run." if p.title == m.app_unexpected("").title
                else "vinezip couldn't start. Nothing was changed." if res.problem else "Encryption didn't finish.")
         v = ResultView(FAIL_KIND, "FAIL", msg, cards=[_problem_card(p, "problem")], report=m.render(p))
         return v
 
     verdict = res.verdict
+    if verdict == THREAT:  # the files are on disk: say so plainly, and offer to delete everything
+        v = ResultView(FAIL_KIND, THREAT, "Don't open anything from this archive.", report=render(o))
+        card = _problem_card(failures(o)[0], "problem")
+        card.threat_actions = True
+        v.cards.append(card)
+        v.safety = o.safety
+        v.restored_to = Path(o.kept_at) if o.kept_at else None
+        return v
     if verdict == FAIL:
         v = ResultView(FAIL_KIND, "FAIL", "The extract didn't complete correctly." if restore
                        else "Don't upload this backup yet.")

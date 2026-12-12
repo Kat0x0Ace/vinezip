@@ -1,5 +1,6 @@
-"""Step 2: the Safety check after unzipping a plain archive, the "downloaded" mark, and zip-bomb refusal.
-Synthetic files only: a fake program is just the few header bytes Windows looks for, never real code."""
+"""Steps 2-3: the Safety check after unzipping a plain archive, the "downloaded" mark, zip-bomb refusal and the
+Windows Defender scan. Synthetic files only: a fake program is just the few header bytes Windows looks for, never real
+code. Defender's findings are simulated; the one real-Defender test (EICAR) runs only when asked for."""
 import importlib.util
 import os
 import sys
@@ -9,9 +10,9 @@ from pathlib import Path
 from unittest import mock
 
 from helpers import AgeTestCase, dispose_window, make_zip
-from vinezip import api, mark, report
+from vinezip import api, mark, report, virus_scan
 from vinezip import safety as sf
-from vinezip.extract import os_path
+from vinezip.extract import os_path, os_problem
 
 HAVE_QT = importlib.util.find_spec("PySide6") is not None
 
@@ -68,6 +69,18 @@ class Sniffing(unittest.TestCase):
         self.assertEqual(extra("g.jpg", b"not a jpeg at all" * 10), 0)  # not really a picture: no claim
 
 
+def mark_line(s: sf.SafetyReport) -> sf.Line:
+    return next(ln for ln in s.lines if "mark" in ln.text)
+
+
+def found(*threats) -> virus_scan.ScanResult:
+    """What virus_scan.scan returns when Defender recognised these (name, [relative paths])."""
+    return virus_scan.ScanResult(virus_scan.FOUND, [virus_scan.Threat(n, tuple(p)) for n, p in threats])
+
+
+EICAR_NAME = "Virus:DOS/EICAR_Test_File"
+
+
 class SafetyAfterUnzip(AgeTestCase, unittest.TestCase):
     def unzip(self, entries, name="photos", downloaded=False):
         z = make_zip(self.root / f"{name}.zip", entries)
@@ -98,20 +111,20 @@ class SafetyAfterUnzip(AgeTestCase, unittest.TestCase):
         self.assertEqual(res.verdict, "PASS")
         s = res.outcome.safety
         self.assertEqual(s.flags, [])
-        self.assertEqual(len(s.lines), 6 + int(mark.supported()))
+        self.assertEqual(len(s.lines), 7 + int(mark.supported()))  # 6 checks, the mark, the virus scan
         self.assertTrue(all(ln.tone in (sf.OK, sf.NA) for ln in s.lines))
 
     @unittest.skipUnless(mark.supported(), "no downloaded mark on this system")
     def test_the_downloaded_mark_is_passed_on_to_every_file(self):
         res = self.unzip(CLEAN, "trip", downloaded=True)
-        self.assertEqual(res.outcome.safety.lines[-1].text, "Files keep the \"downloaded from the internet\" mark")
+        self.assertEqual(mark_line(res.outcome.safety).text, "Files keep the \"downloaded from the internet\" mark")
         for name in ("a.png", "b.jpg", "c.txt"):
             self.assertIsNotNone(mark.read_mark(str(self.root / "trip" / name)), name)
 
     @unittest.skipUnless(mark.supported(), "no downloaded mark on this system")
     def test_no_mark_on_the_archive_is_said_plainly(self):
         res = self.unzip(CLEAN, "trip")
-        self.assertEqual(res.outcome.safety.lines[-1].tone, sf.NA)
+        self.assertEqual(mark_line(res.outcome.safety).tone, sf.NA)
         self.assertIsNone(mark.read_mark(str(self.root / "trip" / "a.png")))
 
     def test_a_zip_bomb_is_refused_before_anything_is_written(self):
@@ -135,11 +148,108 @@ class SafetyAfterUnzip(AgeTestCase, unittest.TestCase):
         self.assertFalse((self.root / "photos" / "IMG_0412.jpg").exists())
         self.assertTrue((self.root / "photos" / "beach.png").exists())  # a notice isn't offered for deletion
 
+    def test_a_bomb_the_look_inside_skipped_is_still_refused(self):
+        # A .tar.gz over 100 MB isn't looked inside before Unzip: the run itself checks the sizes before writing.
+        z = make_zip(self.root / "big.zip", [("big/zeros.bin", b"\0" * 3_000_000)])
+        with mock.patch("vinezip.api.peek", return_value=None), mock.patch("vinezip.peek.BOMB_MIN_BYTES", 1_000_000):
+            res = api.extract(z, self.root / "big", None, into_top=True)
+        self.assertEqual(res.outcome.fatal.title, "Not unzipped: this is a zip bomb")
+        self.assertFalse(any((self.root / "big").rglob("*.bin")))
+
+    def test_defender_findings_are_a_threat_not_a_warning(self):
+        with mock.patch("vinezip.virus_scan.scan", return_value=found((EICAR_NAME, ["IMG_0412.jpg"]))):
+            res = self.unzip(MIXED)
+        s = res.outcome.safety
+        self.assertEqual(res.verdict, "THREAT FOUND")
+        self.assertEqual(res.exit_code, 1)
+        self.assertEqual(s.flags[0].level, sf.THREAT)
+        self.assertEqual(s.flags[0].title, f"IMG_0412.jpg: Windows Defender found {EICAR_NAME}")
+        self.assertEqual([f.path for f in s.flags].count("IMG_0412.jpg"), 1)  # the threat replaces the other flag
+        self.assertEqual(sf.deletable(s), [])  # the whole folder should go, not single files
+        self.assertEqual(s.lines[-1].text, "Windows Defender: 1 threat")
+        text = report.render(res.outcome)
+        self.assertIn("THREAT FOUND", text)
+        self.assertIn("Windows Defender found malware in this archive", text)
+        text.encode("cp1252")
+
+    def test_the_scan_line_says_what_happened(self):
+        for result, tone, start in [(virus_scan.ScanResult(virus_scan.CLEAN), sf.OK, "Windows Defender scanned"),
+                                    (virus_scan.ScanResult(virus_scan.UNAVAILABLE), sf.NA, "Windows Defender didn't"),
+                                    (virus_scan.ScanResult(virus_scan.UNSUPPORTED), sf.NA, "No virus scan")]:
+            with mock.patch("vinezip.virus_scan.scan", return_value=result):
+                res = self.unzip(CLEAN, f"trip-{result.status}")
+            self.assertEqual(res.verdict, "PASS", result.status)
+            self.assertEqual(res.outcome.safety.lines[-1].tone, tone)
+            self.assertTrue(res.outcome.safety.lines[-1].text.startswith(start), result.status)
+
+    def test_delete_folder_and_archive_removes_both_and_refuses_the_home_folder(self):
+        with mock.patch("vinezip.virus_scan.scan", return_value=found((EICAR_NAME, ["notes.txt"]))):
+            res = self.unzip(MIXED)
+        s = res.outcome.safety
+        results = dict(sf.delete_folder_and_archive(s))
+        self.assertEqual(set(results.values()), {None})
+        self.assertFalse((self.root / "photos").exists())
+        self.assertFalse((self.root / "photos.zip").exists())
+        home = sf.SafetyReport(folder=str(Path.home()))
+        self.assertIn("won't delete", sf.delete_folder_and_archive(home)[0][1])
+        self.assertTrue(Path.home().is_dir())
+
+    def test_defender_blocking_a_file_mid_unzip_is_said_plainly(self):
+        blocked = OSError(22, "Operation did not complete successfully because the file contains a virus")
+        blocked.winerror = 225
+        self.assertEqual(os_problem(blocked, "read failed"), "Windows Defender blocked this file as malware")
+        self.assertEqual(os_problem(OSError(13, "Permission denied"), "read failed"), "read failed: Permission denied")
+
     def test_cli_extract_prints_the_safety_check(self):
         z = make_zip(self.root / "photos.zip", MIXED)
         code, text = self.run_cli("extract", str(z), "--to", str(self.root / "out"))
         self.assertEqual(code, 0)
         self.assertIn("SAFETY CHECK", text)
+
+
+class DefenderReport(unittest.TestCase):
+    """Reading MpCmdRun's report: paths in the "ANSI" code page, "?" for characters it couldn't print."""
+
+    def test_threats_and_their_files_are_matched_back_to_real_names(self):
+        import shutil
+        import tempfile
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d)
+        os.makedirs(os.path.join(d, "sub"))
+        for name in ("plain.txt", "日本 файл.txt", os.path.join("sub", "fotó.txt"), "ok.txt"):
+            Path(d, name).write_bytes(b"x")
+        text = "\n".join([
+            "Scan starting...", "<===========================LIST OF DETECTED THREATS==========================>",
+            "----------------------------- Threat information ------------------------------",
+            f"Threat                  : {EICAR_NAME}", "Resources               : 3 total",
+            f"    file                : {os.path.join(d, '?? ????.txt')}",
+            f"    file                : {os.path.join(d, 'PLAIN.txt')}",
+            f"    file                : {os.path.join(d, 'sub', 'fotó.txt')}",
+            "-------------------------------------------------------------------------------",
+            "----------------------------- Threat information ------------------------------",
+            "Threat                  : Trojan:Win32/Example", "Resources               : 1 total",
+            f"    file                : {os.path.join(d, 'gone.exe')}",
+            "-------------------------------------------------------------------------------"])
+        threats = virus_scan.match_files(virus_scan.parse_threats(text, d), d)
+        self.assertEqual([t.name for t in threats], [EICAR_NAME, "Trojan:Win32/Example"])
+        self.assertEqual(sorted(threats[0].paths), ["plain.txt", "sub/fotó.txt", "日本 файл.txt"])
+        self.assertEqual(threats[1].paths, ())  # reported but not found: still counted, never guessed
+
+    @unittest.skipUnless(os.environ.get("VINEZIP_EICAR_TEST") == "1" and virus_scan.defender_path(),
+                         "set VINEZIP_EICAR_TEST=1 on Windows to scan the harmless EICAR test file with Defender")
+    def test_real_defender_finds_the_eicar_test_file(self):
+        import base64
+        import shutil
+        import tempfile
+        from vinezip.progress import Progress
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d, True)
+        Path(d, "clean.txt").write_text("hello")
+        Path(d, "eicar.com.txt").write_bytes(base64.b64decode(  # the standard antivirus test string, not malware
+            "WDVPIVAlQEFQWzRcUFpYNTQoUF4pN0NDKTd9JEVJQ0FSLVNUQU5EQVJELUFOVElWSVJVUy1URVNULUZJTEUhJEgrSCo="))
+        result = virus_scan.scan(d, Progress())
+        self.assertEqual(result.status, virus_scan.FOUND)
+        self.assertEqual(result.threats[0].paths, ("eicar.com.txt",))
 
 
 @unittest.skipUnless(HAVE_QT, "PySide6 not installed")
@@ -179,7 +289,8 @@ class SafetyCardInTheApp(AgeTestCase, unittest.TestCase):
         from vinezip.app import run_model
         self.win.start.pick_path(make_zip(self.root / "photos.zip", MIXED))
         ids = [r.id for r in run_model.plan_rows(self.win.start.state)]
-        self.assertEqual(ids[-2:], [pg.SAFETY, pg.CLEANUP])
+        scan = [pg.VIRUS] if virus_scan.defender_path() else []
+        self.assertEqual(ids[-2 - len(scan):], [pg.SAFETY, *scan, pg.CLEANUP])
 
     def test_findings_open_the_card_and_flagged_files_can_be_deleted(self):
         screen = self.unzip(MIXED, "photos")
@@ -199,6 +310,21 @@ class SafetyCardInTheApp(AgeTestCase, unittest.TestCase):
         card.toggle.click()
         screen = self.unzip(CLEAN, "trip2")
         self.assertFalse(screen.safety_card.body.isHidden())
+
+    def test_a_threat_offers_to_delete_the_folder_and_the_archive(self):
+        from PySide6.QtWidgets import QPushButton
+        with mock.patch("vinezip.virus_scan.scan", return_value=found((EICAR_NAME, ["IMG_0412.jpg"]))):
+            screen = self.unzip(MIXED, "photos")
+        self.assertEqual(screen.view.word, "THREAT FOUND")
+        self.assertIsNone(screen.safety_card.delete_button)  # not single files: everything goes
+        self.assertIn("Windows Defender found malware", screen.safety_card.toggle.text())
+        texts = [b.text() for b in screen.findChildren(QPushButton) if not b.isHidden()]
+        self.assertIn("Choose another file", texts)
+        self.assertNotIn("Try again", texts)
+        screen.threat_actions.delete()
+        self.assertEqual(screen.threat_actions.done_label.text(), "Deleted the folder and the archive.")
+        self.assertFalse((self.root / "photos").exists())
+        self.assertFalse((self.root / "photos.zip").exists())
 
     def test_a_zip_bomb_offers_another_file_not_try_again(self):
         from PySide6.QtWidgets import QPushButton

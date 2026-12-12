@@ -4,6 +4,7 @@
 - contents: a "picture" or "document" whose first bytes are a program (IMG_0412.jpg that is really an .exe)
 - pictures: data stuck after a .jpg / .png ends (the picture shows normally; something else could pull it out)
 - the "downloaded from the internet" mark is passed on to every file, so Windows / macOS still warn (mark.py)
+- Windows Defender scans the folder, report only (virus_scan.py); what it finds is a THREAT, not a warning
 
 Wording rule: say what was checked and what was found. These checks catch known tricks; they can't prove a file
 is harmless, and every screen says so. No Qt here: the command line and the app show the same report.
@@ -14,11 +15,13 @@ import os
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import mark
+import sys
+
+from . import mark, virus_scan
 from .extract import os_path
 from .names import NamePlan
 from .peek import risk_of
-from .progress import Progress
+from .progress import VIRUS, Progress
 
 HEAD_BYTES = 4096            # enough to find a Windows program's "PE" signature
 MAX_PICTURE = 256 * 1024 ** 2  # pictures bigger than this aren't read to the end (no real photo is)
@@ -32,7 +35,9 @@ WORDS = [(PICTURE, "picture", "Pictures"), (DOCUMENT, "document", "Documents"), 
          (MEDIA, "video or sound file", "Videos and sound files")]
 
 OK, WARN, NA = "ok", "warn", "na"
-BAD, LOOK, NOTICE = "bad", "look", "notice"  # flag levels: don't open / open only if expected / just so you know
+THREAT, BAD, LOOK, NOTICE = "threat", "bad", "look", "notice"
+# flag levels: known malware (Defender) / don't open / open only if expected / just so you know
+NO_SCAN = {"darwin": "macOS doesn't offer one to other apps. Gatekeeper still checks any program when you open it."}
 
 
 @dataclass(frozen=True)
@@ -55,6 +60,11 @@ class SafetyReport:
     flags: list[Flag] = field(default_factory=list)
     lines: list[Line] = field(default_factory=list)
     folder: str = ""
+    source: str = ""  # the archive that was unzipped (offered for deletion along with the folder on a threat)
+
+    @property
+    def threats(self) -> int:
+        return sum(1 for f in self.flags if f.level == THREAT)
 
     @property
     def only_notices(self) -> bool:
@@ -65,6 +75,8 @@ class SafetyReport:
         n = len(self.flags)
         if not n:
             return ""
+        if self.threats:
+            return "Windows Defender found malware in this archive"
         if self.only_notices:
             return f"{n} {'picture has' if n == 1 else 'pictures have'} hidden data attached"
         return f"{n} {'file needs' if n == 1 else 'files need'} a look before you open anything"
@@ -179,7 +191,7 @@ def _n(count: int, one: str, many: str) -> str:
 
 def check(dest: str, source: Path, plan: NamePlan | None, unpacked: int, progress: Progress) -> SafetyReport:
     """Look at every file now in `dest` (a new folder holding only this unzip). Reading stops at Cancel."""
-    rep = SafetyReport(folder=dest)
+    rep = SafetyReport(folder=dest, source=str(source))
     root = os_path(dest)
     the_mark = mark.read_mark(str(source)) if mark.supported() else None
     named = disguised = pictures = unmarked = 0
@@ -255,13 +267,48 @@ def check(dest: str, source: Path, plan: NamePlan | None, unpacked: int, progres
                                   f"open {'it' if unmarked == 1 else 'them'} with extra care"))
         else:
             rep.lines.append(Line(OK, "Files keep the \"downloaded from the internet\" mark", f"so {who}"))
-    order = {BAD: 0, LOOK: 1, NOTICE: 2}
+    rep.lines.append(_scan_line(rep, virus_scan.scan(dest, _scan_step(progress))))
+    order = {THREAT: 0, BAD: 1, LOOK: 2, NOTICE: 3}
     rep.flags.sort(key=lambda f: order[f.level])
     return rep
 
 
+def _scan_step(progress: Progress) -> Progress:
+    if virus_scan.defender_path():
+        progress.step(VIRUS, "Windows Defender is scanning the files")
+    return progress
+
+
+def _scan_line(rep: SafetyReport, result: virus_scan.ScanResult) -> Line:
+    """Add a THREAT flag per file Defender named (replacing any other flag on it) and say what the scan did."""
+    if result.status == virus_scan.FOUND:
+        named = set()
+        for t in result.threats:
+            for path in t.paths:
+                named.add(path)
+                rep.flags.append(Flag(path, f"{path.rsplit('/', 1)[-1]}: Windows Defender found {t.name}",
+                                      "This is known malware. Don't open anything from this archive.", THREAT))
+            if not t.paths:
+                rep.flags.append(Flag("", f"Windows Defender found {t.name}", "vinezip couldn't tell which file "
+                                      "it's in. Don't open anything from this archive.", THREAT))
+        rep.flags = [f for f in rep.flags if f.level == THREAT or f.path not in named]
+        n = len(result.threats)
+        return Line(BAD, f"Windows Defender: {n} {'threat' if n == 1 else 'threats'}",
+                    ", ".join(dict.fromkeys(t.name for t in result.threats)))
+    if result.status == virus_scan.CLEAN:
+        return Line(OK, "Windows Defender scanned the files: no known threats",
+                    "new malware may not be known yet - the flags above still stand" if rep.flags else "")
+    if result.status == virus_scan.UNAVAILABLE:
+        return Line(NA, "Windows Defender didn't scan the files", "it may be turned off, or replaced by another "
+                    "antivirus")
+    return Line(NA, "No virus scan", NO_SCAN.get(sys.platform, "this system has no virus scanner vinezip can use"))
+
+
 def deletable(rep: SafetyReport) -> list[Flag]:
-    """Flags worth offering to delete in one go: programs and disguised files (not the picture notices)."""
+    """Flags worth offering to delete in one go: programs and disguised files (not the picture notices).
+    None when Defender found malware: then the whole folder should go, not single files."""
+    if rep.threats:
+        return []
     return [f for f in rep.flags if f.level in (BAD, LOOK)]
 
 
@@ -287,4 +334,32 @@ def delete_flagged(rep: SafetyReport, flags: list[Flag]) -> list[tuple[Flag, str
             out.append((f, None))  # already gone
         except OSError as e:
             out.append((f, e.strerror or str(e)))
+    return out
+
+
+def delete_folder_and_archive(rep: SafetyReport) -> list[tuple[str, str | None]]:
+    """After Defender found malware: delete the whole unzipped folder and the archive it came from.
+    The folder was new or empty before this unzip (api.extract insists), so nothing else is in it. Refuses a
+    drive root, the home folder or anything above it, in case `folder` is ever wrong. Returns (path, error)."""
+    import shutil
+    out: list[tuple[str, str | None]] = []
+    folder = Path(os.path.abspath(rep.folder))
+    home = Path.home().resolve()
+    try:
+        real = folder.resolve()
+        if folder.is_symlink() or real == Path(real.anchor) or real == home or real in home.parents:
+            out.append((str(folder), "vinezip won't delete this folder - delete it by hand"))
+        else:
+            shutil.rmtree(os_path(str(real)))
+            out.append((str(folder), None))
+    except FileNotFoundError:
+        out.append((str(folder), None))
+    except OSError as e:
+        out.append((str(folder), e.strerror or str(e)))
+    if rep.source:
+        try:
+            Path(rep.source).unlink(missing_ok=True)
+            out.append((rep.source, None))
+        except OSError as e:
+            out.append((rep.source, e.strerror or str(e)))
     return out

@@ -6,7 +6,8 @@ from dataclasses import dataclass
 
 from .. import progress as pg
 from ..api import RunResult
-from ..report import FAIL, WARN
+from ..report import FAIL, THREAT, WARN
+from ..virus_scan import defender_path
 from . import start_model as sm
 
 TODO, NOW, DONE, WARNED, FAILED, SKIPPED = "todo", "now", "done", "warn", "failed", "skipped"
@@ -43,6 +44,8 @@ def plan_rows(s: sm.StartState) -> list[Row]:
         rows.append(Row(pg.VERIFY, "Re-read every file from disk", "verify each one"))
         if plain:
             rows.append(Row(pg.SAFETY, "Safety check", "programs in disguise · hidden data · downloaded mark"))
+            if defender_path():
+                rows.append(Row(pg.VIRUS, "Windows Defender scan", "on this computer - nothing is uploaded"))
     if s.action == sm.ENCRYPT and folder:
         rows.append(Row(pg.COMPARE, "Compare with your original folder", "byte for byte"))
     rows.append(Row(pg.CLEANUP, "Tidy up temporary files" if plain
@@ -122,6 +125,8 @@ class RunTracker:
         if res.stopped:
             return max(0, self._find(pg.ENCRYPT))
         o = res.outcome
+        if res.verdict == THREAT:
+            return self._find(pg.VIRUS) if self._find(pg.VIRUS) >= 0 else None
         if not o or res.verdict != FAIL:
             return None
         if o.fatal:

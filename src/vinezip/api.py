@@ -23,7 +23,7 @@ from .encrypt import EncryptError, KeyFileError, derive_recipients, encrypt_file
 from .names import TopLevel, plan_names, top_level
 from .peek import peek
 from .progress import COMPARE, ENCRYPT, Cancelled, Progress
-from .report import FAIL, DrillOutcome, verdict
+from .report import FAIL, FAILED, DrillOutcome, verdict
 from .safety import human_size
 from .settings import Settings
 from .tempfiles import remove_stale_tempdirs
@@ -55,7 +55,7 @@ class RunResult:
 
     @property
     def passed(self) -> bool:
-        return self.verdict != FAIL
+        return self.verdict not in FAILED
 
     @property
     def exit_code(self) -> int:

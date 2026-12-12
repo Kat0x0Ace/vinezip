@@ -248,6 +248,16 @@ def zip_bomb(packed: str, unpacked: str) -> Problem:
                    "Nothing was written.")
 
 
+def malware_found(files: int) -> Problem:
+    which = "a file" if files == 1 else f"{files} files"
+    return Problem("Windows Defender found malware in this archive",
+                   f"Windows Defender recognised {which} in it as known malware.",
+                   ("Don't open anything from this archive - not even the files that weren't flagged.",
+                    "Delete the unzipped folder and the archive.",
+                    "If someone sent it to you, tell them: their computer may be infected."),
+                   "Defender scanned on this computer. Nothing was uploaded.")
+
+
 def safety_flags(headline: str) -> Problem:
     return Problem(headline[:1].upper() + headline[1:],
                    "the Safety check found files that aren't what they seem or can run code.",

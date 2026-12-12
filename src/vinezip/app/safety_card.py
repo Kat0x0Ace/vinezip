@@ -2,17 +2,22 @@
 
 One line when nothing was found; opens by itself when something was. Each flagged file is named with what's wrong
 and what to do; "Delete the N flagged files" asks first, and only ever deletes inside the unzipped folder.
+When Windows Defender found malware, ThreatActions (in the problem card above) offers to delete the whole folder and
+the archive instead - after asking, naming both.
 Wording rule: never call a file "safe" - the card always ends with what these checks can't do.
 """
 from __future__ import annotations
 
-from PySide6.QtCore import Qt, Signal
+import sys
+
+from PySide6.QtCore import Qt, QUrl, Signal
+from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QMessageBox, QVBoxLayout, QWidget
 
 from .. import safety as sf
 from .widgets import Disclosure, button, clear_layout, label
 
-MARKS = {sf.OK: ("✓", None), sf.WARN: ("!", "warn"), sf.NA: ("–", "quiet"),
+MARKS = {sf.OK: ("✓", None), sf.WARN: ("!", "warn"), sf.NA: ("–", "quiet"), sf.THREAT: ("✕", "bad"),
          sf.BAD: ("✕", "bad"), sf.LOOK: ("!", "warn"), sf.NOTICE: ("!", "warn")}
 HONEST = "These checks catch known tricks. They can't prove a file is harmless - only open what you expected to get, " \
          "from someone you trust."
@@ -40,6 +45,8 @@ def _line(tone: str, widgets: list[QWidget]) -> QHBoxLayout:
 def summary(rep: sf.SafetyReport) -> str:
     if not rep.flags:
         return f"Safety check · Nothing found · {len(rep.lines)} checks"
+    if rep.threats:
+        return "Safety check · Windows Defender found malware"
     if rep.only_notices:
         n = len(rep.flags)
         return f"Safety check · {n} {'notice' if n == 1 else 'notices'}"
@@ -119,3 +126,40 @@ class SafetyCard(QFrame):
             text += " Couldn't delete: " + "; ".join(f"{f.path} ({why})" for f, why in failed)
         self.done_label = label(text.strip(), "Mute", wrap=True)
         self.actions.addWidget(self.done_label, 1)
+
+
+class ThreatActions(QWidget):
+    """"Delete the folder and the archive" (asks first, names both) and "Open Windows Security"."""
+
+    def __init__(self, rep: sf.SafetyReport):
+        super().__init__()
+        self.rep = rep
+        self.row = QHBoxLayout(self)
+        self.row.setContentsMargins(0, 0, 0, 0)
+        self.row.setSpacing(10)
+        self.delete_button = button("Delete the folder and the archive", "danger")
+        self.delete_button.clicked.connect(self._ask)
+        self.row.addWidget(self.delete_button)
+        if sys.platform == "win32":
+            security = button("Open Windows Security", "quiet")
+            security.setToolTip("Run a full scan of this computer from there.")
+            security.clicked.connect(lambda: QDesktopServices.openUrl(QUrl("windowsdefender://threat")))
+            self.row.addWidget(security)
+        self.row.addStretch(1)
+        self.done_label = None
+
+    def _ask(self) -> None:
+        answer = QMessageBox.question(self, "Delete the folder and the archive?",
+                                      f"These will be deleted:\n\n  {self.rep.folder}  (the whole folder)\n"
+                                      f"  {self.rep.source}\n\nThis can't be undone.")
+        if answer == QMessageBox.StandardButton.Yes:
+            self.delete()
+
+    def delete(self) -> None:
+        results = sf.delete_folder_and_archive(self.rep)
+        failed = [(p, why) for p, why in results if why]
+        clear_layout(self.row)
+        text = ("Deleted the folder and the archive." if not failed
+                else "Couldn't delete: " + "; ".join(f"{p} ({why})" for p, why in failed))
+        self.done_label = label(text, "Mute", wrap=True)
+        self.row.addWidget(self.done_label, 1)

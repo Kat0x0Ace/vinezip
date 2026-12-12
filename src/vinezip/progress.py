@@ -23,8 +23,9 @@ VERIFY = "verify"        # re-reading every file from disk
 QUICK = "quick"          # quick verify: decrypt + check every file's contents in one stream
 COMPARE = "compare"      # encrypt-a-folder: comparing the restore with the original files
 SAFETY = "safety"        # unzipping a plain archive: the Safety check on the files written (safety.py)
+VIRUS = "virus"          # ...then Windows Defender scans them (virus_scan.py; Windows only)
 CLEANUP = "cleanup"      # deleting temporary plaintext
-STEPS = (ENCRYPT, DECRYPT, READ, EXTRACT, VERIFY, QUICK, COMPARE, SAFETY, CLEANUP)
+STEPS = (ENCRYPT, DECRYPT, READ, EXTRACT, VERIFY, QUICK, COMPARE, SAFETY, VIRUS, CLEANUP)
 
 POLL_SECONDS = 0.2
 
