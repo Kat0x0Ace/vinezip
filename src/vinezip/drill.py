@@ -6,11 +6,12 @@ import os
 from pathlib import Path
 
 from . import messages as m
+from . import safety
 from .archive import ArchiveError, open_archive
 from .decrypt import DecryptError, decrypt, find_reference_hash, sha256_file
 from .extract import check_free_space, extract_and_verify
 from .names import plan_names, strip_top_folder
-from .progress import CLEANUP, DECRYPT, QUICK, READ, Cancelled, Progress
+from .progress import CLEANUP, DECRYPT, QUICK, READ, SAFETY, Cancelled, Progress
 from .quick import quick_verify
 from .report import DrillOutcome
 from .tempfiles import make_private_dir, remove_tree
@@ -96,6 +97,10 @@ def _run_full(outcome: DrillOutcome, age_file: Path, key: Path | None, work: str
         outcome.extract = extract_and_verify(archive, outcome.plan, dest, progress)
         if keep:
             outcome.kept_at = os.path.abspath(keep)
+        if plain and keep and not outcome.extract.problems:  # someone else's archive: look at what came out
+            progress.step(SAFETY, "Safety check")
+            outcome.safety = safety.check(outcome.kept_at, age_file, outcome.plan, outcome.extract.bytes_written,
+                                          progress)
     finally:
         archive.close()  # must close before the temp folder can be deleted on Windows
 

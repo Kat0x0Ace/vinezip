@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 from . import messages as m
 from .extract import ExtractResult
 from .names import NamePlan
+from .safety import SafetyReport
 
 MAX_LISTED = 10
 PASS, WARN, FAIL = "PASS", "PASS WITH WARNINGS", "FAIL"
@@ -40,6 +41,7 @@ class DrillOutcome:
     skipped_sources: list[tuple[str, str]] = field(default_factory=list)
     kept_at: str | None = None
     stripped_top: str | None = None        # extract: the archive's one top folder, extracted as `kept_at`
+    safety: SafetyReport | None = None     # extract (plain archive): the Safety check on what was written
     fatal: m.Problem | None = None
     cancelled: bool = False  # stopped with Cancel (the app shows its own screen for this)
     cleanup_problem: m.Problem | None = None
@@ -77,6 +79,8 @@ def warnings(o: DrillOutcome) -> list[m.Problem]:
         out.append(m.plaintext_differs_from_backup(o.plaintext_zip or "the plaintext file"))
     if o.skipped_sources:
         out.append(m.files_not_backed_up(len(o.skipped_sources)))
+    if o.safety and o.safety.flags:
+        out.append(m.safety_flags(o.safety.headline()))
     return out
 
 
@@ -147,6 +151,8 @@ def _summary(o: DrillOutcome) -> list[str]:
         if p.blocked:
             lines += _listing(f"BLOCKED {len(p.blocked)} unsafe entries (not extracted)",
                               [f"{a}  [{why}]" for a, why in p.blocked])
+    if o.safety:
+        lines += _safety_lines(o.safety)
     if o.extract and o.extract.problems:
         lines += _listing(f"PROBLEMS ({len(o.extract.problems)})", [f"{a}: {why}" for a, why in o.extract.problems])
     for note in o.notes:
@@ -156,6 +162,17 @@ def _summary(o: DrillOutcome) -> list[str]:
     elif not o.cleanup_problem:
         lines.append("  temp plaintext . cleaned up")
     return lines
+
+
+def _safety_lines(s: SafetyReport) -> list[str]:
+    marks = {"ok": "ok", "warn": "!!", "na": "--"}
+    if s.flags:
+        lines = _listing(f"SAFETY CHECK - {s.headline()}", [f"{f.title}. {f.detail}" for f in s.flags])
+    else:
+        lines = [f"  safety check ... nothing found ({len(s.lines)} checks)"]
+    lines += [f"    [{marks[ln.tone]}] {ln.text}" + (f" ({ln.sub})" if ln.sub else "") for ln in s.lines]
+    lines.append("    These checks catch known tricks. They can't prove a file is harmless.")
+    return [line.replace("→", "->") for line in lines]  # a Windows console can't print the arrow
 
 
 def _next_step(o: DrillOutcome) -> str:

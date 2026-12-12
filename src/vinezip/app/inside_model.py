@@ -28,7 +28,7 @@ def describe(p: Peek) -> Inside:
     found: list[tuple[str, str]] = []
     if p.bomb:
         found.append((f"Unpacks to {fmt_bytes(p.unpacked)} from {fmt_bytes(p.packed)}",
-                      "that's a \"zip bomb\" pattern, built to fill your disk. Don't unzip it."))
+                      "that's a \"zip bomb\", built to fill your disk. vinezip won't unzip it."))
     found += [(name, "would be written outside the folder - vinezip blocks it, so the unzip will fail")
               for name in p.escapes]
     found += [(name, "a link - vinezip never creates links, so it's left out") for name in p.links]

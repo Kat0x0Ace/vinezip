@@ -21,8 +21,10 @@ from .archive import ArchiveError, detect_format, open_archive
 from .decrypt import SHA256_RE, find_age, looks_like_age_file, sha256_file
 from .encrypt import EncryptError, KeyFileError, derive_recipients, encrypt_file, encrypt_folder, find_age_keygen
 from .names import TopLevel, plan_names, top_level
+from .peek import peek
 from .progress import COMPARE, ENCRYPT, Cancelled, Progress
 from .report import FAIL, DrillOutcome, verdict
+from .safety import human_size
 from .settings import Settings
 from .tempfiles import remove_stale_tempdirs
 
@@ -200,6 +202,10 @@ def extract(source: Path, to: Path, key: Path, *, expect_sha256: str | None = No
     res.problem = ((None if detect_format(source) else m.not_extractable(str(source)))
                    or check_empty_folder(str(to)) or check_expected_hash(expect_sha256))
     if res.problem:
+        return res
+    looked = peek(source)  # the listing only: a zip bomb is refused before anything is written
+    if looked and looked.bomb:
+        res.problem = m.zip_bomb(human_size(looked.packed), human_size(looked.unpacked))
         return res
     res.outcome = _new_outcome(source.name, "extract")
     res.outcome.reference_optional = True  # a plain archive often has no server fingerprint - that's fine

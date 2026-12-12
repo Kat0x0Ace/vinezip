@@ -240,6 +240,22 @@ def not_extractable(path: str) -> Problem:
                    ("Choose a .zip / .tar.gz archive, or an .age backup.", "Run the command again."), NOTHING_CHANGED)
 
 
+def zip_bomb(packed: str, unpacked: str) -> Problem:
+    return Problem("Not unzipped: this is a zip bomb",
+                   f"this {packed} archive says it unpacks to {unpacked}. Normal files shrink 2-10x in a zip; this "
+                   "is a \"zip bomb\", built to fill your disk.",
+                   ("Delete the archive.", "If someone sent it to you, don't open other files from them."),
+                   "Nothing was written.")
+
+
+def safety_flags(headline: str) -> Problem:
+    return Problem(headline[:1].upper() + headline[1:],
+                   "the Safety check found files that aren't what they seem or can run code.",
+                   ("Read each one in the Safety check before opening anything from this archive.",
+                    "If you didn't expect them, delete them."),
+                   "These checks catch known tricks. They can't prove a file is harmless.")
+
+
 def not_a_backup_source(path: str) -> Problem:
     return Problem("vinezip can't encrypt this file",
                    f"{path} isn't a .zip or .tar.gz backup.",

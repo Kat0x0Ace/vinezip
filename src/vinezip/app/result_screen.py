@@ -15,6 +15,7 @@ from ..settings import Settings
 from . import result_model as rv
 from .cleanup_offer import CleanupOffer
 from .hint import FingerprintHint
+from .safety_card import SafetyCard
 from .widgets import Disclosure, FileIcon, MoreBelow, PillDot, button, clear_layout, label, set_prop
 
 BADGES = {rv.PASS_KIND: "✓", rv.WARN_KIND: "!", rv.FAIL_KIND: "✕", rv.CANCEL_KIND: "■"}
@@ -72,6 +73,7 @@ class ResultScreen(QWidget):
     def __init__(self):
         super().__init__()
         self.setObjectName("Screen")
+        self._safety_open = False  # a clean Safety check starts collapsed until the user opens one
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
         outer.setSpacing(0)
@@ -114,6 +116,11 @@ class ResultScreen(QWidget):
         self.cleanup_offer: CleanupOffer | None = None
         self.verdict = self._verdict(v)
         self.body.addWidget(self.verdict)
+        self.safety_card: SafetyCard | None = None
+        if v.safety:  # unzipped a plain archive: what the Safety check found, right under the verdict
+            self.safety_card = SafetyCard(v.safety, self._safety_open)
+            self.safety_card.toggled.connect(self._remember_safety)
+            self.body.addWidget(self.safety_card)
         for c in v.cards:
             self.body.addWidget(self._info_card(c))
         if v.restored_to:
@@ -451,7 +458,11 @@ class ResultScreen(QWidget):
         elif settings.log_days == 0 and v.kind != rv.CANCEL_KIND:
             self.foot.addWidget(label("Not logged: the log is off in Settings", "Offline"))
         self.foot.addStretch(1)
-        if bad:
+        if v.word == rv.REFUSED_WORD:
+            other = button("Choose another file", "primary")
+            other.clicked.connect(self.back_to_start)
+            self.foot.addWidget(other)
+        elif bad:
             back = button("Back to start", "quiet")
             back.clicked.connect(self.back_to_start)
             again = button("Try again" if v.kind == rv.FAIL_KIND else "Run again", "primary")
@@ -463,6 +474,10 @@ class ResultScreen(QWidget):
             another = button("Unzip another" if self._action == "extract" else "Start another backup", "primary")
             another.clicked.connect(self.start_another)
             self.foot.addWidget(another)
+
+    def _remember_safety(self, opened: bool) -> None:
+        if self.safety_card and not self.safety_card.rep.flags:  # a clean result opens the way it was left
+            self._safety_open = opened
 
     def _copy(self) -> None:
         QGuiApplication.clipboard().setText(self.report_text)

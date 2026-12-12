@@ -206,6 +206,7 @@ QProgressBar::chunk {{ border-radius: 5px; background: qlineargradient(x1:0, y1:
 #Reason[tone="quiet"] {{ color: {c['mute']}; }}
 #ReasonMark {{ font-weight: 800; color: {c['pass_']}; background: transparent; }}
 #ReasonMark[tone="warn"] {{ color: {c['warn']}; }}
+#ReasonMark[tone="bad"] {{ color: {c['fail']}; }}
 #ReasonMark[tone="quiet"] {{ color: {c['faint']}; }}
 #SavedFile {{ border: none; border-top: 1px solid {mix(c['pass_'], c['line'], 0.35)};
               background: {mix(c['bg'], c['surface'], 0.35)}; border-bottom-left-radius: 12px;

@@ -41,6 +41,8 @@ def plan_rows(s: sm.StartState) -> list[Row]:
         rows.append(Row(pg.READ, "Fingerprint and check every name", f"{ref} · unsafe paths · case collisions"))
         rows.append(Row(pg.EXTRACT, f"Extract into {s.restore_to}" if s.action == sm.RESTORE else "Extract every file"))
         rows.append(Row(pg.VERIFY, "Re-read every file from disk", "verify each one"))
+        if plain:
+            rows.append(Row(pg.SAFETY, "Safety check", "programs in disguise · hidden data · downloaded mark"))
     if s.action == sm.ENCRYPT and folder:
         rows.append(Row(pg.COMPARE, "Compare with your original folder", "byte for byte"))
     rows.append(Row(pg.CLEANUP, "Tidy up temporary files" if plain
@@ -148,6 +150,8 @@ class RunTracker:
             out |= {pg.READ, pg.QUICK}
         if o.skipped_sources:
             out.add(pg.ENCRYPT)
+        if o.safety and o.safety.flags:
+            out.add(pg.SAFETY)
         return out
 
 

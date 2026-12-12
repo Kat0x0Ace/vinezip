@@ -22,8 +22,9 @@ EXTRACT = "extract"      # writing every file
 VERIFY = "verify"        # re-reading every file from disk
 QUICK = "quick"          # quick verify: decrypt + check every file's contents in one stream
 COMPARE = "compare"      # encrypt-a-folder: comparing the restore with the original files
+SAFETY = "safety"        # unzipping a plain archive: the Safety check on the files written (safety.py)
 CLEANUP = "cleanup"      # deleting temporary plaintext
-STEPS = (ENCRYPT, DECRYPT, READ, EXTRACT, VERIFY, QUICK, COMPARE, CLEANUP)
+STEPS = (ENCRYPT, DECRYPT, READ, EXTRACT, VERIFY, QUICK, COMPARE, SAFETY, CLEANUP)
 
 POLL_SECONDS = 0.2
 

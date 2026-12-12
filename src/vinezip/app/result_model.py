@@ -9,10 +9,12 @@ from pathlib import Path
 from .. import messages as m
 from ..api import RunResult
 from ..report import FAIL, MAX_LISTED, PASS, failures, render, warnings
+from ..safety import SafetyReport
 from . import fingerprint
 from .start_model import fmt_bytes
 
 PASS_KIND, WARN_KIND, FAIL_KIND, CANCEL_KIND = "pass", "warn", "fail", "cancel"
+REFUSED_WORD = "NOT EXTRACTED"  # a zip bomb: refused before anything was written, so trying again won't help
 
 
 @dataclass
@@ -44,6 +46,7 @@ class ResultView:
     upload: list[tuple[Path, str]] = field(default_factory=list)  # (file, why) to upload next
     fix_sidecar: Path | None = None  # no server fingerprint: where the .sha256 should go...
     fix_age: Path | None = None      # ...and the .age to verify once it's there
+    safety: SafetyReport | None = None  # unzipping a plain archive: the Safety check card
     report: str = ""
 
 
@@ -82,6 +85,10 @@ def build(res: RunResult) -> ResultView:
 
     if res.problem or res.stopped:
         p = res.problem or res.stopped
+        if p.title == m.zip_bomb("", "").title:  # refused before anything was written
+            card = _problem_card(p, "problem")
+            card.note = ""  # the verdict already says nothing was written
+            return ResultView(FAIL_KIND, REFUSED_WORD, "Nothing was written.", cards=[card], report=m.render(p))
         msg = ("Something went wrong during the run." if p.title == m.app_unexpected("").title
                else "vinezip couldn't start. Nothing was changed." if res.problem else "Encryption didn't finish.")
         v = ResultView(FAIL_KIND, "FAIL", msg, cards=[_problem_card(p, "problem")], report=m.render(p))
@@ -109,9 +116,15 @@ def build(res: RunResult) -> ResultView:
     if missing and res.age_file:
         v.fix_sidecar, v.fix_age = fingerprint.sidecar_for(res.age_file), res.age_file
 
+    v.safety = o.safety
+    safety_title = m.safety_flags(o.safety.headline()).title if o.safety and o.safety.flags else None
+    if safety_title:
+        v.reasons.append(Reason(f"{o.safety.headline()} - see Safety check", "warn"))
     for p in warnings(o):
         if missing and p.title == m.no_server_hash().title:
             continue  # said in the reasons, with the fix right under it
+        if p.title == safety_title:
+            continue  # the Safety check card shows each file
         card = _problem_card(p, "warn")
         if o.skipped_sources and p.title == m.files_not_backed_up(len(o.skipped_sources)).title:
             card.items = _listed([f"{a}  ({why})" for a, why in o.skipped_sources])
