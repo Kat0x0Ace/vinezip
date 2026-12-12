@@ -8,7 +8,7 @@ from PySide6.QtCore import Qt, QUrl, Signal
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import QFileDialog, QFrame, QHBoxLayout, QScrollArea, QVBoxLayout, QWidget
 
-from .. import __version__, history
+from .. import __version__, history, shell_menu
 from .. import settings as st
 from . import history_model as hm
 from . import updates
@@ -32,6 +32,13 @@ START_MODE_HELP = {
     "backups": "Always opens ready for your backup drill: encrypt, verify, restore.",
     "files": "Always opens ready to unzip a file - no key, no server.",
 }
+
+MENU_OPTIONS = [("off", "Off"), ("on", "On")]
+MENU_HELP = ("Adds \"Zip with vinezip\" to folders and \"Unzip with vinezip\" to .zip and .tar files when you "
+             "right-click them in Explorer - for your Windows account only. It opens vinezip with that item picked; "
+             "nothing runs until you press the button. On Windows 11 it's under \"Show more options\".")
+MENU_ELSEWHERE = ("It opens another copy of vinezip (this one was moved, or you also have the other version). "
+                  "Switch it Off and On to use this copy.")
 
 AFTER_HELP = {
     "ask": "After every pass, vinezip asks before deleting anything.",
@@ -120,6 +127,17 @@ class SettingsScreen(QWidget):
 
     def _reset(self) -> None:
         self._save(st.Settings())
+        if shell_menu.supported() and shell_menu.is_on():  # off is the default
+            self._set_menu("off")
+            return
+        self.refresh()
+
+    def _set_menu(self, value: str) -> None:
+        try:
+            shell_menu.turn_on() if value == "on" else shell_menu.turn_off()
+            self.error = ""
+        except OSError as e:
+            self.error = f"Couldn't change the right-click menu ({e.strerror or e})."
         self.refresh()
 
     # ----- drawing -----
@@ -185,6 +203,19 @@ class SettingsScreen(QWidget):
         v.addWidget(label(START_MODE_HELP[s.start_mode], "Help", wrap=True))
         v.addWidget(self._picker("start_mode", START_MODE_OPTIONS, s.start_mode, "Open vinezip in"))
         self.body.addWidget(card)
+
+        if shell_menu.supported():
+            card, v, _ = _card("Right-click menu")
+            v.addWidget(label(MENU_HELP, "Help", wrap=True))
+            if shell_menu.points_elsewhere():
+                warn = label(MENU_ELSEWHERE, "Help", wrap=True)
+                warn.setProperty("tone", "warn")
+                v.addWidget(warn)
+            on = "on" if shell_menu.is_on() else "off"
+            menu = Segmented(MENU_OPTIONS, on, "Explorer right-click menu")
+            menu.changed.connect(lambda value, was=on: self._set_menu(value) if value != was else None)
+            v.addWidget(menu)
+            self.body.addWidget(card)
 
         card, v, _ = _card("Theme")
         v.addWidget(label("\"Match system\" follows your Windows or macOS light / dark mode.", "Help", wrap=True))

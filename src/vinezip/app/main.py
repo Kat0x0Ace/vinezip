@@ -57,7 +57,18 @@ def main() -> int:
         return 2
     app, window = build_app()
     window.show()
+    if path := opened_with(sys.argv):
+        window.open_path(path)
     return app.exec()
+
+
+def opened_with(argv: list[str]) -> Path | None:
+    """The folder or archive from Explorer's right-click menu (`vinezip <path>`), if there is one that exists."""
+    args = [a for a in argv[1:] if not a.startswith("-")]
+    if len(args) != 1:
+        return None
+    path = Path(args[0])
+    return path if path.exists() else None
 
 
 if __name__ == "__main__":

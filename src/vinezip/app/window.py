@@ -2,6 +2,8 @@
 (right), and the screen area. History and Settings are pages: the switch makes way for "Back" while they're open."""
 from __future__ import annotations
 
+from pathlib import Path
+
 from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (QApplication, QButtonGroup, QHBoxLayout, QMainWindow, QMessageBox, QPushButton,
@@ -164,6 +166,12 @@ class MainWindow(QMainWindow):
                 save_settings(fresh)
             except OSError:
                 pass  # only the "open in the last mode" memory is lost; nothing to tell the user
+
+    def open_path(self, path: Path) -> None:
+        """Opened from Explorer's right-click menu: Zip & Unzip with that folder or archive picked. Nothing runs
+        until the user presses the button."""
+        self.set_mode("files")
+        self.start.pick_path(path)
 
     def _go_back(self) -> None:
         self.show_tab(self._before_settings if self.stack.currentWidget() is self.settings_screen else "start")

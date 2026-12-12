@@ -4,8 +4,17 @@ from __future__ import annotations
 import io
 import tarfile
 import warnings
+import os
 import zipfile
 from pathlib import Path
+
+from vinezip import shell_menu
+
+# Never touch the real right-click menu: every test that switches it on or off (or presses "Reset to defaults")
+# writes under this throwaway key in the current user's registry instead.
+TEST_REGISTRY_ROOT = r"Software\vinezip-tests\Classes"
+shell_menu.CLASSES = TEST_REGISTRY_ROOT
+os.environ["VINEZIP_NO_SHELL_NOTIFY"] = "1"
 
 # Generic names that reproduce each real-world failure mode.
 EMOJI_FILE = "notes/📚 Reading/🧑🏻‍💻 Coding/🫆 sample note.md"  # emoji + skin tone + zero-width joiner
