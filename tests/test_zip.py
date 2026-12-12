@@ -30,7 +30,7 @@ class ZipNames(unittest.TestCase):
     def test_next_to_the_folder_and_never_a_taken_name(self):
         import shutil
         import tempfile
-        root = Path(tempfile.mkdtemp())
+        root = Path(tempfile.mkdtemp()).resolve()  # the real path, as zip_name_for gives it
         self.addCleanup(shutil.rmtree, root)
         folder = root / "trip photos"
         folder.mkdir()

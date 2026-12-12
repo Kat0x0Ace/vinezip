@@ -44,7 +44,7 @@ class AgeTestCase:
                 self.fail("VINEZIP_REQUIRE_AGE=1 but age / age-keygen are not on PATH")
             self.skipTest("age / age-keygen not installed")
         self.tmp = tempfile.mkdtemp()
-        self.root = Path(self.tmp)
+        self.root = Path(self.tmp).resolve()  # CI temp paths are 8.3 short names (Windows) or /var -> /private/var (Mac)
         self.sandbox_temp = self.root / "systemp"
         self.sandbox_temp.mkdir()
         self._old_tempdir, tempfile.tempdir = tempfile.tempdir, str(self.sandbox_temp)
