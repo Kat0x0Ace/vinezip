@@ -129,7 +129,8 @@ def _summary(o: DrillOutcome) -> list[str]:
     if o.plaintext_zip_status == "matches":
         lines.append(f"  plaintext ...... {o.plaintext_zip} is identical to the backup's contents")
     if o.archive_format:
-        lines.append(f"  format ......... {o.archive_format}")
+        bare = " (no checksum of its own - files unpacked exactly as stored)" if o.archive_format == "tar" else ""
+        lines.append(f"  format ......... {o.archive_format}{bare}")
     if o.extract:
         e = o.extract
         how = ("read back out of the zip" if o.action == "zip" else

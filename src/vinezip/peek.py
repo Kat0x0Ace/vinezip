@@ -9,10 +9,9 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from .archive import ArchiveError, detect_format, open_archive
+from .archive import ArchiveError, detect_format, listing_is_cheap, open_archive
 from .names import TopLevel, plan_names, top_level
 
-MAX_TAR_GZ = 100 * 1024 * 1024  # a .tar.gz's listing means reading the whole stream: too slow beyond this
 BOMB_RATIO = 100                 # real files shrink 2-10x in a zip; >100x and over BOMB_MIN_BYTES is a zip bomb
 BOMB_MIN_BYTES = 1024 ** 3
 TREE_LINES = 6
@@ -104,11 +103,11 @@ def _tree(names: list[tuple[str, ...]], top: TopLevel | None) -> list[str]:
 
 
 def peek(path: Path) -> Peek | None:
-    """None when it can't be done cheaply (a large .tar.gz) or the file isn't a readable archive."""
+    """None when it can't be done cheaply (a large compressed tar) or the file isn't a readable archive."""
     try:
         fmt = detect_format(path)
         packed = path.stat().st_size
-        if fmt is None or (fmt == "tar.gz" and packed > MAX_TAR_GZ):
+        if not listing_is_cheap(fmt, packed):
             return None
         archive = open_archive(path)
     except (OSError, ArchiveError):

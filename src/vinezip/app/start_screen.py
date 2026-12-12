@@ -38,6 +38,10 @@ HEADLINE = {
 }
 
 
+FORMAT_LABELS = {"zip": "ZIP", "tar.gz": "TGZ", "tar.xz": "TXZ", "tar.bz2": "TBZ", "tar": "TAR"}  # the file icon
+ARCHIVE_TYPES = "*.zip *.tar.gz *.tgz *.tar.xz *.txz *.tar.bz2 *.tbz2 *.tbz *.tar"  # file-picker filter
+
+
 class _ScanSignals(QObject):
     done = Signal(object)
 
@@ -225,9 +229,9 @@ class StartScreen(QWidget):
 
     def _browse_file(self) -> None:
         if self.state.mode == sm.FILES:
-            title, types = "Choose a file to unzip", "Archives (*.zip *.tar.gz *.tgz);;All files (*)"
+            title, types = "Choose a file to unzip", f"Archives ({ARCHIVE_TYPES});;All files (*)"
         else:
-            title, types = "Choose a backup", "Backups (*.age *.zip *.tar.gz *.tgz);;All files (*)"
+            title, types = "Choose a backup", f"Backups (*.age {ARCHIVE_TYPES});;All files (*)"
         path, _ = QFileDialog.getOpenFileName(self, title, str(self._start_dir()), types)
         if path:
             self.pick_path(Path(path))
@@ -379,15 +383,16 @@ class StartScreen(QWidget):
         if not p:
             logo = VineLogo(64, LogoColors.for_theme(th.current()))
             drop = (DropZone(logo, "Drop a zip to unzip it, or a folder to zip it",
-                             "Unzips .zip and .tar.gz (you see what's inside first) · zips any folder into a standard "
-                             ".zip", buttons=("Unzip a file…", "Zip a folder…")) if files else DropZone(logo))
+                             "Unzips .zip, .tar.gz, .tgz, .tar.xz, .tar.bz2, .tar · "
+                             "zips any folder into a standard .zip",
+                             buttons=("Unzip a file…", "Zip a folder…")) if files else DropZone(logo))
             drop.dropped.connect(self.pick_path)
             drop.browse_file.connect(self._browse_file)
             drop.browse_folder.connect(self._browse_folder)
             self.file_slot.addWidget(drop)
             return
         problem = sm.file_problem(p, self.state.action, self.state.mode)
-        ext = {"age": "AGE", "folder": "DIR"}.get(p.kind) or {"zip": "ZIP", "tar.gz": "TGZ"}.get(p.fmt or "", "?")
+        ext = {"age": "AGE", "folder": "DIR"}.get(p.kind) or FORMAT_LABELS.get(p.fmt or "", "?")
         hop = files and p.kind == "age"  # not an error: a one-click hop to Backups
         row = Row(FileIcon(ext, accent=p.kind == "age"), bad=bool(problem) and not hop)
         name_line = QHBoxLayout()

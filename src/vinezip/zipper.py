@@ -24,7 +24,7 @@ from .streams import HashingReader
 CHUNK = 1 << 20
 ZIP64_FROM = 1 << 31  # files this big get ZIP64 headers up front (zipfile can't add them afterwards)
 ALREADY_SMALL = {"jpg", "jpeg", "png", "gif", "webp", "heic", "mp4", "mov", "mkv", "avi", "mp3", "m4a", "aac",
-                 "zip", "gz", "tgz", "xz", "bz2", "7z", "rar", "docx", "xlsx", "pptx", "odt", "ods", "jar", "apk"}
+                 "zip", "gz", "tgz", "xz", "txz", "bz2", "tbz2", "7z", "rar", "docx", "xlsx", "pptx", "odt", "ods", "jar", "apk"}
 
 
 class ZipError(EncryptError):

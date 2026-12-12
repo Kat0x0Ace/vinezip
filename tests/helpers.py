@@ -84,9 +84,10 @@ class AgeTestCase:
 
 
 def make_tar_gz(path: Path, entries: list[tuple[str, bytes]], symlinks: dict[str, str] | None = None,
-                prefix: str = "./") -> Path:
-    """pax-format tar.gz like a Linux server makes, with a ./ root entry and optional symlinks."""
-    with tarfile.open(path, "w:gz", format=tarfile.PAX_FORMAT) as tf:
+                prefix: str = "./", mode: str = "w:gz") -> Path:
+    """pax-format tar.gz like a Linux server makes, with a ./ root entry and optional symlinks.
+    `mode`: "w:xz" / "w:bz2" / "w" for the other tar formats."""
+    with tarfile.open(path, mode, format=tarfile.PAX_FORMAT) as tf:
         root = tarfile.TarInfo(prefix or ".")
         root.type = tarfile.DIRTYPE
         tf.addfile(root)

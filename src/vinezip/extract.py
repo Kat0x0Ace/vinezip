@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import gzip
 import hashlib
+import lzma
 import os
 import shutil
 import sys
@@ -12,14 +13,15 @@ import zipfile
 import zlib
 from dataclasses import dataclass, field
 
-from .archive import Entry, TarGzArchive, ZipArchive
+from .archive import Entry, TarArchive, ZipArchive
 from .names import NamePlan
 from .progress import EXTRACT, VERIFY, Progress
 
 WINDOWS_MAX_PATH = 260
 CHUNK = 1 << 20
 VIRUS_ERRORS = (225, 226)  # Windows: "contains a virus" / "potentially unwanted software" - Defender blocked it
-READ_ERRORS = (OSError, zipfile.BadZipFile, tarfile.TarError, gzip.BadGzipFile, zlib.error, EOFError)
+READ_ERRORS = (OSError, zipfile.BadZipFile, tarfile.TarError, gzip.BadGzipFile, lzma.LZMAError, zlib.error,
+               EOFError)
 
 
 @dataclass
@@ -102,7 +104,7 @@ def copy_and_check(stream, entry: Entry, out=None) -> tuple[str, int] | str:
     return sha.hexdigest(), size
 
 
-def extract_and_verify(archive: ZipArchive | TarGzArchive, plan: NamePlan, dest: str,
+def extract_and_verify(archive: ZipArchive | TarArchive, plan: NamePlan, dest: str,
                        progress: Progress | None = None) -> ExtractResult:
     """Write every planned entry under dest, then re-read each file from disk and compare it with
     the SHA-256 taken while writing (and, for zip, the archive's own CRC-32).
@@ -186,7 +188,7 @@ def _write_one(stream, entry: Entry, full: str) -> tuple[str, int] | str:
         return copy_and_check(stream, entry, out)
 
 
-def check_in_place(archive: ZipArchive | TarGzArchive, plan: NamePlan,
+def check_in_place(archive: ZipArchive | TarArchive, plan: NamePlan,
                    progress: Progress | None = None) -> ExtractResult:
     """Quick verify: read every file's contents and check size/CRC, without writing anything."""
     progress = progress or Progress()

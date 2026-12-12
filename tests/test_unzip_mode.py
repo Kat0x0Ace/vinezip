@@ -65,11 +65,9 @@ class PeekArchive(AgeTestCase, unittest.TestCase):
         junk.write_bytes(b"not a zip")
         self.assertIsNone(pk.peek(junk))
         tgz = make_tar_gz(self.root / "t.tar.gz", PHOTOS)
-        old, pk.MAX_TAR_GZ = pk.MAX_TAR_GZ, 10
-        try:
+        from unittest import mock
+        with mock.patch.dict("vinezip.archive.LISTING_CAP", {"tar.gz": 10}):
             self.assertIsNone(pk.peek(tgz))
-        finally:
-            pk.MAX_TAR_GZ = old
 
 
 class InsideText(AgeTestCase, unittest.TestCase):

@@ -236,8 +236,8 @@ def nothing_to_extract(path: str) -> Problem:
 
 def not_extractable(path: str) -> Problem:
     return Problem("vinezip can't extract this",
-                   f"{path} isn't a .zip, .tar.gz or .age file.",
-                   ("Choose a .zip / .tar.gz archive, or an .age backup.", "Run the command again."), NOTHING_CHANGED)
+                   f"{path} isn't a .zip, .tar (.gz / .xz / .bz2) or .age file.",
+                   ("Choose a .zip or .tar archive, or an .age backup.", "Run the command again."), NOTHING_CHANGED)
 
 
 def zip_bomb(packed: str, unpacked: str) -> Problem:

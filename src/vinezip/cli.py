@@ -53,10 +53,10 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     v.add_argument("--keep", metavar="FOLDER", help=argparse.SUPPRESS)  # old spelling of: restore --to
 
     for name, help_text in (("extract", "extract into a folder, then verify every file: an .age backup is "
-                                        "decrypted first; a .zip / .tar.gz is just extracted (no key needed)"),
+                                        "decrypted first; a .zip / .tar(.gz/.xz/.bz2) is just extracted (no key needed)"),
                             ("restore", "same as extract (older name)")):
         r = sub.add_parser(name, parents=[common, keyed, expect], help=help_text)
-        r.add_argument("backup", metavar="FILE", help="an .age backup, or an unencrypted .zip / .tar.gz")
+        r.add_argument("backup", metavar="FILE", help="an .age backup, or an unencrypted .zip / .tar(.gz/.xz/.bz2)")
         r.add_argument("--to", required=True, metavar="FOLDER", help="a new or empty folder to extract into")
 
     z = sub.add_parser("zip", parents=[common],

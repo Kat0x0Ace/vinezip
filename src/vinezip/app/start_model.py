@@ -7,7 +7,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 
 from .. import api
-from ..archive import detect_format
+from ..archive import DESCRIBED, SUFFIXES, detect_format
 from ..decrypt import find_reference_hash, looks_like_age_file
 from ..names import TopLevel
 from ..peek import Peek, peek
@@ -17,14 +17,16 @@ ENCRYPT, VERIFY, RESTORE = "encrypt", "verify", "restore"  # RESTORE is shown as
 ZIP = "zip"  # Zip & Unzip mode, a folder picked: zip it into a standard .zip (not one of the Backups cards)
 ACTIONS = (ENCRYPT, VERIFY, RESTORE)
 BACKUPS, FILES = "backups", "files"  # the two modes; FILES is shown as "Zip & Unzip"
-ARCHIVE_SUFFIXES = (".tar.gz", ".tgz", ".zip")
+ARCHIVE_SUFFIXES = SUFFIXES  # longest first: "backup.tar.xz" -> "backup"
+INNER_FORMATS = {".tar.gz": "tar.gz", ".tgz": "tar.gz", ".tar.xz": "tar.xz", ".txz": "tar.xz", ".tar.bz2": "tar.bz2",
+                 ".tbz2": "tar.bz2", ".tbz": "tar.bz2", ".tar": "tar", ".zip": "zip"}
 
 
 @dataclass(frozen=True)
 class Picked:
     path: Path
-    kind: str                     # "age" / "plain" (unencrypted .zip or .tar.gz) / "folder" / "unknown"
-    fmt: str | None = None        # "zip" / "tar.gz" (for .age: guessed from the name) / None
+    kind: str                     # "age" / "plain" (unencrypted .zip or tar) / "folder" / "unknown"
+    fmt: str | None = None        # "zip" / "tar.gz" / "tar.xz" / "tar.bz2" / "tar" (.age: from the name) / None
     size: int | None = None       # bytes; a folder's total arrives later from scan_folder()
     files: int | None = None      # folders only
     sidecar: str = "none"         # server fingerprint: "found" / "unreadable" / "none"
@@ -44,11 +46,10 @@ class Picked:
 
 def _age_inner_format(name: str) -> str | None:
     n = name.lower()
-    if n.endswith((".tar.gz.age", ".tgz.age")):
-        return "tar.gz"
-    if n.endswith(".zip.age"):
-        return "zip"
-    return None
+    if not n.endswith(".age"):
+        return None
+    inner = next((s for s in SUFFIXES if n[:-4].endswith(s)), None)
+    return INNER_FORMATS.get(inner) if inner else None
 
 
 def inspect(path: Path) -> Picked:
@@ -178,7 +179,7 @@ def file_problem(p: Picked | None, action: str | None, mode: str = BACKUPS) -> F
             return FileProblem("This is an encrypted backup.", "It needs your key, so it opens in Backups mode.")
         if p.kind == "unknown":
             return FileProblem("vinezip can't unzip this file.",
-                               "Choose a .zip or .tar.gz to unzip, or a folder to zip. Nothing was read or changed.")
+                               f"Choose a {DESCRIBED} to unzip, or a folder to zip. Nothing was read or changed.")
         return None
     if p.kind == "unknown":
         return FileProblem("vinezip can't use this file.",

@@ -1,8 +1,10 @@
-"""Read .zip and .tar.gz archives through one small interface, so the rest of vinezip doesn't
-care which format a backup uses. Nothing here ever writes to disk or follows links."""
+"""Read .zip and tar archives (.tar.gz, .tar.xz, .tar.bz2, plain .tar) through one small interface, so the rest
+of vinezip doesn't care which format a backup uses. Nothing here ever writes to disk or follows links."""
 from __future__ import annotations
 
+import bz2
 import gzip
+import lzma
 import stat
 import tarfile
 import zipfile
@@ -14,12 +16,26 @@ from typing import BinaryIO
 
 ZIP_MAGIC = (b"PK\x03\x04", b"PK\x05\x06")
 GZIP_MAGIC = b"\x1f\x8b"
+XZ_MAGIC = b"\xfd7zXZ\x00"
+BZ2_MAGIC = b"BZh"
+TAR_MAGIC_AT, TAR_MAGIC = 257, b"ustar"  # ustar, pax and GNU tar headers all carry it
+SNIFF_BYTES = 262  # enough of the start of a file to tell every format apart
+TAR_FORMATS = ("tar.gz", "tar.xz", "tar.bz2", "tar")
+# Names, longest first, for turning "backup.tar.xz" into "backup" (the format itself is always sniffed from bytes).
+SUFFIXES = (".tar.gz", ".tar.xz", ".tar.bz2", ".tgz", ".txz", ".tbz2", ".tbz", ".tar", ".zip")
+DESCRIBED = ".zip, .tar.gz, .tar.xz, .tar.bz2 or .tar"
+# Listing a compressed tar means decompressing all of it. Above these sizes the look-inside is skipped (it'd be
+# slow); unzipping itself always reads everything anyway. A plain .tar's listing skips over the file data: no cap.
+LISTING_CAP = {"tar.gz": 100 * 1024 * 1024, "tar.xz": 60 * 1024 * 1024, "tar.bz2": 8 * 1024 * 1024}  # ~0.5-1 s each
+_OPEN = {"tar.gz": gzip.open, "tar.xz": lzma.open, "tar.bz2": bz2.open}
+# A damaged compressed stream raises one of these (bz2 raises an OSError with no errno).
+STREAM_ERRORS = (gzip.BadGzipFile, lzma.LZMAError, EOFError, zlib.error)
 UTF8_FLAG = 0x800
 CHUNK = 1 << 20
 
 
 class ArchiveError(Exception):
-    """The file isn't a readable zip / tar.gz, or its built-in checksum failed."""
+    """The file isn't a readable zip / tar archive, or its built-in checksum failed."""
 
 
 @dataclass(frozen=True)
@@ -36,14 +52,32 @@ class Entry:
 
 
 def detect_format(path: Path) -> str | None:
-    """'zip', 'tar.gz' or None, judged by the file's first bytes rather than its name."""
+    """'zip', 'tar.gz', 'tar.xz', 'tar.bz2', 'tar' or None, judged by the file's first bytes rather than its name."""
     with open(path, "rb") as f:
-        head = f.read(4)
+        return sniff(f.read(SNIFF_BYTES))
+
+
+def sniff(head: bytes) -> str | None:
     if head.startswith(ZIP_MAGIC):
         return "zip"
     if head.startswith(GZIP_MAGIC):
         return "tar.gz"
+    if head.startswith(XZ_MAGIC):
+        return "tar.xz"
+    if head.startswith(BZ2_MAGIC) and len(head) > 3 and head[3:4] in b"123456789":
+        return "tar.bz2"
+    if head[TAR_MAGIC_AT:TAR_MAGIC_AT + len(TAR_MAGIC)] == TAR_MAGIC:
+        return "tar"
     return None
+
+
+def listing_is_cheap(fmt: str | None, size: int) -> bool:
+    """Can the archive's list of names be read quickly (for the look-inside before anything is written)?"""
+    return fmt is not None and size <= LISTING_CAP.get(fmt, size)
+
+
+def is_stream_error(e: BaseException) -> bool:
+    return isinstance(e, STREAM_ERRORS) or (isinstance(e, OSError) and e.errno is None)
 
 
 class ZipArchive:
@@ -79,16 +113,19 @@ class ZipArchive:
         self._zf.close()
 
 
-class TarGzArchive:
-    format = "tar.gz"
+class TarArchive:
+    """A tar, compressed with gzip, xz or bzip2, or not compressed at all (format "tar")."""
 
-    def __init__(self, path: Path):
-        self._path = path
+    def __init__(self, path: Path, fmt: str = "tar.gz"):
+        self._path, self.format = path, fmt
+        mode = "r:" + (fmt.split(".")[1] if "." in fmt else "")
         try:
-            self._tf = tarfile.open(path, "r:gz", encoding="utf-8", errors="surrogateescape")
+            self._tf = tarfile.open(path, mode, encoding="utf-8", errors="surrogateescape")
             self._members = self._tf.getmembers()
-        except (tarfile.TarError, gzip.BadGzipFile, EOFError, zlib.error) as e:
-            raise ArchiveError(f"not a valid tar.gz: {e}") from e
+        except (tarfile.TarError, *STREAM_ERRORS, OSError) as e:
+            if isinstance(e, OSError) and not is_stream_error(e):
+                raise  # a real disk / permission problem, not a damaged archive
+            raise ArchiveError(f"not a valid {fmt}: {e}") from e
         self.entries = [self._entry(m) for m in self._members]
 
     @staticmethod
@@ -105,15 +142,24 @@ class TarGzArchive:
             kind = "other"  # devices, fifos — never extracted
         return Entry(m.name, kind, m.size if m.isfile() else 0, None, True)
 
+    @property
+    def has_checksum(self) -> bool:
+        """gzip, xz and bzip2 each check their whole stream; a plain .tar has no checksum on file contents."""
+        return self.format in _OPEN
+
     def verify_container(self) -> None:
-        """tar has no per-file checksums, but gzip has one for the whole stream: read it end to end
+        """tar has no per-file checksums, but gzip, xz and bzip2 each check the whole stream: read it end to end
         so a corrupted byte anywhere raises here, before anything is reported as verified."""
+        if not self.has_checksum:
+            return
         try:
-            with gzip.open(self._path, "rb") as g:
+            with _OPEN[self.format](self._path, "rb") as g:
                 while g.read(CHUNK):
                     pass
-        except (gzip.BadGzipFile, EOFError, zlib.error) as e:
-            raise ArchiveError(f"gzip checksum failed - the archive is damaged: {e}") from e
+        except (*STREAM_ERRORS, OSError) as e:
+            if isinstance(e, OSError) and not is_stream_error(e):
+                raise
+            raise ArchiveError(f"{self.format.split('.')[1]} checksum failed - the archive is damaged: {e}") from e
 
     def iter_files(self) -> Iterator[tuple[int, BinaryIO]]:
         for index, (member, entry) in enumerate(zip(self._members, self.entries)):
@@ -126,10 +172,10 @@ class TarGzArchive:
         self._tf.close()
 
 
-def open_archive(path: Path) -> ZipArchive | TarGzArchive:
+def open_archive(path: Path) -> ZipArchive | TarArchive:
     fmt = detect_format(path)
     if fmt == "zip":
         return ZipArchive(path)
-    if fmt == "tar.gz":
-        return TarGzArchive(path)
-    raise ArchiveError("it isn't a .zip or .tar.gz archive")
+    if fmt in TAR_FORMATS:
+        return TarArchive(path, fmt)
+    raise ArchiveError(f"it isn't a {DESCRIBED} archive")

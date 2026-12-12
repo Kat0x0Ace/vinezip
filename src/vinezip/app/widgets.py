@@ -378,7 +378,7 @@ class ActionCard(QPushButton):
 
 
 class FileIcon(QWidget):
-    """A document with a folded corner and a short label (ZIP / TGZ / AGE / DIR / ?)."""
+    """A document with a folded corner and a short label (ZIP / TGZ / TXZ / TBZ / TAR / AGE / DIR / ?)."""
 
     def __init__(self, text: str, accent: bool = False, scale: float = 1.0):
         super().__init__()

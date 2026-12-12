@@ -247,6 +247,10 @@ def _reasons(res: RunResult) -> list[Reason]:
         else:
             out.append(Reason("No server fingerprint found, so the download itself wasn't checked. "
                               "The backup is fine.", "warn"))
+    if plain and o.archive_format == "tar" and o.reference_status not in ("found", "flag"):
+        out.append(Reason("A plain .tar has no checksum of its own: every file was unpacked exactly as stored, but "
+                          "damage from before it reached you can't be spotted (a .sha256 file next to it would)",
+                          "quiet"))
     if e and not e.in_place and e.long_paths:
         out.append(Reason(f"{e.long_paths:,} {'path' if e.long_paths == 1 else 'paths'} too long for Explorer "
                           f"{'was' if e.long_paths == 1 else 'were'} handled"))

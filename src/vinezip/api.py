@@ -17,7 +17,7 @@ from pathlib import Path
 
 from . import drill, history
 from . import messages as m
-from .archive import ArchiveError, detect_format, open_archive
+from .archive import ArchiveError, detect_format, listing_is_cheap, open_archive
 from .decrypt import SHA256_RE, find_age, looks_like_age_file, sha256_file
 from .encrypt import EncryptError, KeyFileError, derive_recipients, encrypt_file, encrypt_folder, find_age_keygen
 from .names import TopLevel, plan_names, top_level
@@ -31,7 +31,6 @@ from .tempfiles import remove_stale_tempdirs
 from .zipper import ZipError, folder_size, zip_folder, zip_name_for
 
 EXIT_OK, EXIT_FAIL, EXIT_SETUP = 0, 1, 2
-TOP_LOOKUP_MAX_TAR_GZ = 100 * 1024 * 1024  # a .tar.gz listing reads the whole stream: only for small ones
 
 
 @dataclass
@@ -172,11 +171,11 @@ def restore(age_file: Path, key: Path, to: Path, *, expect_sha256: str | None = 
 
 
 def archive_top(source: Path) -> TopLevel | None:
-    """What's at the top of an unencrypted .zip / .tar.gz, for choosing where to extract it. None when it
-    can't be told cheaply (an .age, a large .tar.gz, an unreadable file). Only reads the listing."""
+    """What's at the top of an unencrypted .zip / tar, for choosing where to extract it. None when it
+    can't be told cheaply (an .age, a large compressed tar, an unreadable file). Only reads the listing."""
     try:
         fmt = detect_format(source)
-        if fmt is None or (fmt == "tar.gz" and source.stat().st_size > TOP_LOOKUP_MAX_TAR_GZ):
+        if not listing_is_cheap(fmt, source.stat().st_size):
             return None
         archive = open_archive(source)
     except (OSError, ArchiveError):
