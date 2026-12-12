@@ -65,6 +65,16 @@ class UnzipEveryFormat(AgeTestCase, unittest.TestCase):
                 damage(src)
                 res = api.extract(src, self.root / f"bad-{fmt}", self.key)
                 self.assertEqual(res.verdict, "FAIL")
+                self.assertEqual(res.outcome.fatal.title, "This archive can't be read")
+                self.assertNotIn("scp", report.render(res.outcome))  # not a backup: no server to download from
+
+    def test_a_damaged_archive_inside_a_backup_keeps_the_backup_advice(self):
+        src = make_tar_gz(self.root / "trip.tar.xz", [("a.bin", os.urandom(50_000))], prefix="", mode="w:xz")
+        damage(src)
+        res = api.verify(self.age_encrypt(src), self.key, fingerprint_off=True)
+        self.assertEqual(res.verdict, "FAIL")
+        self.assertEqual(res.outcome.fatal.title, "The decrypted backup isn't a readable archive")
+        self.assert_no_plaintext_left()
 
     def test_a_plain_tar_says_it_has_no_checksum_of_its_own(self):
         src = make_tar_gz(self.root / "trip.tar", FILES, prefix="", mode="w")

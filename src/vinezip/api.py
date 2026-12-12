@@ -342,7 +342,7 @@ def _verify_zip(o: DrillOutcome, dest: Path, original: dict[str, str], progress:
     try:
         archive = open_archive(dest)
     except ArchiveError as e:
-        o.fatal = m.not_an_archive(str(e))
+        o.fatal = m.zip_unreadable(dest.name, str(e))
         return
     try:
         o.archive_format = archive.format

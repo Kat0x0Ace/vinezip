@@ -112,6 +112,25 @@ def not_an_archive(detail: str) -> Problem:
                     "Run vinezip again."))
 
 
+def unreadable_archive(name: str, detail: str) -> Problem:
+    """A plain .zip / .tar you're unzipping (not a backup): it failed before anything was written."""
+    return Problem("This archive can't be read",
+                   f"the file {name} is damaged or incomplete ({detail}).",
+                   ("If you downloaded it, download it again - this copy may have been cut short.",
+                    "If someone sent it to you, ask them for a fresh copy.",
+                    "Unzip the new copy."),
+                   NOTHING_CHANGED)
+
+
+def zip_unreadable(name: str, detail: str) -> Problem:
+    """Zip + verify: the zip vinezip just wrote failed to read back (the caller deletes it)."""
+    return Problem("The new zip couldn't be read back",
+                   f"the new zip {name} was written, but reading it back failed ({detail}).",
+                   ("Check the drive has free space and isn't reporting errors.",
+                    "Zip the folder again."),
+                   "Your folder wasn't touched.")
+
+
 def hash_mismatch(source: str) -> Problem:
     return Problem("Backup doesn't match the server's fingerprint",
                    f"the decrypted zip's SHA-256 differs from {source}, so something changed between server and here.",

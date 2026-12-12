@@ -100,6 +100,15 @@ class ZipAndVerify(AgeTestCase, unittest.TestCase):
         self.assertFalse((self.root / "trip photos.zip").exists())
         self.assertIn("1 file in the zip don't match your folder", report.render(res.outcome))
 
+    def test_a_zip_that_cannot_be_read_back_fails_and_is_deleted(self):
+        folder = make_folder(self.root)
+        with mock.patch("vinezip.api.open_archive", side_effect=api.ArchiveError("not a valid zip: test")):
+            res = api.zip_and_verify(folder)
+        self.assertEqual(res.verdict, "FAIL")
+        self.assertEqual(res.outcome.fatal.title, "The new zip couldn't be read back")
+        self.assertNotIn("scp", report.render(res.outcome))
+        self.assertFalse((self.root / "trip photos.zip").exists())
+
     def test_cancel_while_zipping_leaves_nothing_behind(self):
         folder = make_folder(self.root)
         progress = Progress(on_files=lambda done, total: progress.cancel())

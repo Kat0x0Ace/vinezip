@@ -61,7 +61,8 @@ def run(outcome: DrillOutcome, age_file: Path, key: Path | None, keep: str | Non
         elif isinstance(e, DecryptError):
             outcome.fatal = m.decrypt_failed(age_file.name, key.name)
         elif isinstance(e, ArchiveError):
-            outcome.fatal = m.not_an_archive(str(e))
+            outcome.fatal = (m.unreadable_archive(age_file.name, str(e)) if plain
+                             else m.not_an_archive(str(e)))
         elif isinstance(e, OSError):
             outcome.fatal = m.os_error(f"{e.strerror or e} ({e.filename or 'unknown file'})")
         elif isinstance(e, KeyboardInterrupt):
