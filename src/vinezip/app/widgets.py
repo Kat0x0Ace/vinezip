@@ -119,6 +119,82 @@ def gear_icon(color: QColor, size: int = 16) -> QIcon:
     return icon
 
 
+def clock_icon(color: QColor, size: int = 16) -> QIcon:
+    """A drawn clock for History (the ◷ character can come out as an emoji or a box on Windows)."""
+    from PySide6.QtGui import QPixmap
+    icon = QIcon()
+    for scale in (1, 2):
+        px = size * scale
+        pm = QPixmap(px, px)
+        pm.fill(Qt.GlobalColor.transparent)
+        p = QPainter(pm)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        p.scale(scale, scale)
+        c = size / 2
+        pen = QPen(color, size * 0.12)
+        pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+        p.setPen(pen)
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.drawEllipse(QPointF(c, c), size * 0.40, size * 0.40)
+        p.drawLine(QPointF(c, c), QPointF(c, c - size * 0.24))  # minute hand, up
+        p.drawLine(QPointF(c, c), QPointF(c + size * 0.17, c + size * 0.08))  # hour hand
+        p.end()
+        pm.setDevicePixelRatio(scale)
+        icon.addPixmap(pm)
+    return icon
+
+
+class CountTab(QPushButton):
+    """A header tab with an optional count drawn as a pill after its text ("History  (6)").
+    The pill sits in extra right padding, so the text and icon keep their place and nothing clips."""
+    GAP, PAD_X = 6, 7
+
+    def __init__(self, text: str):
+        super().__init__(text)
+        self.count = 0
+
+    def set_count(self, n: int) -> None:
+        self.count = n
+        extra = self.GAP + self._pill_size().width() if n else 0
+        self.setStyleSheet(f"#Tab {{ padding-right: {12 + extra}px; }}" if n else "")
+        self.updateGeometry()
+        self.update()
+
+    def _pill_font(self) -> QFont:
+        f = QFont(self.font())
+        f.setPixelSize(12)
+        f.setBold(True)
+        return f
+
+    def _pill_size(self) -> QSize:
+        from PySide6.QtGui import QFontMetrics
+        fm = QFontMetrics(self._pill_font())
+        h = fm.height() + 2
+        return QSize(max(h, fm.horizontalAdvance(str(self.count)) + 2 * self.PAD_X), h)
+
+    def paintEvent(self, e) -> None:
+        super().paintEvent(e)
+        if not self.count:
+            return
+        from PySide6.QtWidgets import QStyle, QStyleOptionButton
+        t = th.current()
+        s = self._pill_size()
+        opt = QStyleOptionButton()
+        self.initStyleOption(opt)
+        text_box = self.style().subElementRect(QStyle.SubElement.SE_PushButtonContents, opt, self)  # minus the
+        r = QRectF(self.width() - 12 - s.width(), text_box.center().y() + 1 - s.height() / 2,  # underline's margin
+                   s.width(), s.height())
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        p.setPen(QPen(t.q("line2"), 1))
+        p.setBrush(t.q("surface2"))
+        p.drawRoundedRect(r.adjusted(0.5, 0.5, -0.5, -0.5), s.height() / 2, s.height() / 2)
+        p.setFont(self._pill_font())
+        p.setPen(t.q("ink") if self.isChecked() else t.q("mute"))
+        p.drawText(r, Qt.AlignmentFlag.AlignCenter, str(self.count))
+        p.end()
+
+
 class Tag(QLabel):
     def __init__(self, text: str, tone: str | None = None):
         super().__init__(text)

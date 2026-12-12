@@ -23,7 +23,7 @@ from .runner import RunThread
 from .settings_screen import SettingsScreen
 from . import start_model as sm
 from .start_screen import StartScreen
-from .widgets import Backdrop, BackLink, Segmented, gear_icon, label
+from .widgets import Backdrop, BackLink, CountTab, Segmented, clock_icon, gear_icon, label
 
 MODES = [(sm.BACKUPS, "Backups"), (sm.FILES, "Zip & Unzip")]
 
@@ -84,8 +84,8 @@ class MainWindow(QMainWindow):
         self.tab_group = QButtonGroup(self)
         self.tab_group.setExclusive(False)  # on the Start screen neither page is shown as current
         self.tabs: dict[str, QPushButton] = {}
-        for key, text in (("history", "History"), ("settings", " Settings")):
-            b = QPushButton(text)
+        for key, text in (("history", " History"), ("settings", " Settings")):  # the space: room after the icon
+            b = CountTab(text) if key == "history" else QPushButton(text)
             b.setObjectName("Tab")
             b.setCheckable(True)
             b.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -219,7 +219,7 @@ class MainWindow(QMainWindow):
         if res.outcome and not res.cancelled and res.action != "extract":  # plain extracts aren't backup checks
             err = api.log_run(res, self.settings)
             logged = err is None and self.settings.log_days != 0
-        QTimer.singleShot(0 if self._close_when_done else RESULT_DELAY_MS,
+        QTimer.singleShot(0 if self._close_when_done else RESULT_DELAY_MS, self,  # self: dropped if the window goes
                           lambda: self._show_result(res, logged, age_messages))
 
     def _run_crashed(self, detail: str) -> None:
@@ -289,7 +289,7 @@ class MainWindow(QMainWindow):
 
     def _refresh_history_count(self) -> None:
         count = len(hm_visible(history.read_all(), self.settings.log_days))
-        self.tabs["history"].setText(f"History  {count}" if count else "History")
+        self.tabs["history"].set_count(count)  # drawn as a pill after the text
         self.tabs["history"].setAccessibleName(f"History, {count} check{'s' if count != 1 else ''}" if count
                                                else "History")
 
@@ -312,6 +312,7 @@ class MainWindow(QMainWindow):
         self.wordmark.setText(f'vine<span style="color:{t.vine}">zip</span>')
         colors = LogoColors.for_theme(t)
         self.brand_logo.set_colors(colors)
+        self.tabs["history"].setIcon(clock_icon(t.q("mute")))
         self.tabs["settings"].setIcon(gear_icon(t.q("mute")))
         self.setWindowIcon(app_icon(LogoColors.for_theme(th.resolve("dark")), "#13261b"))
         self.start.render()  # recreates painted pieces with the new colours
@@ -321,10 +322,10 @@ class MainWindow(QMainWindow):
         super().showEvent(e)
         if not self._sized:
             self._sized = True
-            QTimer.singleShot(0, self.fit_to_screen)
+            QTimer.singleShot(0, self, self.fit_to_screen)
             # Qt would focus the first tab on launch and show its keyboard-focus style to mouse users. Park focus
             # on the background instead; the first Tab press still lands on the mode switch.
-            QTimer.singleShot(0, lambda: self.centralWidget().setFocus(Qt.FocusReason.OtherFocusReason))
+            QTimer.singleShot(0, self, lambda: self.centralWidget().setFocus(Qt.FocusReason.OtherFocusReason))
 
     def fit_to_screen(self) -> None:
         """Size the window once it's on its screen. Two real problems this fixes: on a high-DPI display Qt can shrink

@@ -250,6 +250,22 @@ class InTheApp(AgeTestCase, unittest.TestCase):
         self.assertIs(self.win.stack.currentWidget(), self.win.result_screen)
         self.assertEqual((self.root / "photos" / "notes.txt").read_bytes(), b"n")
         self.assertIn("PASS", self.texts(self.win.result_screen))
+        from PySide6.QtWidgets import QPushButton
+        texts = [b.text() for b in self.win.result_screen.findChildren(QPushButton)]
+        self.assertIn("Unzip another", texts)
+        self.assertNotIn("Start another backup", texts)
+
+    def test_history_tab_has_a_clock_and_its_count_in_a_pill(self):
+        from vinezip import api
+        tab = self.win.tabs["history"]
+        self.assertFalse(tab.icon().isNull())
+        self.assertEqual((tab.count, tab.text().strip()), (0, "History"))
+        narrow = tab.sizeHint().width()
+        api.log_run(api.verify(self.age_encrypt(make_zip(self.root / "b.zip", PHOTOS)), self.key), settings.load())
+        self.win.show_tab("history")
+        self.assertEqual((tab.count, tab.text().strip()), (1, "History"))  # the number is drawn, not in the text
+        self.assertGreater(tab.sizeHint().width(), narrow)  # room made for the pill: nothing clips
+        self.assertEqual(tab.accessibleName(), "History, 1 check")
 
     def test_mode_is_remembered_unless_a_fixed_one_is_chosen(self):
         self.win.set_mode("files")

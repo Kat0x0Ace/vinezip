@@ -106,6 +106,7 @@ class ResultScreen(QWidget):
 
     def show_result(self, res: api.RunResult, settings: Settings, logged: bool, age_messages: str = "") -> None:
         self.view = v = rv.build(res)
+        self._action = res.action  # "extract" = a plain archive unzipped (the footer button says so)
         self.report_text = v.report + (f"\n\nMessages from age:\n{age_messages}" if age_messages else "")
         clear_layout(self.body)
         clear_layout(self.foot)
@@ -288,7 +289,7 @@ class ResultScreen(QWidget):
         hv.addWidget(text)
         holder.setVisible(False)
         toggle.toggled.connect(holder.setVisible)
-        toggle.toggled.connect(lambda on: on and QTimer.singleShot(0, lambda: self._reveal(box)))
+        toggle.toggled.connect(lambda on: on and QTimer.singleShot(0, self, lambda: self._reveal(box)))
         v.addWidget(toggle)
         v.addWidget(holder)
         self.report_text_box = holder
@@ -458,7 +459,8 @@ class ResultScreen(QWidget):
             self.foot.addWidget(back)
             self.foot.addWidget(again)
         else:
-            another = button("Start another backup", "primary")
+            # A plain archive unzipped with no key isn't a backup run.
+            another = button("Unzip another" if self._action == "extract" else "Start another backup", "primary")
             another.clicked.connect(self.start_another)
             self.foot.addWidget(another)
 

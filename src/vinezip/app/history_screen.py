@@ -240,7 +240,7 @@ class HistoryScreen(QWidget):
             v.addWidget(verify, 0, Qt.AlignmentFlag.AlignLeft)
         v.addWidget(label(f"sha256 {result.sha256}", "Mono", path=True))
         self.check_slot.addWidget(box)
-        QTimer.singleShot(50, lambda: self.scroll.ensureWidgetVisible(box, 0, 20))  # the answer is below the fold
+        QTimer.singleShot(50, self, lambda: self.scroll.ensureWidgetVisible(box, 0, 20))  # the answer is below the fold
 
 
 def _card(title: str) -> tuple[QFrame, QVBoxLayout]:

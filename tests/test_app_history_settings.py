@@ -112,7 +112,7 @@ class Screens(AgeTestCase, unittest.TestCase):
         self.win.show_tab("settings")
         self.segs()[0].buttons["30"].click()
         self.assertEqual(len(history.read_all()), 2)  # nothing deleted by the click
-        self.assertIn("History  1", self.win.tabs["history"].text())
+        self.assertEqual(self.win.tabs["history"].count, 1)  # drawn as a pill after "History"
 
     def test_clear_history_needs_confirmation(self):
         history.log_path().parent.mkdir(parents=True, exist_ok=True)

@@ -190,7 +190,7 @@ class WindowRuns(Base):
         self.assertTrue(self.wait_for(self.on_result))
         self.assertEqual(self.win.result_screen.view.word, "PASS WITH WARNINGS")
         self.assertTrue(self.win.tabs["history"].isEnabled())
-        self.assertIn("History  1", self.win.tabs["history"].text())
+        self.assertEqual(self.win.tabs["history"].count, 1)
         self.assert_no_plaintext_left()
 
     def test_wrong_key_captures_age_messages_for_copy_details(self):
@@ -243,6 +243,9 @@ class WindowRuns(Base):
         self.assertFalse(self.key.exists())
         self.assertFalse(zp.exists())  # the proven-identical plaintext goes too
         self.assertTrue((self.root / "b.zip.age").exists())
+        from PySide6.QtWidgets import QPushButton
+        texts = [b.text() for b in self.win.result_screen.findChildren(QPushButton)]
+        self.assertIn("Start another backup", texts)  # a backup run; unzips say "Unzip another"
 
 
 if __name__ == "__main__":
