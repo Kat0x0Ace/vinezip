@@ -195,6 +195,13 @@ class InTheApp(AgeTestCase, unittest.TestCase):
         self.assertIs(w.stack.currentWidget(), w.start)
         self.assertTrue(w.mode_switch.isVisible())
 
+    def test_drop_buttons_say_their_job_in_zip_mode_only(self):
+        from vinezip.app.widgets import DropZone
+        names = lambda: [(d.file_btn.text(), d.folder_btn.text()) for d in self.win.start.findChildren(DropZone)]
+        self.assertEqual(names(), [("Choose file…", "Choose folder…")])
+        self.win.mode_switch.buttons["files"].click()
+        self.assertEqual(names()[-1], ("Unzip a file…", "Zip a folder…"))
+
     def test_unzip_mode_shows_whats_inside_and_no_key(self):
         w = self.win
         w.mode_switch.buttons["files"].click()

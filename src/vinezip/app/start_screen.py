@@ -380,7 +380,7 @@ class StartScreen(QWidget):
             logo = VineLogo(64, LogoColors.for_theme(th.current()))
             drop = (DropZone(logo, "Drop a zip to unzip it, or a folder to zip it",
                              "Unzips .zip and .tar.gz (you see what's inside first) · zips any folder into a standard "
-                             ".zip") if files else DropZone(logo))
+                             ".zip", buttons=("Unzip a file…", "Zip a folder…")) if files else DropZone(logo))
             drop.dropped.connect(self.pick_path)
             drop.browse_file.connect(self._browse_file)
             drop.browse_folder.connect(self._browse_folder)

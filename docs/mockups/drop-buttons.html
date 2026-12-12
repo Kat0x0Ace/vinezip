@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>vinezip - Zip & Unzip drop buttons</title>
+<style>
+:root {
+  --bg: #0c1611; --bg2: #11201a; --surface: #152820; --surface2: #1b3228; --line: #264236; --line2: #335849;
+  --ink: #e8f1e4; --mute: #8ea99a; --faint: #5d7a6b; --vine: #a6e45c; --vine-ink: #0d1a0f;
+  --display: "Bricolage Grotesque", system-ui, sans-serif; --body: "Atkinson Hyperlegible", system-ui, sans-serif;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--body); padding: 32px 40px 60px; }
+h1 { font-family: var(--display); font-size: 22px; margin: 0 0 4px; }
+.lede { color: var(--mute); margin: 0 0 28px; max-width: 780px; }
+.option { margin-bottom: 36px; }
+.tag { display: inline-block; font: 700 12px/1 var(--body); letter-spacing: .12em; text-transform: uppercase;
+       color: var(--mute); margin-bottom: 10px; }
+.tag b { color: var(--vine); }
+.why { color: var(--mute); font-size: 14px; margin: 10px 0 0; max-width: 780px; }
+.section { font: 700 13px/1 var(--body); letter-spacing: .14em; color: var(--mute); margin: 0 0 10px; }
+.drop { border: 2px dashed var(--vine); border-radius: 14px; background: var(--surface2); padding: 26px 18px 24px;
+        text-align: center; max-width: 900px; }
+.logo { font-size: 34px; line-height: 1; }
+.big { font-family: var(--display); font-weight: 700; font-size: 20px; margin: 10px 0 4px; }
+.sub { color: var(--mute); font-size: 14px; }
+.row { display: flex; gap: 10px; justify-content: center; margin-top: 16px; flex-wrap: wrap; }
+.col { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+button { font: 700 15px/1 var(--display); color: var(--ink); background: var(--bg2); border: 1px solid var(--line2);
+         border-radius: 9px; padding: 12px 18px; cursor: pointer; }
+button:hover { border-color: var(--vine); }
+.hint { color: var(--faint); font-size: 12.5px; }
+.opens { margin-top: 12px; font-size: 13px; color: var(--faint); }
+.opens span { color: var(--mute); }
+</style>
+</head>
+<body>
+<h1>Zip &amp; Unzip: the two buttons under the drop area</h1>
+<p class="lede">Nothing else on the screen changes. Backups mode keeps its buttons as they are.
+Click a button to see what window it opens.</p>
+
+<div class="option">
+  <div class="tag">Now</div>
+  <div class="section">WHAT TO ZIP OR UNZIP</div>
+  <div class="drop">
+    <div class="logo">🌱</div>
+    <div class="big">Drop a zip to unzip it, or a folder to zip it</div>
+    <div class="sub">Unzips .zip and .tar.gz (you see what's inside first) · zips any folder into a standard .zip</div>
+    <div class="row"><button data-o="file">Choose file…</button><button data-o="folder">Choose folder…</button></div>
+    <div class="opens">Opens: <span>-</span></div>
+  </div>
+  <p class="why">The names don't say which job each button does, so "Choose folder…" looks broken when it shows no files.</p>
+</div>
+
+<div class="option">
+  <div class="tag"><b>A - recommended</b> · say the job in the button</div>
+  <div class="section">WHAT TO ZIP OR UNZIP</div>
+  <div class="drop">
+    <div class="logo">🌱</div>
+    <div class="big">Drop a zip to unzip it, or a folder to zip it</div>
+    <div class="sub">Unzips .zip and .tar.gz (you see what's inside first) · zips any folder into a standard .zip</div>
+    <div class="row"><button data-o="file">Unzip a file…</button><button data-o="folder">Zip a folder…</button></div>
+    <div class="opens">Opens: <span>-</span></div>
+  </div>
+  <p class="why">Each button starts with the verb you want. "Zip a folder…" makes a folders-only window expected.</p>
+</div>
+
+<div class="option">
+  <div class="tag">B · A plus a small line under each button</div>
+  <div class="section">WHAT TO ZIP OR UNZIP</div>
+  <div class="drop">
+    <div class="logo">🌱</div>
+    <div class="big">Drop a zip to unzip it, or a folder to zip it</div>
+    <div class="sub">Unzips .zip and .tar.gz (you see what's inside first) · zips any folder into a standard .zip</div>
+    <div class="row">
+      <div class="col"><button data-o="file">Unzip a file…</button><span class="hint">.zip or .tar.gz</span></div>
+      <div class="col"><button data-o="folder">Zip a folder…</button><span class="hint">the window shows folders only</span></div>
+    </div>
+    <div class="opens">Opens: <span>-</span></div>
+  </div>
+  <p class="why">Most explicit, but it repeats the grey line above and makes the box busier.</p>
+</div>
+
+<script>
+const OPENS = {
+  file: "the Windows file window, showing .zip and .tar.gz files - you pick one to unzip",
+  folder: "the Windows folder window - only folders are listed (Windows does that); you pick the folder to zip",
+};
+document.querySelectorAll("button[data-o]").forEach(b => b.addEventListener("click", () => {
+  b.closest(".drop").querySelector(".opens span").textContent = OPENS[b.dataset.o];
+}));
+</script>
+</body>
+</html>

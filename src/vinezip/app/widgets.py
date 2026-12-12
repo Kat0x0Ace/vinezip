@@ -488,7 +488,8 @@ class DropZone(QFrame):
     browse_folder = Signal()
 
     def __init__(self, logo: QWidget, big_text: str = "Drop a backup or a folder here",
-                 sub_text: str = ".zip, .tar.gz, their .age versions, or any folder", folders: bool = True):
+                 sub_text: str = ".zip, .tar.gz, their .age versions, or any folder", folders: bool = True,
+                 buttons: tuple[str, str] = ("Choose file…", "Choose folder…")):
         super().__init__()
         self.setObjectName("Drop")
         self.setAcceptDrops(True)
@@ -508,7 +509,7 @@ class DropZone(QFrame):
         row = QHBoxLayout()
         row.setSpacing(8)
         row.addStretch(1)
-        self.file_btn, self.folder_btn = button("Choose file…"), button("Choose folder…")
+        self.file_btn, self.folder_btn = button(buttons[0]), button(buttons[1])
         self.file_btn.clicked.connect(self.browse_file)
         self.folder_btn.clicked.connect(self.browse_folder)
         row.addWidget(self.file_btn)
