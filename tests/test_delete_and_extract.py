@@ -6,7 +6,7 @@ import os
 import time
 import unittest
 
-from helpers import AgeTestCase, make_tar_gz, make_zip
+from helpers import AgeTestCase, dispose_window, make_tar_gz, make_zip
 from vinezip import api, procs, settings
 from vinezip.archive import Entry
 from vinezip.names import plan_names, top_level
@@ -145,7 +145,7 @@ class InTheApp(AgeTestCase, unittest.TestCase):
         self.win.show()
 
     def tearDown(self):
-        self.win.close()
+        dispose_window(self.win)
         procs.hide_windows = False
         super().tearDown()
 

@@ -9,6 +9,7 @@ import zipfile
 from pathlib import Path
 from unittest import mock
 
+from helpers import dispose_window
 from vinezip.app import start_model as sm
 
 HAVE_QT = importlib.util.find_spec("PySide6") is not None
@@ -164,7 +165,7 @@ class WindowSmoke(Fixture):
             start.clear()
             self.assertFalse(start.go.isEnabled())
             win.show_tab("history")
-            win.close()
+            dispose_window(win)
 
     def test_key_is_noticed_as_soon_as_it_appears(self):
         """Downloading key.txt while the window is in the background must update it without a click."""
@@ -193,7 +194,7 @@ class WindowSmoke(Fixture):
             self.assertTrue(wait_for(True))
             (keys / "key.txt").unlink()
             self.assertFalse(wait_for(False))
-            win.close()
+            dispose_window(win)
 
 
 if __name__ == "__main__":

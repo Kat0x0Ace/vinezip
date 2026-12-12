@@ -12,7 +12,7 @@ from .. import __version__, history
 from .. import settings as st
 from . import history_model as hm
 from . import updates
-from .widgets import BackLink, GlyphIcon, Row, Segmented, button, clear_layout, label
+from .widgets import GlyphIcon, Row, Segmented, button, clear_layout, label
 
 LOG_OPTIONS = [("forever", "Forever"), ("365", "1 year"), ("90", "90 days"), ("30", "30 days"),
                ("none", "Don't keep a log")]
@@ -26,6 +26,12 @@ FINGERPRINT_HELP = {
            "checked - a mismatch still fails.",
 }
 THEME_OPTIONS = [("system", "Match system"), ("light", "Light"), ("dark", "Dark")]
+START_MODE_OPTIONS = [("last", "The one I used last"), ("backups", "Backups"), ("files", "Zip & Unzip")]
+START_MODE_HELP = {
+    "last": "vinezip opens in whichever mode you were in when you closed it.",
+    "backups": "Always opens ready for your backup drill: encrypt, verify, restore.",
+    "files": "Always opens ready to unzip a file - no key, no server.",
+}
 
 AFTER_HELP = {
     "ask": "After every pass, vinezip asks before deleting anything.",
@@ -56,7 +62,6 @@ def log_help(choice: str, hidden: int) -> str:
 
 class SettingsScreen(QWidget):
     settings_changed = Signal(object)  # the saved Settings
-    back = Signal()  # "← Back": return to the tab the user came from
 
     def __init__(self, settings: st.Settings):
         super().__init__()
@@ -124,10 +129,6 @@ class SettingsScreen(QWidget):
             self.settings = settings
         s = self.settings
         clear_layout(self.body)
-        back = BackLink()
-        back.clicked.connect(self.back)
-        self.back_button = back
-        self.body.addWidget(back, 0, Qt.AlignmentFlag.AlignLeft)
         self.body.addWidget(label("Settings", "H1"))
         self.body.addWidget(label("Saved on this computer only. The command line uses the same settings, so both "
                                   "always behave alike.", "Lede", wrap=True))
@@ -178,6 +179,11 @@ class SettingsScreen(QWidget):
         change.clicked.connect(self._choose_key_dir)
         row.add_button(change)
         v.addWidget(row)
+        self.body.addWidget(card)
+
+        card, v, _ = _card("Open vinezip in")
+        v.addWidget(label(START_MODE_HELP[s.start_mode], "Help", wrap=True))
+        v.addWidget(self._picker("start_mode", START_MODE_OPTIONS, s.start_mode, "Open vinezip in"))
         self.body.addWidget(card)
 
         card, v, _ = _card("Theme")

@@ -10,9 +10,11 @@ from .. import api
 from ..archive import detect_format
 from ..decrypt import find_reference_hash, looks_like_age_file
 from ..names import TopLevel
+from ..peek import Peek, peek
 
 ENCRYPT, VERIFY, RESTORE = "encrypt", "verify", "restore"  # RESTORE is shown as "Extract + verify"
 ACTIONS = (ENCRYPT, VERIFY, RESTORE)
+BACKUPS, FILES = "backups", "files"  # the two modes; FILES is shown as "Zip & Unzip"
 ARCHIVE_SUFFIXES = (".tar.gz", ".tgz", ".zip")
 
 
@@ -27,6 +29,7 @@ class Picked:
     output: Path | None = None    # where encrypting would write the .age
     output_exists: bool = False
     top: TopLevel | None = None   # unencrypted archives: what's at the top (None = couldn't tell cheaply)
+    peek: Peek | None = None      # unencrypted archives: what's inside, from the listing (None = couldn't tell cheaply)
 
     @property
     def name(self) -> str:
@@ -63,8 +66,9 @@ def inspect(path: Path) -> Picked:
         return Picked(path, "unknown", size=size)
     out = path.with_name(path.name + ".age")
     ref = find_reference_hash(out)  # the sidecar is named after the archive: backup.zip.sha256
+    inside = peek(path)  # one read of the listing gives both what's inside and what's at the top
     return Picked(path, "plain", fmt, size, sidecar=ref.status, output=out, output_exists=out.exists(),
-                  top=api.archive_top(path))
+                  top=inside.top if inside else None, peek=inside)
 
 
 def scan_folder(picked: Picked, limit: int = 1_000_000) -> Picked:
@@ -164,8 +168,19 @@ class FileProblem:
     body: str
 
 
-def file_problem(p: Picked | None, action: str | None) -> FileProblem | None:
+def file_problem(p: Picked | None, action: str | None, mode: str = BACKUPS) -> FileProblem | None:
     if not p:
+        return None
+    if mode == FILES:
+        if p.kind == "age":
+            return FileProblem("This is an encrypted backup.", "It needs your key, so it opens in Backups mode.")
+        if p.kind == "folder":
+            return FileProblem("vinezip can't zip folders yet.",
+                               "Drop a .zip or .tar.gz to unzip it. To keep a folder safe, switch to Backups - it "
+                               "encrypts the folder with your key.")
+        if p.kind == "unknown":
+            return FileProblem("vinezip can't unzip this file.",
+                               "Choose a .zip or .tar.gz. Nothing was read or changed.")
         return None
     if p.kind == "unknown":
         return FileProblem("vinezip can't use this file.",
@@ -187,6 +202,7 @@ class StartState:
     into_top: bool = False             # restore_to is a new folder for the archive's one top folder (see api)
     key: Path | None = None
     key_found: bool = False
+    mode: str = BACKUPS
 
     @property
     def usable(self) -> bool:
@@ -196,8 +212,18 @@ class StartState:
 def pick(state: StartState, p: Picked | None, default_check: str) -> StartState:
     """A new file or folder: nothing is auto-selected (the person chooses; we only mark a suggestion)."""
     quick = None if default_check == "ask" else default_check == "quick"
-    return replace(state, picked=p, action=None, quick=quick, restore_to=None, restore_problem=None,
-                   into_top=False)
+    state = replace(state, picked=p, action=None, quick=quick, restore_to=None, restore_problem=None,
+                    into_top=False)
+    if state.mode == FILES and p and p.kind == "plain":  # one job in this mode: unzipping it
+        state = choose_action(state, RESTORE)
+    return state
+
+
+def set_mode(state: StartState, mode: str, default_check: str) -> StartState:
+    """Switch Backups <-> Zip & Unzip. The picked file stays, its choices start over."""
+    if mode == state.mode:
+        return state
+    return pick(replace(state, mode=mode), state.picked, default_check)
 
 
 def choose_action(state: StartState, action: str) -> StartState:
@@ -212,6 +238,8 @@ def choose_action(state: StartState, action: str) -> StartState:
 
 def needs_key(state: StartState) -> bool:
     """Extracting an unencrypted archive is the one job that doesn't use the key."""
+    if state.mode == FILES:
+        return False
     return not (state.action == RESTORE and state.picked is not None and state.picked.kind == "plain")
 
 
@@ -230,6 +258,8 @@ def with_key(state: StartState, key: Path | None) -> StartState:
 
 
 def action_label(state: StartState) -> str:
+    if state.mode == FILES:
+        return "Unzip + check"
     if state.action == ENCRYPT:
         return "Encrypt folder + verify" if state.picked and state.picked.kind == "folder" else "Encrypt + verify"
     if state.action == VERIFY:
@@ -239,6 +269,14 @@ def action_label(state: StartState) -> str:
 
 def go_button(state: StartState) -> tuple[str, bool]:
     """The big button's label says exactly what's missing, so it's never a mystery why it's greyed out."""
+    if state.mode == FILES:
+        if not state.picked:
+            return "Choose a file", False
+        if file_problem(state.picked, state.action, FILES):
+            return "Choose a .zip or .tar.gz", False
+        if not state.restore_to:
+            return "Choose a folder", False
+        return action_label(state), True
     if not state.usable:
         return "Choose a backup", False
     if not state.action:
@@ -260,6 +298,9 @@ PILLS = ("Backup", "What to do", "Key")
 def stepper(state: StartState) -> list[tuple[str, str]]:
     """[(label, "done" / "cur" / "todo")] for the progress pills, ending in Start -> Ready.
     Extracting an unencrypted archive needs no key, so its third step is the folder instead."""
+    if state.mode == FILES:
+        ok = state.usable and not file_problem(state.picked, state.action, FILES)
+        return _pills(("File", "Where"), [ok, ok and bool(state.restore_to)])
     keyless = not needs_key(state)
     done = [
         state.usable and not file_problem(state.picked, state.action),
@@ -268,7 +309,10 @@ def stepper(state: StartState) -> list[tuple[str, str]]:
         and not (state.action == VERIFY and state.quick is None),
         state.usable and (bool(state.restore_to) if keyless else state.key_found),
     ]
-    names = ("Backup", "What to do", "Folder") if keyless else PILLS
+    return _pills(("Backup", "What to do", "Folder") if keyless else PILLS, done)
+
+
+def _pills(names, done: list[bool]) -> list[tuple[str, str]]:
     cur = done.index(False) if False in done else -1
     pills = [(name, "done" if d else "cur" if i == cur else "todo") for i, (name, d) in enumerate(zip(names, done))]
     pills.append(("Ready", "ready") if cur == -1 else ("Start", "todo"))

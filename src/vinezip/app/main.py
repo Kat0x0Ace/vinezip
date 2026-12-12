@@ -35,7 +35,8 @@ def build_app(argv: list[str] | None = None):
     app.setStyle("Fusion")  # consistent across Windows and macOS; the stylesheet does the rest
     load_fonts()
     from . import a11y
-    app._keyboard_focus = a11y.install(app)  # kept alive with the app
+    if getattr(app, "_keyboard_focus", None) is None:  # once per app (tests call build_app many times)
+        app._keyboard_focus = a11y.install(app)  # kept alive with the app
     settings = load_settings()
 
     def restyle() -> None:

@@ -9,7 +9,7 @@ import unittest
 from datetime import datetime, timedelta, timezone
 from unittest import mock
 
-from helpers import AgeTestCase, make_zip
+from helpers import AgeTestCase, dispose_window, make_zip
 from vinezip import api, history, procs, settings
 from vinezip.app import history_model as hm
 from vinezip.app import updates
@@ -80,7 +80,7 @@ class Screens(AgeTestCase, unittest.TestCase):
         self.app, self.win = build_app(["test"])
 
     def tearDown(self):
-        self.win.close()
+        dispose_window(self.win)
         procs.hide_windows = False
         super().tearDown()
 

@@ -23,6 +23,15 @@ def make_zip(path: Path, entries: list[tuple[str, bytes]]) -> Path:
     return path
 
 
+def dispose_window(win) -> None:
+    """Close a test's main window AND delete it. close() only hides it: every hidden window left alive is restyled
+    by each later test's app-wide setStyleSheet, so a full run got slower with each test (hours, not minutes)."""
+    from PySide6.QtCore import QCoreApplication, QEvent
+    win.close()
+    win.deleteLater()
+    QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+
+
 class AgeTestCase:
     """Mixin for end-to-end tests: throwaway age key, sandboxed temp + log folders, CLI runner.
     Use as:  class T(AgeTestCase, unittest.TestCase)."""

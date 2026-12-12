@@ -7,7 +7,7 @@ import os
 import time
 import unittest
 
-from helpers import AgeTestCase, make_zip
+from helpers import AgeTestCase, dispose_window, make_zip
 from vinezip import api, procs, settings
 from vinezip.report import render
 
@@ -95,7 +95,7 @@ class InTheApp(AgeTestCase, unittest.TestCase):
         self.win.show()
 
     def tearDown(self):
-        self.win.close()
+        dispose_window(self.win)
         procs.hide_windows = False
         super().tearDown()
 

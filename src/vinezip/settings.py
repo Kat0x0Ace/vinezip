@@ -24,6 +24,8 @@ CHOICES = {
     "check": ("full", "quick", "ask"),
     "theme": ("system", "light", "dark"),
     "fingerprint": ("warn", "off"),
+    "start_mode": ("last", "backups", "files"),
+    "last_mode": ("backups", "files"),
 }
 LOG_DAYS = {"forever": None, "365": 365, "90": 90, "30": 30, "none": 0}
 EXPLAIN = {
@@ -34,6 +36,8 @@ EXPLAIN = {
     "theme": "desktop app theme: system, light or dark",
     "fingerprint": "a backup without its server fingerprint (.sha256): warn, or off = I don't use one "
                    "(a .sha256 that is there is still checked)",
+    "start_mode": "desktop app opens in: last = the mode you used last, backups, or files = Zip & Unzip",
+    "last_mode": "desktop app: the mode used last (set by the app)",
 }
 ALIASES = {"after-pass": "after_pass", "key-dir": "key_dir"}
 MAX_PATH_LEN = 1024
@@ -51,6 +55,8 @@ class Settings:
     key_dir: str = field(default_factory=default_key_dir)
     theme: str = "system"
     fingerprint: str = "warn"
+    start_mode: str = "last"
+    last_mode: str = "backups"
     warnings: list[str] = field(default_factory=list, compare=False, repr=False)
 
     def to_dict(self) -> dict:
@@ -67,6 +73,11 @@ class Settings:
     def fingerprint_off(self) -> bool:
         """True when the user doesn't use server fingerprints: a missing .sha256 is no longer a warning."""
         return self.fingerprint == "off"
+
+    @property
+    def opening_mode(self) -> str:
+        """The desktop app's mode at launch: "backups" or "files" (Zip & Unzip)."""
+        return self.last_mode if self.start_mode == "last" else self.start_mode
 
     def key_file(self) -> Path:
         return Path(self.key_dir).expanduser() / "key.txt"

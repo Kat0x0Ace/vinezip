@@ -7,7 +7,7 @@ import unittest
 import zipfile
 from unittest import mock
 
-from helpers import AgeTestCase
+from helpers import AgeTestCase, dispose_window
 from vinezip import procs, settings
 
 HAVE_QT = importlib.util.find_spec("PySide6") is not None
@@ -28,7 +28,7 @@ class Polish(AgeTestCase, unittest.TestCase):
         self.app, self.win = build_app(["test"])
 
     def tearDown(self):
-        self.win.close()
+        dispose_window(self.win)
         procs.hide_windows = False
         super().tearDown()
 
@@ -92,7 +92,7 @@ class Polish(AgeTestCase, unittest.TestCase):
         self.win.show()
         self.win.activateWindow()
         self.spin()
-        self.win.tabs["start"].setFocus(Qt.FocusReason.TabFocusReason)
+        self.win.mode_switch.buttons["backups"].setFocus(Qt.FocusReason.TabFocusReason)
         seen = []
         for _ in range(6):
             w = self.app.focusWidget()

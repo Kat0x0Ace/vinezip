@@ -1,4 +1,5 @@
-"""The main window: brand header, the Backup / History / Settings tabs, and the screen area."""
+"""The main window: brand header, one row with the Backups | Zip & Unzip switch (left) and History / Settings
+(right), and the screen area. History and Settings are pages: the switch makes way for "Back" while they're open."""
 from __future__ import annotations
 
 from PySide6.QtCore import Qt, QTimer, Signal
@@ -10,6 +11,7 @@ from .. import api, history
 from .. import messages as m
 from ..settings import Settings
 from ..settings import load as load_settings
+from ..settings import save as save_settings
 from . import a11y
 from . import theme as th
 from .history_model import visible as hm_visible
@@ -19,8 +21,11 @@ from .result_screen import ResultScreen
 from .run_screen import RunScreen
 from .runner import RunThread
 from .settings_screen import SettingsScreen
+from . import start_model as sm
 from .start_screen import StartScreen
-from .widgets import Backdrop, gear_icon, label
+from .widgets import Backdrop, BackLink, Segmented, gear_icon, label
+
+MODES = [(sm.BACKUPS, "Backups"), (sm.FILES, "Zip & Unzip")]
 
 MIN_W, MIN_H = 720, 640
 DEFAULT_W, DEFAULT_H = 980, 860
@@ -69,9 +74,17 @@ class MainWindow(QMainWindow):
         th_row = QHBoxLayout(tabs)
         th_row.setContentsMargins(0, 0, 0, 0)
         th_row.setSpacing(4)
+        self.mode_switch = Segmented(MODES, settings.opening_mode, "Mode")
+        self.mode_switch.changed.connect(self.set_mode)
+        th_row.addWidget(self.mode_switch, 0, Qt.AlignmentFlag.AlignVCenter)
+        self.back_button = BackLink()
+        self.back_button.clicked.connect(self._go_back)
+        th_row.addWidget(self.back_button, 0, Qt.AlignmentFlag.AlignVCenter)
+        th_row.addStretch(1)
         self.tab_group = QButtonGroup(self)
+        self.tab_group.setExclusive(False)  # on the Start screen neither page is shown as current
         self.tabs: dict[str, QPushButton] = {}
-        for key, text in (("start", "Backup"), ("history", "History"), ("settings", " Settings")):
+        for key, text in (("history", "History"), ("settings", " Settings")):
             b = QPushButton(text)
             b.setObjectName("Tab")
             b.setCheckable(True)
@@ -79,8 +92,6 @@ class MainWindow(QMainWindow):
             self.tab_group.addButton(b)
             self.tabs[key] = b
             b.setAccessibleName(text.strip())
-            if key == "settings":
-                th_row.addStretch(1)
             th_row.addWidget(b)
         cv.addWidget(tabs)
 
@@ -94,12 +105,13 @@ class MainWindow(QMainWindow):
         self.history_screen.verify_file.connect(self._verify_file)
         self.settings_screen = SettingsScreen(settings)
         self.settings_screen.settings_changed.connect(self.apply_settings)
-        self.settings_screen.back.connect(lambda: self.show_tab(self._before_settings))
+        self.start.mode_requested.connect(self.set_mode)
         self._before_settings = "start"
         self.screens = {"start": self.start, "history": self.history_screen, "settings": self.settings_screen}
         for key, w in self.screens.items():
             self.stack.addWidget(w)
-            self.tabs[key].clicked.connect(lambda _=False, k=key: self.show_tab(k))
+            if key in self.tabs:
+                self.tabs[key].clicked.connect(lambda _=False, k=key: self.show_tab(k))
         self.run_screen = RunScreen()
         self.result_screen = ResultScreen()
         self.stack.addWidget(self.run_screen)
@@ -118,22 +130,52 @@ class MainWindow(QMainWindow):
         self._shortcuts()
 
     def _shortcuts(self) -> None:
-        """Ctrl+O (Cmd+O on Mac) chooses a backup; Esc cancels a running check (clean-up still runs)."""
+        """Ctrl+O (Cmd+O on Mac) chooses a file; Ctrl+H opens History; Esc cancels a running check (clean-up still
+        runs) or goes back from History / Settings."""
         def open_file() -> None:
             if self.stack.currentWidget() is self.start and not self.running:
                 self.start._browse_file()
 
-        def cancel() -> None:
+        def escape() -> None:
             if self.running and self.stack.currentWidget() is self.run_screen and self.run_screen.cancel_btn.isEnabled():
                 self.run_screen.cancel_btn.click()
+            elif self.back_button.isVisible():
+                self._go_back()
+
+        def history_() -> None:
+            if not self.running:
+                self.show_tab("history")
 
         QShortcut(QKeySequence.StandardKey.Open, self, open_file)
-        QShortcut(QKeySequence(Qt.Key.Key_Escape), self, cancel)
+        QShortcut(QKeySequence(Qt.Key.Key_Escape), self, escape)
+        QShortcut(QKeySequence("Ctrl+H"), self, history_)
+
+    def set_mode(self, mode: str) -> None:
+        """The Backups | Zip & Unzip switch (or "Switch to Backups" on the Start screen). Remembered for next time."""
+        self.mode_switch.buttons[mode].setChecked(True)
+        self.start.set_mode(mode)
+        if self.stack.currentWidget() is not self.start:
+            self.show_tab("start")
+        if self.settings.last_mode != mode:
+            self.settings.last_mode = mode
+            fresh = load_settings()  # save on top of what's on disk, so nothing else is overwritten
+            fresh.last_mode = mode
+            try:
+                save_settings(fresh)
+            except OSError:
+                pass  # only the "open in the last mode" memory is lost; nothing to tell the user
+
+    def _go_back(self) -> None:
+        self.show_tab(self._before_settings if self.stack.currentWidget() is self.settings_screen else "start")
 
     def show_tab(self, key: str) -> None:
         if key != "settings":
             self._before_settings = key  # where Settings' "← Back" returns to
-        self.tabs[key].setChecked(True)
+        for k, b in self.tabs.items():
+            b.setChecked(k == key)
+        page = key != "start"
+        self.mode_switch.setVisible(not page)  # a page has Back instead, so it's never unclear where you'll land
+        self.back_button.setVisible(page)
         if key == "history":
             self.history_screen.refresh(self.settings)
         elif key == "settings":
@@ -151,7 +193,7 @@ class MainWindow(QMainWindow):
         return self.thread is not None and self.thread.isRunning()
 
     def _lock_tabs(self, locked: bool) -> None:
-        for b in self.tabs.values():
+        for b in (*self.tabs.values(), *self.mode_switch.buttons.values()):
             b.setEnabled(not locked)
 
     def _start_requested(self, state) -> None:
@@ -198,7 +240,8 @@ class MainWindow(QMainWindow):
             return
         self.result_screen.show_result(res, self.settings, logged, age_messages)
         self.stack.setCurrentWidget(self.result_screen)
-        self.tabs["start"].setChecked(True)
+        for b in self.tabs.values():
+            b.setChecked(False)
         a11y.focus_soon(self.result_screen.verdict)  # screen readers announce the verdict (no visible ring)
         self._refresh_history_count()
 
@@ -213,6 +256,7 @@ class MainWindow(QMainWindow):
     def _verify_file(self, path) -> None:
         """Open an .age on the Start screen, ready to verify ('Verify it now' in History, 'Verify the .age' on a
         result)."""
+        self.set_mode(sm.BACKUPS)
         self.start.pick_path(path)
         self.start.choose("verify", quick=False)
         self.show_tab("start")
@@ -220,6 +264,7 @@ class MainWindow(QMainWindow):
     def apply_settings(self, settings: Settings) -> None:
         """A setting was saved on the Settings screen: theme, key folder and counts take effect at once."""
         theme_changed = settings.theme != self.settings.theme
+        settings.last_mode = self.settings.last_mode  # the window owns this one; a Settings save may be older
         self.settings = settings
         self.start.apply_settings(settings)
         if theme_changed:
@@ -278,7 +323,7 @@ class MainWindow(QMainWindow):
             self._sized = True
             QTimer.singleShot(0, self.fit_to_screen)
             # Qt would focus the first tab on launch and show its keyboard-focus style to mouse users. Park focus
-            # on the background instead; the first Tab press still lands on the Backup tab.
+            # on the background instead; the first Tab press still lands on the mode switch.
             QTimer.singleShot(0, lambda: self.centralWidget().setFocus(Qt.FocusReason.OtherFocusReason))
 
     def fit_to_screen(self) -> None:

@@ -8,7 +8,7 @@ import time
 import unittest
 from pathlib import Path, PurePosixPath, PureWindowsPath
 
-from helpers import AgeTestCase, make_zip
+from helpers import AgeTestCase, dispose_window, make_zip
 from vinezip import api, procs, settings
 
 HAVE_QT = importlib.util.find_spec("PySide6") is not None
@@ -100,7 +100,7 @@ class InTheApp(AgeTestCase, unittest.TestCase):
         self.win.show()
 
     def tearDown(self):
-        self.win.close()
+        dispose_window(self.win)
         procs.hide_windows = False
         super().tearDown()
 

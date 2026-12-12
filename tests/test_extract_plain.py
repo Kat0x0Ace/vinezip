@@ -7,7 +7,7 @@ import time
 import unittest
 from pathlib import Path
 
-from helpers import AgeTestCase, make_tar_gz, make_zip
+from helpers import AgeTestCase, dispose_window, make_tar_gz, make_zip
 from vinezip import api, history, procs, settings
 from vinezip.report import render, warnings
 
@@ -115,7 +115,7 @@ class ExtractInTheApp(AgeTestCase, unittest.TestCase):
         self.app, self.win = build_app(["test"])
 
     def tearDown(self):
-        self.win.close()
+        dispose_window(self.win)
         procs.hide_windows = False
         super().tearDown()
 

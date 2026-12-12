@@ -1,4 +1,5 @@
-"""The Start screen: pick a backup, choose what to do, confirm the key, press the big button.
+"""The Start screen: pick a backup, choose what to do, confirm the key, press the big button. In Zip & Unzip mode
+it's one job: pick an archive, see what's inside, choose where it goes.
 All decisions come from start_model; this file only draws them and turns clicks into model calls."""
 from __future__ import annotations
 
@@ -17,6 +18,7 @@ from . import a11y, fingerprint
 from . import start_model as sm
 from . import theme as th
 from .hint import FingerprintHint
+from .inside_card import InsideCard
 from .logo import LogoColors, VineLogo
 from .widgets import (ActionCard, DropZone, FileIcon, FlowRow, GlyphIcon, Row, Stepper, Tag, button, clear_layout,
                       label, section_label)
@@ -27,6 +29,13 @@ MODE_TEXT = {
                                  "filename problems. Do this at least monthly."),
     True: ("Quick check", "Checks every file's contents without extracting anything. For .tar.gz, nothing "
                           "unencrypted ever touches the disk."),
+}
+HEADLINE = {
+    sm.BACKUPS: ("Prove your backup restores.",
+                 "Pick a backup, choose what to do, and vinezip verifies every single file, offline."),
+    sm.FILES: ("Unzip safely - and know it worked.",
+               "Drop a .zip or .tar.gz: see what's inside first, then vinezip unpacks it into a new folder and checks "
+               "every file. No key, no server, offline."),
 }
 
 
@@ -49,12 +58,14 @@ class _FolderScan(QRunnable):
 class StartScreen(QWidget):
     start_requested = Signal(object)  # a ready StartState
     picked_changed = Signal(str)      # file name for the window title ("" when cleared)
+    mode_requested = Signal(str)      # "Switch to Backups" on an .age picked in Zip & Unzip mode
 
     def __init__(self, settings: Settings):
         super().__init__()
         self.setObjectName("Screen")
         self.settings = settings
-        self.state = sm.with_key(sm.StartState(), settings.key_file())
+        self.state = sm.with_key(sm.StartState(mode=settings.opening_mode), settings.key_file())
+        self._inside_open: dict[Path, bool] = {}  # "What's inside" opened / closed by the user, per file
         self._key_is_custom = False
         self._scans: list[_FolderScan] = []
         # Watch the key's folder so key.txt is noticed the moment it's downloaded (or deleted), even while
@@ -83,16 +94,18 @@ class StartScreen(QWidget):
         v = QVBoxLayout(body)
         v.setContentsMargins(0, 0, 12, 8)
         v.setSpacing(0)
-        v.addWidget(label("Prove your backup restores.", "H1"))
+        self.h1 = label("", "H1")
+        v.addWidget(self.h1)
         v.addSpacing(4)
-        v.addWidget(label("Pick a backup, choose what to do, and vinezip verifies every single file, offline.",
-                          "Lede", wrap=True))
+        self.lede = label("", "Lede", wrap=True)
+        v.addWidget(self.lede)
         v.addSpacing(18)
         self.stepper = Stepper()
         v.addWidget(self.stepper)
         v.addSpacing(22)
 
-        v.addWidget(section_label("Backup"))
+        self.file_label = section_label("Backup")
+        v.addWidget(self.file_label)
         v.addSpacing(8)
         self.file_slot = QVBoxLayout()
         v.addLayout(self.file_slot)
@@ -135,7 +148,8 @@ class StartScreen(QWidget):
         fv = QVBoxLayout(self.folder_section)
         fv.setContentsMargins(0, 0, 0, 20)
         fv.setSpacing(8)
-        fv.addWidget(section_label("Extract into"))
+        self.folder_label = section_label("Extract into")
+        fv.addWidget(self.folder_label)
         self.folder_slot = QVBoxLayout()
         fv.addLayout(self.folder_slot)
         v.addWidget(self.folder_section)
@@ -180,7 +194,9 @@ class StartScreen(QWidget):
             QThreadPool.globalInstance().start(scan)
         self.render()
         if keyboard and self.state.usable:  # the button that had focus is gone: continue at the first choice
-            a11y.focus_soon(next((c for c in self.action_cards.values() if c.isEnabled()), None))
+            first = (self.go if self.go.isEnabled() else None) if self.state.mode == sm.FILES else next(
+                (c for c in self.action_cards.values() if c.isEnabled()), None)
+            a11y.focus_soon(first)
 
     def _scan_done(self, picked: sm.Picked) -> None:
         self._scans = [s for s in self._scans if s.picked.path != picked.path]
@@ -203,9 +219,17 @@ class StartScreen(QWidget):
         self.state = sm.pick(self.state, None, self.settings.check)
         self.render()
 
+    def set_mode(self, mode: str) -> None:
+        """Backups <-> Zip & Unzip (from the switch in the window header). The picked file stays."""
+        self.state = sm.set_mode(self.state, mode, self.settings.check)
+        self.render()
+
     def _browse_file(self) -> None:
-        path, _ = QFileDialog.getOpenFileName(self, "Choose a backup", str(self._start_dir()),
-                                              "Backups (*.age *.zip *.tar.gz *.tgz);;All files (*)")
+        if self.state.mode == sm.FILES:
+            title, types = "Choose a file to unzip", "Archives (*.zip *.tar.gz *.tgz);;All files (*)"
+        else:
+            title, types = "Choose a backup", "Backups (*.age *.zip *.tar.gz *.tgz);;All files (*)"
+        path, _ = QFileDialog.getOpenFileName(self, title, str(self._start_dir()), types)
         if path:
             self.pick_path(Path(path))
 
@@ -234,7 +258,8 @@ class StartScreen(QWidget):
         self.render()
 
     def _browse_restore_folder(self) -> None:
-        path = QFileDialog.getExistingDirectory(self, "Extract into (a new or empty folder)", str(self._start_dir()))
+        title = "Unzip into" if self.state.mode == sm.FILES else "Extract into (a new or empty folder)"
+        path = QFileDialog.getExistingDirectory(self, title, str(self._start_dir()))
         if path:
             self.state = sm.choose_restore_folder(self.state, Path(path))
             self.render()
@@ -294,11 +319,19 @@ class StartScreen(QWidget):
 
     def render(self) -> None:
         s = self.state
+        files = s.mode == sm.FILES
+        self.h1.setText(HEADLINE[s.mode][0])
+        self.lede.setText(HEADLINE[s.mode][1])
+        file_title = "Unzip" if files and s.action == sm.RESTORE else "What to unzip" if files else "Backup"
+        self.file_label.setText(file_title.upper())
+        self.file_label.setAccessibleName(file_title)
+        self.folder_label.setText("UNZIP INTO" if files else "EXTRACT INTO")
+        self.folder_label.setAccessibleName("Unzip into" if files else "Extract into")
         self.stepper.set_pills(sm.stepper(s))
         self._render_file()
         self._watch_backup_folder()
-        usable = s.usable
-        self.action_section.setVisible(usable)
+        usable = s.usable and not (files and sm.file_problem(s.picked, s.action, s.mode))
+        self.action_section.setVisible(usable and not files)
         suggestion = sm.suggested(s.picked)
         for act, card in self.action_cards.items():
             ok, reason = sm.allowed(act, s.picked)
@@ -313,12 +346,12 @@ class StartScreen(QWidget):
             lead, body = sm.card_text(act, s.picked)
             card.body.setText(f"<b>{html.escape(lead)}</b> {html.escape(body)}")
             card.setAccessibleDescription(f"{lead} {body}")
-        self.mode_section.setVisible(usable and s.action == sm.VERIFY)
+        self.mode_section.setVisible(usable and not files and s.action == sm.VERIFY)
         for quick, card in self.mode_cards.items():
             card.setChecked(s.quick is not None and s.quick == quick)
         self.folder_section.setVisible(usable and s.action == sm.RESTORE)
         self._render_folder()
-        self.key_section.setVisible(usable)
+        self.key_section.setVisible(usable and not files)
         self._render_key()
         self.offline.setText(f'<span style="color:{th.current().pass_}">●</span>&nbsp; Offline · nothing leaves '
                              f'this computer')
@@ -331,16 +364,20 @@ class StartScreen(QWidget):
         clear_layout(self.file_slot)
         self.fingerprint_hint: FingerprintHint | None = None
         p = self.state.picked
+        files = self.state.mode == sm.FILES
         if not p:
-            drop = DropZone(VineLogo(64, LogoColors.for_theme(th.current())))
+            logo = VineLogo(64, LogoColors.for_theme(th.current()))
+            drop = (DropZone(logo, "Drop a .zip or .tar.gz here", "vinezip shows what's inside before anything is "
+                             "unzipped", folders=False) if files else DropZone(logo))
             drop.dropped.connect(self.pick_path)
             drop.browse_file.connect(self._browse_file)
             drop.browse_folder.connect(self._browse_folder)
             self.file_slot.addWidget(drop)
             return
-        problem = sm.file_problem(p, self.state.action)
+        problem = sm.file_problem(p, self.state.action, self.state.mode)
         ext = {"age": "AGE", "folder": "DIR"}.get(p.kind) or {"zip": "ZIP", "tar.gz": "TGZ"}.get(p.fmt or "", "?")
-        row = Row(FileIcon(ext, accent=p.kind == "age"), bad=bool(problem))
+        hop = files and p.kind == "age"  # not an error: a one-click hop to Backups
+        row = Row(FileIcon(ext, accent=p.kind == "age"), bad=bool(problem) and not hop)
         name_line = QHBoxLayout()
         name_line.setSpacing(8)
         name = label(("📁 " if p.kind == "folder" else "") + p.name, "FileName", path=True)
@@ -357,18 +394,35 @@ class StartScreen(QWidget):
         row.meta.addWidget(label(" · ".join(details), "Mute", wrap=True))
         if not problem:
             row.meta.addSpacing(2)
-            row.meta.addWidget(FlowRow(self._tags(p, extracting=self.state.action == sm.RESTORE,
-                                                       fingerprint_off=self.settings.fingerprint_off)))
+            tags = ([Tag(p.fmt or "archive")] if files else
+                    self._tags(p, extracting=self.state.action == sm.RESTORE,
+                               fingerprint_off=self.settings.fingerprint_off))
+            row.meta.addWidget(FlowRow(tags))
         else:
             row.meta.addSpacing(8)
-            row.meta.addWidget(label(problem.title, "ProblemTitle", wrap=True))
+            row.meta.addWidget(label(problem.title, "Strong" if hop else "ProblemTitle", wrap=True))
             row.meta.addWidget(label(problem.body, None, wrap=True))
-        back = button("← Back" if problem else "Change…")
-        back.setAccessibleName("Back to choose another backup" if problem else "Choose a different backup")
+        if hop:  # one click takes it to Backups, still picked
+            switch = button("Switch to Backups", "primary")
+            switch.clicked.connect(lambda: self.mode_requested.emit(sm.BACKUPS))
+            self.switch_button = switch
+            row.add_button(switch)
+        back = button("Change…" if files or not problem else "← Back")
+        back.setAccessibleName("Choose a different file" if files else
+                               "Back to choose another backup" if problem else "Choose a different backup")
         back.clicked.connect(self.clear)
         row.add_button(back)
         self.file_slot.addWidget(row)
-        if not problem and self._wants_hint(p):
+        self.inside_card: InsideCard | None = None
+        if files and not problem and p.kind == "plain":
+            card = InsideCard(p.peek, self._inside_open.get(p.path))
+            if card.toggle:
+                card.toggled.connect(lambda on, path=p.path: self._inside_open.__setitem__(path, on))
+            self.inside_card = card
+            self.file_slot.addSpacing(10)
+            self.file_slot.addWidget(card)
+            return
+        if not problem and not files and self._wants_hint(p):
             self.file_slot.addSpacing(10)
             self.file_slot.addWidget(self._fingerprint_hint(p))
 

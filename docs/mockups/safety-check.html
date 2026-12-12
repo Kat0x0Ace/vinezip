@@ -1,0 +1,472 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>vinezip - Zip &amp; Unzip mode + Safety check mockup</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&family=Atkinson+Hyperlegible:wght@400;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+/* colours = the app's dark theme (src/vinezip/app/theme.py DARK) */
+:root {
+  --bg: #0c1611; --bg2: #11201a; --surface: #152820; --surface2: #1b3228; --line: #264236; --line2: #335849;
+  --ink: #e8f1e4; --mute: #8ea99a; --faint: #5d7a6b; --vine: #a6e45c; --vine-ink: #0d1a0f;
+  --pass: #5fd38d; --warn: #f2b84b; --fail: #ff7a6b;
+  --display: "Bricolage Grotesque", system-ui, sans-serif; --body: "Atkinson Hyperlegible", system-ui, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, monospace;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: radial-gradient(1100px 600px at 85% -10%, #a6e45c22, transparent 60%), var(--bg);
+       color: var(--ink); font: 15px/1.5 var(--body); min-height: 100vh; padding: 24px 16px 60px; }
+.wrap { max-width: 980px; margin: 0 auto; }
+
+/* mockup controls (not part of the app) */
+.note { color: var(--mute); font-size: 13.5px; margin: 0 0 12px; }
+.note b { color: var(--ink); }
+.group { color: var(--faint); font: 700 11px var(--body); letter-spacing: .12em; text-transform: uppercase; margin: 6px 0 6px; }
+.switch { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.switch button { font: 600 13px var(--body); color: var(--mute); background: transparent; border: 1px dashed var(--line2);
+                 border-radius: 999px; padding: 7px 14px; cursor: pointer; }
+.switch button[aria-pressed="true"] { color: var(--vine-ink); background: var(--vine); border: 1px solid var(--vine); }
+.changed { outline: 2px dashed var(--warn); outline-offset: 5px; }
+.legend { color: var(--warn); font-size: 13px; margin: 4px 0 16px; }
+.pane { display: none; }
+.pane.on { display: block; }
+
+/* the app */
+.app { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 14px 26px 0; }
+.app.result { padding: 22px 26px; }
+.stack > * + * { margin-top: 14px; }
+.tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin-bottom: 18px; }
+.tab { font: 700 15px var(--display); color: var(--mute); padding: 8px 12px; margin-bottom: 5px; border-bottom: 2px solid transparent; }
+.tab.on { color: var(--ink); border-bottom-color: var(--vine); }
+.tab.right { margin-left: auto; }
+h1 { font: 800 30px/1.1 var(--display); margin: 14px 0 6px; }
+.lede { color: var(--mute); margin: 0 0 16px; }
+.kicker { color: var(--mute); font: 700 12px var(--body); letter-spacing: .1em; text-transform: uppercase; margin: 20px 0 8px; }
+.btn { font: 700 14px var(--body); border-radius: 10px; padding: 8px 16px; border: 1px solid var(--line2); color: var(--ink);
+       background: transparent; display: inline-block; white-space: nowrap; }
+.btn.primary { background: var(--vine); color: var(--vine-ink); border-color: var(--vine); }
+.btn.danger { background: var(--fail); color: #2a0d09; border-color: var(--fail); }
+.btn.quiet { border-color: transparent; color: var(--mute); font-weight: 400; }
+.btn.big { font-size: 16px; padding: 11px 24px; border-radius: 12px; }
+.btn.off { opacity: .45; }
+.card { background: var(--bg2); border: 1px solid var(--line); border-radius: 14px; padding: 16px 20px 18px; }
+.card h2 { font: 700 20px var(--display); margin: 0 0 10px; }
+.verdict { font: 800 28px var(--display); margin: 0 0 6px; }
+.fname { font: 14px var(--mono); }
+.sub { color: var(--mute); font-size: 13.5px; }
+.actions { display: flex; gap: 12px; align-items: center; margin-top: 14px; }
+
+/* mode switch + steps + rows + bottom bar */
+.head { display: flex; align-items: center; gap: 6px; padding: 6px 0 14px; border-bottom: 1px solid var(--line); margin-bottom: 4px; }
+.head .seg { margin-right: auto; }
+.navlink { font: 700 15px var(--display); color: var(--mute); padding: 7px 12px; border-radius: 10px; }
+.navlink em { font-style: normal; font: 700 12px var(--body); background: var(--surface2); border: 1px solid var(--line2);
+              border-radius: 999px; padding: 0 7px; margin-left: 4px; vertical-align: 1px; }
+.back { font: 700 15px var(--display); color: var(--mute); }
+
+.modeline { display: flex; align-items: center; gap: 14px; }
+.seg { display: inline-flex; background: var(--bg2); border: 1px solid var(--line2); border-radius: 12px; padding: 4px; gap: 4px; }
+.seg span { font: 700 14px var(--body); padding: 6px 18px; border-radius: 9px; color: var(--mute); }
+.seg span.on { background: var(--vine); color: var(--vine-ink); }
+.pills { display: flex; gap: 10px; flex-wrap: wrap; }
+.pill2 { display: inline-flex; align-items: center; gap: 8px; border: 1px solid var(--line2); border-radius: 999px; padding: 5px 14px 5px 6px;
+         font-weight: 700; color: var(--mute); font-size: 14px; }
+.pill2 i { font-style: normal; width: 24px; height: 24px; border-radius: 50%; border: 1px solid var(--line2); display: grid; place-items: center; font-size: 12px; }
+.pill2.done i { background: var(--pass); border-color: var(--pass); color: var(--vine-ink); }
+.pill2.cur { border-color: var(--vine); color: var(--ink); }
+.pill2.cur i { background: var(--vine); border-color: var(--vine); color: var(--vine-ink); }
+.row { display: flex; align-items: center; gap: 14px; background: var(--bg2); border: 1px solid var(--line); border-radius: 14px; padding: 14px 18px; }
+.row .grow { flex: 1; min-width: 0; }
+.row.problem { border-color: var(--warn); }
+.ficon { width: 40px; height: 48px; border: 2px solid var(--mute); border-radius: 6px; display: grid; place-items: end center;
+         font: 700 10px var(--mono); color: var(--mute); padding-bottom: 5px; flex: none; }
+.dicon { width: 40px; height: 40px; border: 1px solid var(--line2); border-radius: 10px; display: grid; place-items: center; color: var(--mute); flex: none; }
+.name { font: 700 16px var(--display); }
+.chips { display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
+.chip { font-size: 12px; border: 1px solid var(--line2); border-radius: 999px; padding: 1px 9px; color: var(--mute); }
+.chip.wn { border-color: var(--warn); color: var(--warn); }
+.tree { font: 13px/1.6 var(--mono); color: var(--mute); margin-top: 6px; }
+.tree b { color: var(--vine); font-weight: 600; }
+.drop { border: 2px dashed var(--line2); border-radius: 14px; padding: 30px 20px; text-align: center; }
+.drop .name { font-size: 20px; margin-bottom: 4px; }
+.bottom { display: flex; align-items: center; justify-content: space-between; border-top: 1px solid var(--line);
+          margin: 22px -26px 0; padding: 14px 26px; }
+.offline { color: var(--mute); font-size: 14px; }
+.offline::before { content: "●"; color: var(--pass); margin-right: 8px; font-size: 11px; vertical-align: 1px; }
+.notice { border: 1px solid var(--line2); border-radius: 12px; padding: 10px 14px; margin-top: 12px; font-size: 14px; }
+
+/* safety check list + collapse */
+.checks { display: grid; grid-template-columns: 22px 1fr; gap: 7px 10px; margin: 4px 0 0; }
+.ic { font-weight: 800; text-align: center; }
+.ok { color: var(--pass); } .wn { color: var(--warn); } .bad { color: var(--fail); } .na { color: var(--faint); }
+.checks .sub { display: block; }
+.flag { border: 1px solid var(--line2); border-left: 3px solid var(--warn); border-radius: 10px; padding: 10px 14px; margin-top: 10px; }
+.flag.bad { border-left-color: var(--fail); }
+.flag .what { font-weight: 700; }
+.honest { color: var(--mute); font-size: 13px; border-top: 1px solid var(--line); margin-top: 14px; padding-top: 10px; }
+.honest b { color: var(--ink); }
+.pill { font: 700 12px var(--body); border-radius: 999px; padding: 1px 9px; margin-left: 8px; vertical-align: 3px; }
+.pill.wn { background: #f2b84b22; } .pill.bad { background: #ff7a6b22; } .pill.ok { background: #5fd38d22; }
+details.fold > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 8px; }
+details.fold > summary::-webkit-details-marker { display: none; }
+details.fold > summary h2 { margin: 0; flex: 1; }
+details.fold > summary .chev { color: var(--mute); font-size: 13px; }
+details.fold > summary .chev::after { content: "Show  ▾"; white-space: pre; }
+details.fold[open] > summary .chev::after { content: "Hide  ▴"; }
+details.fold[open] > summary { margin-bottom: 10px; }
+.toggle { width: 40px; height: 22px; border-radius: 999px; background: var(--line2); position: relative; flex: none; }
+.toggle::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: var(--mute); }
+.toggle.on { background: var(--vine); } .toggle.on::after { left: 21px; background: var(--vine-ink); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <p class="note">Mockup: a <b>Backups | Zip &amp; Unzip</b> switch on Start, <b>Zip + verify</b>, <b>look inside before unzipping</b>, more formats,
+    a <b>right-click entry</b>, and a collapsible <b>Safety check</b>. The monthly drill in Backups mode is unchanged.
+    Dashed amber outline = new. Made-up data. Safety check headers are clickable.</p>
+
+  <div class="group">Start screen - Zip &amp; Unzip mode</div>
+  <div class="switch">
+    <button data-pane="u0">U0 · Backups mode (today + switch)</button>
+    <button data-pane="u1">U1 · Zip &amp; Unzip, nothing picked</button>
+    <button data-pane="u2">U2 · Zip picked - look inside first</button>
+    <button data-pane="u2w">U2w · Look inside found something</button>
+    <button data-pane="u3">U3 · .age picked</button>
+  </div>
+  <div class="group">Zip something</div>
+  <div class="switch">
+    <button data-pane="z1">Z1 · Folder picked → Zip + verify</button>
+    <button data-pane="z2">Z2 · Result</button>
+  </div>
+  <div class="group">Result of an unzip - Safety check</div>
+  <div class="switch">
+    <button data-pane="s1">S1 · All clear (collapsed)</button>
+    <button data-pane="s2">S2 · A "photo" that's really a program</button>
+    <button data-pane="s3">S3 · Picture with hidden data</button>
+    <button data-pane="s4">S4 · Defender found a threat</button>
+    <button data-pane="s5">S5 · Zip bomb refused</button>
+    <button data-pane="s6">S6 · On a Mac</button>
+  </div>
+  <div class="group">Settings</div>
+  <div class="switch">
+    <button data-pane="r1">R1 · Right-click menu</button>
+    <button data-pane="h1">H1 · History opened from the header</button>
+  </div>
+
+  <template id="top-b">
+    <div class="head changed"><div class="seg"><span class="on">Backups</span><span>Zip &amp; Unzip</span></div>
+      <span class="navlink">◷ History <em>7</em></span><span class="navlink">⚙ Settings</span></div>
+    <h1>Prove your backup restores.</h1>
+    <p class="lede">Pick a backup, choose what to do, and vinezip verifies every single file, offline.</p>
+  </template>
+  <template id="top-u">
+    <div class="head changed"><div class="seg"><span>Backups</span><span class="on">Zip &amp; Unzip</span></div>
+      <span class="navlink">◷ History <em>7</em></span><span class="navlink">⚙ Settings</span></div>
+    <h1 class="changed">Zip and unzip - and know it worked.</h1>
+    <p class="lede changed">Drop a zip to check it and unpack it safely, or a folder to zip it. No key, no server, offline.</p>
+  </template>
+
+  <!-- ===== Start screen ===== -->
+  <section class="pane" id="u0">
+    <p class="legend">One header row instead of two. The switch replaces the old first tab - it <i>is</i> the home screen, in one of two modes,
+      so a "Start" tab isn't needed. History and Settings move right and open as their own page with ← Back (H1). The switch is remembered
+      between runs (Backups the first time). Below the header is exactly today's screen.</p>
+    <div class="app"><div data-top="b"></div>
+      <div class="pills"><span class="pill2 cur"><i>1</i>Backup</span><span class="pill2"><i>2</i>What to do</span><span class="pill2"><i>3</i>Key</span><span class="pill2"><i>→</i>Start</span></div>
+      <div class="kicker">Backup</div>
+      <div class="drop"><div class="name">Drop a backup here</div><div class="sub">.zip, .tar.gz, .age or a folder</div>
+        <div class="actions" style="justify-content:center"><span class="btn">Choose a backup file…</span><span class="btn quiet">Choose a folder…</span></div></div>
+      <div class="bottom"><span class="offline">Offline · nothing leaves this computer</span><span class="btn primary big off">Choose a backup</span></div>
+    </div>
+  </section>
+
+  <section class="pane" id="u1">
+    <p class="legend">No action cards: what you drop decides the job. An archive gets unzipped, a folder or loose files get zipped.
+      No key row, no server fingerprint. More formats listed.</p>
+    <div class="app"><div data-top="u"></div>
+      <div class="pills"><span class="pill2 cur"><i>1</i>File</span><span class="pill2"><i>2</i>Where</span><span class="pill2"><i>→</i>Start</span></div>
+      <div class="kicker">What to zip or unzip</div>
+      <div class="drop changed"><div class="name">Drop a zip to unzip it, or a folder to zip it</div>
+        <div class="sub">Unzips .zip, .tar.gz, .tgz, .tar.xz, .tar.bz2, .tar · zips any folder or files into a standard .zip</div>
+        <div class="actions" style="justify-content:center"><span class="btn">Choose a file…</span><span class="btn quiet">Choose a folder…</span></div></div>
+      <div class="bottom"><span class="offline">Offline · nothing leaves this computer</span><span class="btn primary big off">Choose a file or folder</span></div>
+    </div>
+  </section>
+
+  <section class="pane" id="u2">
+    <p class="legend">Look inside first: vinezip reads the zip's list (nothing written yet) and runs every check that works from names and sizes.
+      Collapsed when clean - one line says so. Content checks (first bytes, Defender) run after unzipping.</p>
+    <div class="app"><div data-top="u"></div>
+      <div class="pills"><span class="pill2 done"><i>✓</i>File</span><span class="pill2 done"><i>✓</i>Where</span><span class="pill2 cur"><i>→</i>Ready</span></div>
+      <div class="kicker">Unzip</div>
+      <div class="row"><div class="ficon">ZIP</div>
+        <div class="grow"><div class="name">photos.zip</div><div class="sub">Downloads · 6.9 MB</div>
+          <div class="chips"><span class="chip">zip</span></div></div>
+        <span class="btn">Change…</span></div>
+      <div class="card changed" style="margin-top:12px">
+        <details class="fold"><summary><h2 style="font-size:17px">What's inside <span class="pill ok">24 files · 18.2 MB · nothing odd</span></h2><span class="chev"></span></summary>
+          <div class="checks">
+            <span class="ic ok">✓</span><span>Every path stays inside the folder</span>
+            <span class="ic ok">✓</span><span>No links or device files</span>
+            <span class="ic ok">✓</span><span>Size is normal <span class="sub">6.9 MB packed → 18.2 MB unpacked</span></span>
+            <span class="ic ok">✓</span><span>No programs, scripts or shortcuts by name</span>
+          </div>
+          <div class="tree" style="margin-top:10px">photos\<br>&nbsp;&nbsp;├ beach\ &nbsp;(12 pictures)<br>&nbsp;&nbsp;├ city\ &nbsp;(10 pictures)<br>&nbsp;&nbsp;├ notes.txt<br>&nbsp;&nbsp;└ map.pdf</div>
+        </details>
+      </div>
+      <div class="kicker">Unzip into</div>
+      <div class="row"><div class="dicon">▭</div>
+        <div class="grow"><div class="name">C:\Users\you\Downloads</div>
+          <div class="sub">Creates one new folder here: photos. Nothing else in Downloads is touched.</div>
+          <div class="tree">Downloads\<br>&nbsp;&nbsp;└ <b>photos\</b> &nbsp;← new</div></div>
+        <span class="btn">Choose folder…</span></div>
+      <div class="bottom"><span class="offline">Offline · nothing leaves this computer</span><span class="btn primary big">Unzip + check</span></div>
+    </div>
+  </section>
+
+  <section class="pane" id="u2w">
+    <p class="legend">When the list shows something, it opens by itself and you see it before anything touches the disk. You can still unzip -
+      it's your call - and the full Safety check runs after.</p>
+    <div class="app"><div data-top="u"></div>
+      <div class="pills"><span class="pill2 done"><i>✓</i>File</span><span class="pill2 done"><i>✓</i>Where</span><span class="pill2 cur"><i>→</i>Ready</span></div>
+      <div class="kicker">Unzip</div>
+      <div class="row"><div class="ficon">ZIP</div>
+        <div class="grow"><div class="name">documents.zip</div><div class="sub">Downloads · 1.2 MB</div>
+          <div class="chips"><span class="chip">zip</span><span class="chip wn">1 file needs a look</span></div></div>
+        <span class="btn">Change…</span></div>
+      <div class="card changed" style="margin-top:12px">
+        <details class="fold" open><summary><h2 style="font-size:17px">What's inside <span class="pill wn">1 file needs a look</span></h2><span class="chev"></span></summary>
+          <div class="flag"><div class="what"><span class="fname">invoice.pdf.exe</span> is a program with a fake .pdf in its name</div>
+            <div class="sub">Windows hides the last ".exe" in some views, so it looks like a PDF. Only run it if you were expecting a program.</div></div>
+          <div class="checks" style="margin-top:12px">
+            <span class="ic ok">✓</span><span>Every path stays inside the folder</span>
+            <span class="ic ok">✓</span><span>No links or device files</span>
+            <span class="ic ok">✓</span><span>Size is normal</span>
+            <span class="ic wn">!</span><span>1 program</span>
+          </div>
+        </details>
+      </div>
+      <div class="kicker">Unzip into</div>
+      <div class="row"><div class="dicon">▭</div>
+        <div class="grow"><div class="name">C:\Users\you\Downloads\documents</div><div class="sub">A new folder - nothing else in Downloads is touched.</div></div>
+        <span class="btn">Choose folder…</span></div>
+      <div class="bottom"><span class="offline">Offline · nothing leaves this computer</span><span class="btn primary big">Unzip + check anyway</span></div>
+    </div>
+  </section>
+
+  <section class="pane" id="u3">
+    <p class="legend">An encrypted backup in Zip &amp; Unzip mode: not an error, a one-click hop to Backups that keeps the file picked.</p>
+    <div class="app"><div data-top="u"></div>
+      <div class="pills"><span class="pill2 cur"><i>1</i>File</span><span class="pill2"><i>2</i>Where</span><span class="pill2"><i>→</i>Start</span></div>
+      <div class="kicker">What to zip or unzip</div>
+      <div class="row problem changed"><div class="ficon">AGE</div>
+        <div class="grow"><div class="name">backup-2026-12-08.zip.age</div>
+          <div class="sub" style="color:var(--ink);margin-top:2px">This is an encrypted backup - it needs your key, so it opens in Backups mode.</div></div>
+        <span class="btn primary">Switch to Backups</span><span class="btn quiet">Change…</span></div>
+      <div class="bottom"><span class="offline">Offline · nothing leaves this computer</span><span class="btn primary big off">Choose a file or folder</span></div>
+    </div>
+  </section>
+
+  <!-- ===== Zip ===== -->
+  <section class="pane" id="z1">
+    <p class="legend">Drop a folder: the job becomes Zip. The .zip lands next to the folder (never overwrites - "(2)" if the name is taken).
+      Same promise as everything else in vinezip: after zipping, every file is read back from the zip and compared to the original.</p>
+    <div class="app"><div data-top="u"></div>
+      <div class="pills"><span class="pill2 done"><i>✓</i>Folder</span><span class="pill2 done"><i>✓</i>Where</span><span class="pill2 cur"><i>→</i>Ready</span></div>
+      <div class="kicker">Zip</div>
+      <div class="row changed"><div class="dicon">▭</div>
+        <div class="grow"><div class="name">trip photos</div><div class="sub">Pictures · 24 files · 18.2 MB</div></div>
+        <span class="btn">Change…</span></div>
+      <div class="kicker">Save as</div>
+      <div class="row changed"><div class="ficon">ZIP</div>
+        <div class="grow"><div class="name">C:\Users\you\Pictures\trip photos.zip</div>
+          <div class="sub">A new file next to the folder. A standard .zip - opens on any computer, no vinezip needed.</div></div>
+        <span class="btn">Save somewhere else…</span></div>
+      <div class="notice changed"><b>Not encrypted.</b> <span class="sub">Anyone who gets this zip can open it. For private files use Backups - it encrypts with your key.</span></div>
+      <div class="bottom"><span class="offline">Offline · nothing leaves this computer</span><span class="btn primary big">Zip + verify</span></div>
+    </div>
+  </section>
+
+  <section class="pane" id="z2">
+    <p class="legend">The proof 7-Zip doesn't give you: the zip was opened back up and every file matched the original, byte for byte.</p>
+    <div class="app result"><div class="stack">
+      <div class="card" style="border:2px solid var(--pass)"><div class="verdict" style="color:var(--pass)">PASS</div>
+        <div><span class="ok">✓</span>&nbsp; trip photos.zip was made and all 24 files (18.2 MB) come back out identical to your folder</div>
+        <div><span class="ok">✓</span>&nbsp; 6.9 MB - 62% smaller</div></div>
+      <div class="card changed"><h2>Saved as</h2><div class="fname">C:\Users\you\Pictures\trip photos.zip</div>
+        <div class="actions"><span class="btn">Show in folder</span><span class="btn quiet">Zip something else</span></div></div>
+    </div></div>
+  </section>
+
+  <!-- ===== Safety check ===== -->
+  <section class="pane" id="s1">
+    <p class="legend">All clear: the Safety check is one line, collapsed. Click it to see every check. It stays collapsed or open the way you left it.</p>
+    <div class="app result"><div class="stack">
+      <div class="card" style="border:2px solid var(--pass)"><div class="verdict" style="color:var(--pass)">PASS</div>
+        <div><span class="ok">✓</span>&nbsp; All 24 files (18.2 MB) were extracted and verified against the archive</div></div>
+      <div class="card changed"><details class="fold"><summary><h2>Safety check <span class="pill ok">Nothing found · 7 checks</span></h2><span class="chev"></span></summary>
+        <div class="checks">
+          <span class="ic ok">✓</span><span>Nothing tried to write outside the folder</span>
+          <span class="ic ok">✓</span><span>No links or device files</span>
+          <span class="ic ok">✓</span><span>Size is normal <span class="sub">6.9 MB packed → 18.2 MB unpacked</span></span>
+          <span class="ic ok">✓</span><span>No programs, scripts or shortcuts</span>
+          <span class="ic ok">✓</span><span>Every file really is what its name says <span class="sub">checked the first bytes of each file, not just the extension</span></span>
+          <span class="ic ok">✓</span><span>Windows Defender scanned the folder: no threats</span>
+          <span class="ic ok">✓</span><span>Files keep the "downloaded from the internet" mark <span class="sub">so Windows and Office still warn before opening them</span></span>
+        </div>
+        <div class="honest">These checks catch known tricks. <b>They can't prove a file is harmless</b> - only open what you expected to get, from someone you trust.</div>
+      </details></div>
+      <div class="card"><h2>Extracted to</h2><div class="fname">C:\Users\you\Downloads\photos</div>
+        <div class="actions"><span class="btn">Open folder</span></div></div>
+    </div></div>
+  </section>
+
+  <section class="pane" id="s2">
+    <p class="legend">Something found: the Safety check opens by itself (you can still collapse it). Verdict: PASS WITH WARNINGS.</p>
+    <div class="app result"><div class="stack">
+      <div class="card" style="border:2px solid var(--warn)"><div class="verdict" style="color:var(--warn)">PASS WITH WARNINGS</div>
+        <div><span class="ok">✓</span>&nbsp; All 24 files (18.2 MB) were extracted and verified against the archive</div>
+        <div><span class="wn">!</span>&nbsp; 2 files need a look before you open anything - see Safety check</div></div>
+      <div class="card changed"><details class="fold" open><summary><h2>Safety check <span class="pill wn">2 files need a look</span></h2><span class="chev"></span></summary>
+        <div class="flag bad"><div class="what"><span class="fname">IMG_0412.jpg</span> is not a picture - it's a Windows program</div>
+          <div class="sub">Its name says .jpg, but its contents start like an .exe. Pictures don't do that. Don't open it - delete it.</div></div>
+        <div class="flag"><div class="what"><span class="fname">invoice.pdf.exe</span> is a program with a fake .pdf in its name</div>
+          <div class="sub">Windows hides the last ".exe" in some views, so it looks like a PDF. Only run it if you were expecting a program.</div></div>
+        <div class="checks" style="margin-top:14px">
+          <span class="ic ok">✓</span><span>Nothing tried to write outside the folder</span>
+          <span class="ic ok">✓</span><span>No links or device files</span>
+          <span class="ic ok">✓</span><span>Size is normal</span>
+          <span class="ic wn">!</span><span>2 programs found</span>
+          <span class="ic wn">!</span><span>1 file isn't what its name says</span>
+          <span class="ic ok">✓</span><span>Windows Defender scanned the folder: no known threats <span class="sub">new malware may not be known yet - the flags above still stand</span></span>
+          <span class="ic ok">✓</span><span>Files keep the "downloaded from the internet" mark</span>
+        </div>
+        <div class="honest">These checks catch known tricks. <b>They can't prove a file is harmless.</b></div>
+        <div class="actions"><span class="btn danger">Delete the 2 flagged files</span><span class="btn">Open folder</span></div>
+      </details></div>
+    </div></div>
+  </section>
+
+  <section class="pane" id="s3">
+    <p class="legend">A real picture with extra data stuck after its end. The picture can't run anything; the risk is another file pulling the hidden part out.
+      A notice, not a red flag - unless a script sits next to it (then it shows like S2).</p>
+    <div class="app result"><div class="stack">
+      <div class="card" style="border:2px solid var(--warn)"><div class="verdict" style="color:var(--warn)">PASS WITH WARNINGS</div>
+        <div><span class="ok">✓</span>&nbsp; All 9 files (31.0 MB) were extracted and verified against the archive</div>
+        <div><span class="wn">!</span>&nbsp; 1 picture has hidden data attached - see Safety check</div></div>
+      <div class="card changed"><details class="fold" open><summary><h2>Safety check <span class="pill wn">1 notice</span></h2><span class="chev"></span></summary>
+        <div class="flag"><div class="what"><span class="fname">beach.png</span> has 2.1 MB of extra data after the picture ends</div>
+          <div class="sub">Opening it in a photo viewer is still just a picture. The extra data only matters if another program pulls it out - and
+            nothing in this zip does that. If you didn't expect it, delete it.</div></div>
+        <div class="checks" style="margin-top:14px">
+          <span class="ic ok">✓</span><span>Nothing tried to write outside the folder</span>
+          <span class="ic ok">✓</span><span>No links or device files</span>
+          <span class="ic ok">✓</span><span>Size is normal</span>
+          <span class="ic ok">✓</span><span>No programs, scripts or shortcuts</span>
+          <span class="ic wn">!</span><span>1 picture has data after its end</span>
+          <span class="ic ok">✓</span><span>Windows Defender scanned the folder: no threats</span>
+          <span class="ic ok">✓</span><span>Files keep the "downloaded from the internet" mark</span>
+        </div>
+        <div class="honest">These checks catch known tricks. <b>They can't prove a file is harmless.</b></div>
+      </details></div>
+    </div></div>
+  </section>
+
+  <section class="pane" id="s4">
+    <p class="legend">Defender recognised malware. It has usually removed the file the moment it was written, so vinezip says that plainly
+      instead of a confusing "file missing" FAIL, and offers to delete the whole folder.</p>
+    <div class="app result"><div class="stack">
+      <div class="card changed" style="border:2px solid var(--fail)"><div class="verdict" style="color:var(--fail)">THREAT FOUND</div>
+        <div><span class="bad">✕</span>&nbsp; Windows Defender found malware in this zip and removed it: <span class="fname">IMG_0412.jpg</span></div>
+        <div><span class="sub">Don't open anything else from this zip. Delete the folder and the zip, and don't download from that source again.</span></div>
+        <div class="actions"><span class="btn danger">Delete the folder and the zip</span><span class="btn quiet">Open Windows Security</span></div></div>
+      <div class="card changed"><details class="fold" open><summary><h2>Safety check</h2><span class="chev"></span></summary>
+        <div class="checks">
+          <span class="ic bad">✕</span><span>Windows Defender: 1 threat <span class="sub">Trojan:Win32/Example - quarantined by Windows</span></span>
+          <span class="ic wn">!</span><span>1 file isn't what its name says</span>
+          <span class="ic ok">✓</span><span>Nothing tried to write outside the folder</span>
+          <span class="ic ok">✓</span><span>Size is normal</span>
+        </div>
+      </details></div>
+    </div></div>
+  </section>
+
+  <section class="pane" id="s5">
+    <p class="legend">Caught by "look inside first" - before anything is written. Nothing touches the disk.</p>
+    <div class="app result"><div class="stack">
+      <div class="card changed" style="border:2px solid var(--fail)"><div class="verdict" style="color:var(--fail)">NOT EXTRACTED</div>
+        <div><span class="bad">✕</span>&nbsp; This 42 KB zip says it unpacks to 4.5 PB - that's a "zip bomb", built to fill your disk</div>
+        <div class="sub" style="margin-top:6px">Nothing was written. Normal files shrink 2-10x in a zip; this one claims over 100 billion x. Delete the zip.</div>
+        <div class="actions"><span class="btn danger">Delete the zip</span><span class="btn quiet">Choose another file</span></div></div>
+    </div></div>
+  </section>
+
+  <section class="pane" id="s6">
+    <p class="legend">macOS has no virus scanner a program can call, so that line says so instead of pretending. Mac programs (.app, .command, .pkg) are flagged instead of .exe.</p>
+    <div class="app result"><div class="stack">
+      <div class="card" style="border:2px solid var(--pass)"><div class="verdict" style="color:var(--pass)">PASS</div>
+        <div><span class="ok">✓</span>&nbsp; All 24 files (18.2 MB) were extracted and verified against the archive</div></div>
+      <div class="card changed"><details class="fold" open><summary><h2>Safety check <span class="pill ok">Nothing found · 6 checks</span></h2><span class="chev"></span></summary>
+        <div class="checks">
+          <span class="ic ok">✓</span><span>Nothing tried to write outside the folder</span>
+          <span class="ic ok">✓</span><span>No links or device files</span>
+          <span class="ic ok">✓</span><span>Size is normal</span>
+          <span class="ic ok">✓</span><span>No programs, scripts or shortcuts</span>
+          <span class="ic ok">✓</span><span>Every file really is what its name says</span>
+          <span class="ic na">–</span><span>No virus scan <span class="sub">macOS doesn't offer one to other apps. Gatekeeper still checks any program when you open it.</span></span>
+          <span class="ic ok">✓</span><span>Files keep the "downloaded" mark, so Gatekeeper still checks them</span>
+        </div>
+        <div class="honest">These checks catch known tricks. <b>They can't prove a file is harmless.</b></div>
+      </details></div>
+    </div></div>
+  </section>
+
+  <!-- ===== Settings ===== -->
+  <section class="pane" id="r1">
+    <p class="legend">Off until you turn it on. Only your Windows account, removed cleanly when switched off. On Windows 11 it appears under
+      "Show more options" - a top-level entry needs a signed app (code signing is parked).</p>
+    <div class="app result"><div class="stack">
+      <div class="card changed"><h2>Right-click menu</h2>
+        <div class="row" style="background:transparent;border:0;padding:0">
+          <div class="grow"><div style="font-weight:700">Add vinezip to Explorer's right-click menu</div>
+            <div class="sub">Right-click a zip → "Unzip with vinezip". Right-click a folder → "Zip with vinezip". Opens vinezip with it picked -
+              nothing runs until you press the button.</div></div>
+          <span class="toggle on"></span></div>
+      </div>
+    </div></div>
+  </section>
+  <section class="pane" id="h1">
+    <p class="legend">History and Settings are pages, not tabs: the header shows ← Back and the page name; the switch hides so it's never unclear
+      which mode you'll land in - Back returns to the mode you came from. Esc does the same.</p>
+    <div class="app">
+      <div class="head changed"><span class="back">← Back</span><span style="font:800 20px var(--display);margin-left:10px;margin-right:auto">History</span>
+        <span class="navlink">⚙ Settings</span></div>
+      <div class="stack" style="padding:18px 0 22px">
+        <div class="row"><div class="grow"><div class="name">backup-2026-12-08.zip.age</div><div class="sub">Verify · 8 Dec 2026 · 1,204 files</div></div>
+          <span style="color:var(--pass);font-weight:800">PASS</span></div>
+        <div class="row"><div class="grow"><div class="name">backup-2026-11-10.zip.age</div><div class="sub">Encrypt + verify · 10 Nov 2026 · 1,188 files</div></div>
+          <span style="color:var(--pass);font-weight:800">PASS</span></div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script>
+for (const slot of document.querySelectorAll("[data-top]")) {
+  slot.replaceWith(document.getElementById("top-" + slot.dataset.top).content.cloneNode(true));
+}
+const buttons = document.querySelectorAll(".switch button");
+function show(id) {
+  if (!document.getElementById(id)) id = "u0";
+  document.querySelectorAll(".pane").forEach(p => p.classList.toggle("on", p.id === id));
+  buttons.forEach(b => b.setAttribute("aria-pressed", String(b.dataset.pane === id)));
+  if (location.hash !== "#" + id) history.replaceState(null, "", "#" + id);
+}
+buttons.forEach(b => b.addEventListener("click", () => show(b.dataset.pane)));
+show(location.hash.slice(1));
+</script>
+</body>
+</html>

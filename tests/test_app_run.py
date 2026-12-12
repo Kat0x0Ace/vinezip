@@ -8,7 +8,7 @@ import unittest
 from dataclasses import replace
 from unittest import mock
 
-from helpers import AgeTestCase, make_tar_gz, make_zip, realistic_entries
+from helpers import AgeTestCase, dispose_window, make_tar_gz, make_zip, realistic_entries
 from vinezip import api, procs
 from vinezip import progress as pg
 from vinezip.app import result_model as rv
@@ -145,7 +145,7 @@ class WindowRuns(Base):
         self.app, self.win = build_app(["test"])
 
     def tearDown(self):
-        self.win.close()
+        dispose_window(self.win)
         procs.hide_windows = False  # build_app switches it on; keep the CLI tests unaffected
         super().tearDown()
 

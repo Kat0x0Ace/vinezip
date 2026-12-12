@@ -7,7 +7,7 @@ import time
 import unittest
 import zipfile
 
-from helpers import AgeTestCase, make_tar_gz
+from helpers import AgeTestCase, dispose_window, make_tar_gz
 from vinezip import api, procs, settings
 
 HAVE_QT = importlib.util.find_spec("PySide6") is not None
@@ -60,7 +60,7 @@ class AppFeedback(AgeTestCase, unittest.TestCase):
         self.app, self.win = build_app(["test"])
 
     def tearDown(self):
-        self.win.close()
+        dispose_window(self.win)
         procs.hide_windows = False
         super().tearDown()
 
@@ -115,16 +115,16 @@ class AppFeedback(AgeTestCase, unittest.TestCase):
         self.spin(0.3)
         self.assertIs(self.app.focusWidget(), self.win.centralWidget())
         QTest.keyClick(self.app.focusWidget(), Qt.Key.Key_Tab)
-        self.assertIs(self.app.focusWidget(), self.win.tabs["start"])
+        self.assertIs(self.app.focusWidget(), self.win.mode_switch.buttons["backups"])
 
     def test_settings_back_returns_to_where_you_came_from(self):
         self.win.show_tab("history")
         self.win.show_tab("settings")
-        self.win.settings_screen.back_button.click()
+        self.win.back_button.click()
         self.assertIs(self.win.stack.currentWidget(), self.win.history_screen)
         self.win.show_tab("start")
         self.win.show_tab("settings")
-        self.win.settings_screen.back_button.click()
+        self.win.back_button.click()
         self.assertIs(self.win.stack.currentWidget(), self.win.start)
 
     def test_result_cleanup_comes_before_upload_and_report_expands_as_a_whole(self):

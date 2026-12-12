@@ -411,19 +411,20 @@ class DropZone(QFrame):
     browse_file = Signal()
     browse_folder = Signal()
 
-    def __init__(self, logo: QWidget):
+    def __init__(self, logo: QWidget, big_text: str = "Drop a backup or a folder here",
+                 sub_text: str = ".zip, .tar.gz, their .age versions, or any folder", folders: bool = True):
         super().__init__()
         self.setObjectName("Drop")
         self.setAcceptDrops(True)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.setAccessibleName("Drop a backup or a folder here")
+        self.setAccessibleName(big_text)
         v = QVBoxLayout(self)
         v.setContentsMargins(18, 28, 18, 24)
         v.setSpacing(4)
         v.addWidget(logo, 0, Qt.AlignmentFlag.AlignHCenter)
-        big = label("Drop a backup or a folder here", "DropBig")
+        big = label(big_text, "DropBig")
         big.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        sub = label(".zip, .tar.gz, their .age versions, or any folder", "Mute")
+        sub = label(sub_text, "Mute")
         sub.setAlignment(Qt.AlignmentFlag.AlignCenter)
         v.addSpacing(6)
         v.addWidget(big)
@@ -439,6 +440,8 @@ class DropZone(QFrame):
         row.addStretch(1)
         v.addSpacing(12)
         v.addLayout(row)
+        # Only once the row is in this widget: setVisible(True) on a parentless button opens it as its own window.
+        self.folder_btn.setVisible(folders)
 
     def mousePressEvent(self, e) -> None:
         if e.button() == Qt.MouseButton.LeftButton:
@@ -502,7 +505,7 @@ class Segmented(QFrame):
         self._group.setExclusive(True)
         self.buttons: dict[str, QPushButton] = {}
         for i, (val, text) in enumerate(options):
-            b = QPushButton(text)
+            b = QPushButton(text.replace("&", "&&"))  # a lone & would underline the next letter as a shortcut
             b.setObjectName("SegButton")
             b.setCheckable(True)
             b.setChecked(val == value)
@@ -514,6 +517,19 @@ class Segmented(QFrame):
             self._group.addButton(b)
             self.buttons[val] = b
             h.addWidget(b, 1)
+
+    def showEvent(self, e) -> None:
+        """The chosen button's text turns bold, which is wider: reserve that width so it's never clipped."""
+        super().showEvent(e)
+        from PySide6.QtGui import QFont, QFontMetrics
+        for b in self.buttons.values():
+            b.ensurePolished()
+            text = b.text().replace("&&", "&")
+            regular, bold = QFont(b.font()), QFont(b.font())
+            regular.setWeight(QFont.Weight.Normal)
+            bold.setWeight(QFont.Weight.Bold)
+            extra = QFontMetrics(bold).horizontalAdvance(text) - QFontMetrics(regular).horizontalAdvance(text)
+            b.setMinimumWidth(b.sizeHint().width() + max(0, extra))
 
 
 def draw_chevron(p: QPainter, center: QPointF, direction: str, color: QColor, half: float = 4.0,
