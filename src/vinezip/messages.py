@@ -273,8 +273,8 @@ def not_a_backup_source(path: str) -> Problem:
                     "Run the command again."), NOTHING_CHANGED)
 
 
-def empty_folder(path: str) -> Problem:
-    return Problem("That folder is empty", f"{path} has no files to back up.",
+def empty_folder(path: str, verb: str = "back up") -> Problem:
+    return Problem("That folder is empty", f"{path} has no files to {verb}.",
                    ("Check you picked the right folder.",), NOTHING_CHANGED)
 
 
@@ -298,6 +298,38 @@ def encrypt_failed(detail: str) -> Problem:
                    ("Check the drive has free space and isn't disconnected.",
                     "Run the same command again."),
                    "Your original files weren't touched.")
+
+
+def zip_exists(path: str) -> Problem:
+    return Problem("That zip already exists", f"{path} is already there, and vinezip never overwrites files.",
+                   ("Choose another name, or delete or rename the old zip.",), NOTHING_CHANGED)
+
+
+def zip_failed(detail: str) -> Problem:
+    return Problem("Zipping didn't finish", f"{detail}. No zip was made.",
+                   ("Check the drive has free space and isn't disconnected.", "Try again."),
+                   "Your folder wasn't touched.")
+
+
+def zip_cancelled() -> Problem:
+    return Problem("Cancelled", "you stopped it before it finished. No zip was made.",
+                   ("Start it again whenever you're ready.",), "Your folder wasn't touched.")
+
+
+def files_not_in_zip(count: int) -> Problem:
+    return Problem(f"{count} {'item is' if count == 1 else 'items are'} NOT in this zip",
+                   "they're links, special files, or files vinezip wasn't allowed to read (see the list above).",
+                   ("If any of them matter, close programs that might be using them and zip again.",
+                    "Links are never followed on purpose - they can point outside the folder."),
+                   "Everything else was zipped and verified.")
+
+
+def zip_differs(count: int) -> Problem:
+    return Problem(f"{count} {'file' if count == 1 else 'files'} in the zip don't match your folder",
+                   "the zip was made, but what comes back out of it isn't identical to your files (see the list "
+                   "above).",
+                   ("Close programs that might be editing those files.", "Zip the folder again."),
+                   "The zip that didn't match was deleted.")
 
 
 def files_not_backed_up(count: int) -> Problem:

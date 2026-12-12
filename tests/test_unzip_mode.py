@@ -111,17 +111,14 @@ class ModeModel(AgeTestCase, unittest.TestCase):
         self.assertEqual(sm.stepper(s), [("File", "done"), ("Where", "done"), ("Ready", "ready")])
         self.assertIsNotNone(s.picked.peek)
 
-    def test_age_and_folder_are_not_unzipped_here(self):
+    def test_an_age_file_is_not_unzipped_here(self):
         sm = self.sm
         age = self.root / "b.zip.age"
         age.write_bytes(b"age-encryption.org/v1\n-> X25519 x\n")
-        folder = self.root / "dir"
-        folder.mkdir()
-        for path, title in ((age, "This is an encrypted backup."), (folder, "vinezip can't zip folders yet.")):
-            s = self.files_state(path)
-            self.assertEqual(sm.file_problem(s.picked, s.action, s.mode).title, title)
-            self.assertEqual(sm.go_button(s), ("Choose a .zip or .tar.gz", False))
-            self.assertIsNone(s.action)
+        s = self.files_state(age)
+        self.assertEqual(sm.file_problem(s.picked, s.action, s.mode).title, "This is an encrypted backup.")
+        self.assertEqual(sm.go_button(s), ("Choose a zip or a folder", False))
+        self.assertIsNone(s.action)
 
     def test_switching_mode_keeps_the_file_and_starts_its_choices_over(self):
         sm = self.sm
@@ -203,7 +200,7 @@ class InTheApp(AgeTestCase, unittest.TestCase):
         w.mode_switch.buttons["files"].click()
         self.spin()
         start = w.start
-        self.assertIn("Unzip safely - and know it worked.", self.texts(start))
+        self.assertIn("Zip and unzip - and know it worked.", self.texts(start))
         start.pick_path(make_zip(self.root / "photos.zip", PHOTOS))
         self.spin()
         self.assertFalse(start.key_section.isVisible())

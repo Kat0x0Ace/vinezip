@@ -22,11 +22,13 @@ from .decrypt import SHA256_RE, find_age, looks_like_age_file, sha256_file
 from .encrypt import EncryptError, KeyFileError, derive_recipients, encrypt_file, encrypt_folder, find_age_keygen
 from .names import TopLevel, plan_names, top_level
 from .peek import peek
-from .progress import COMPARE, ENCRYPT, Cancelled, Progress
+from .extract import check_in_place
+from .progress import COMPARE, ENCRYPT, VERIFY, ZIP, Cancelled, Progress
 from .report import FAIL, FAILED, DrillOutcome, verdict
 from .safety import human_size
 from .settings import Settings
 from .tempfiles import remove_stale_tempdirs
+from .zipper import ZipError, folder_size, zip_folder, zip_name_for
 
 EXIT_OK, EXIT_FAIL, EXIT_SETUP = 0, 1, 2
 TOP_LOOKUP_MAX_TAR_GZ = 100 * 1024 * 1024  # a .tar.gz listing reads the whole stream: only for small ones
@@ -289,6 +291,71 @@ def _encrypt_folder(res: RunResult, folder: Path, key: Path, output: Path | None
     return res  # an original *folder* is never offered for deletion
 
 
+def zip_and_verify(folder: Path, *, output: Path | None = None, progress: Progress | None = None) -> RunResult:
+    """Zip a folder into a standard .zip (not encrypted), then read every file back out of the zip and compare it
+    with the original, byte for byte. A zip that doesn't match - or a run that's cancelled - is deleted again."""
+    progress = progress or Progress()
+    res = RunResult("zip", None)
+    if not folder.is_dir():
+        res.problem = m.source_not_found(str(folder))
+        return res
+    if not any(files for _, _, files in os.walk(folder)):
+        res.problem = m.empty_folder(str(folder), "zip")
+        return res
+    dest = output or zip_name_for(folder)
+    res.age_file = dest  # the file this run made (the result screen shows it)
+    res.problem = (m.zip_exists(str(dest)) if dest.exists() else check_target(dest)
+                   or check_space(folder_size(folder), str(dest.parent.resolve())))
+    if res.problem:
+        return res
+    try:
+        progress.step(ZIP, f"Zipping {folder.name} -> {dest.name}")
+        packed = zip_folder(folder, dest, progress)
+    except BaseException as e:
+        if progress.cancelled or isinstance(e, Cancelled):
+            res.stopped, res.stopped_by_cancel = m.zip_cancelled(), True
+        elif isinstance(e, (ZipError, OSError)):
+            res.stopped = m.zip_failed(str(e) if isinstance(e, ZipError) else f"{e.strerror or e}")
+        else:
+            raise
+        return res
+    res.outcome = o = _new_outcome(dest.name, "zip")
+    o.age_bin, o.reference_optional = None, True  # no age, and no server fingerprint to expect
+    o.source_folder, o.skipped_sources, o.kept_at = str(folder), packed.skipped, str(dest)
+    try:
+        _verify_zip(o, dest, packed.files, progress)
+    except BaseException as e:
+        if not (progress.cancelled or isinstance(e, Cancelled)):
+            raise
+        drill.mark_cancelled(o)
+    if o.cancelled or o.source_problems or (o.extract and o.extract.problems) or o.fatal:
+        try:
+            dest.unlink()  # ours, just made, and not proven: don't leave it next to the folder
+            o.notes.append(f"{dest.name} was deleted again - it didn't pass")
+        except OSError as e:
+            o.notes.append(f"couldn't delete {dest.name} ({e.strerror}) - delete it by hand")
+    return res
+
+
+def _verify_zip(o: DrillOutcome, dest: Path, original: dict[str, str], progress: Progress) -> None:
+    progress.step(VERIFY, f"Reading every file back out of {dest.name}")
+    o.sha256 = sha256_file(dest)
+    try:
+        archive = open_archive(dest)
+    except ArchiveError as e:
+        o.fatal = m.not_an_archive(str(e))
+        return
+    try:
+        o.archive_format = archive.format
+        o.plan = plan_names(archive.entries)
+        o.extract = check_in_place(archive, o.plan, progress)
+    finally:
+        archive.close()
+    progress.check()
+    progress.step(COMPARE, f"Comparing with {Path(o.source_folder).name}, byte for byte")
+    drill.compare_with_original(o, original)
+
+
 def _encrypting(res: RunResult, progress: Progress, work, detail: str) -> bool:
     """Run the encryption step. On failure or Cancel, record why and return False (no .age was written)."""
     try:
@@ -309,11 +376,17 @@ def _encrypting(res: RunResult, progress: Progress, work, detail: str) -> bool:
 
 # ---------- after a run ----------
 
+def is_logged(res: RunResult) -> bool:
+    """Only backup checks go in the log. Unzipping or zipping isn't one; a cancelled or never-started run says
+    nothing about the backup."""
+    return bool(res.outcome) and not res.cancelled and res.action not in ("extract", "zip")
+
+
 def log_run(res: RunResult, st: Settings) -> str | None:
     """Record the run in the local backup log, honouring the retention setting. Returns a problem or None.
     Runs that never got going, or were cancelled, aren't logged: they say nothing about the backup."""
-    if not res.outcome or res.cancelled or res.action == "extract":
-        return None  # extracting an unencrypted archive isn't a backup check: kept out of the backup log
+    if not is_logged(res):
+        return None
     if st.log_days == 0:  # "don't keep a log": record nothing and remove what's there
         return history.delete_log()
     age_file = res.age_file
@@ -340,7 +413,7 @@ def cleanup_items(res: RunResult) -> list[CleanupItem]:
     """What can be deleted now: the key file (the password manager keeps the master copy) and, after a pass,
     the original archive - but only when it's proven identical to what the backup holds."""
     items = []
-    if res.action == "extract":  # no key was used and nothing was decrypted: nothing to clean up
+    if res.action in ("extract", "zip"):  # no key was used and nothing was decrypted: nothing to clean up
         return items
     if res.key and res.key.exists():
         items.append(CleanupItem(res.key, "your password manager keeps the master copy"))

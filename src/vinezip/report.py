@@ -14,7 +14,7 @@ PASS, WARN, FAIL = "PASS", "PASS WITH WARNINGS", "FAIL"
 THREAT = "THREAT FOUND"  # Windows Defender recognised malware in an unzipped archive: a failure, said plainly
 FAILED = (FAIL, THREAT)
 TITLES = {"verify": "RESTORE DRILL", "encrypt": "ENCRYPT + VERIFY", "restore": "EXTRACT + VERIFY",
-          "extract": "EXTRACT + VERIFY"}
+          "extract": "EXTRACT + VERIFY", "zip": "ZIP + VERIFY"}
 KEEPS_FILES = ("restore", "extract")  # actions that leave the files in a folder the user chose
 
 
@@ -22,6 +22,7 @@ KEEPS_FILES = ("restore", "extract")  # actions that leave the files in a folder
 class DrillOutcome:
     backup_name: str
     action: str = "verify"  # "verify" / "encrypt" / "restore" (.age into a folder) / "extract" (plain archive)
+    #                         / "zip" (a folder into a standard .zip; kept_at = the zip)
     quick: bool = False
     age_bin: str | None = None
     archive_format: str | None = None
@@ -65,7 +66,7 @@ def failures(o: DrillOutcome) -> list[m.Problem]:
     if o.extract and o.extract.problems:
         out.append(m.extraction_problems(len(o.extract.problems)))
     if o.source_problems:
-        out.append(m.restore_differs_from_original(len(o.source_problems)))
+        out.append((m.zip_differs if o.action == "zip" else m.restore_differs_from_original)(len(o.source_problems)))
     if o.cleanup_problem:
         out.append(o.cleanup_problem)
     if o.safety and o.safety.threats:
@@ -82,7 +83,7 @@ def warnings(o: DrillOutcome) -> list[m.Problem]:
     if o.plaintext_zip_status == "differs":
         out.append(m.plaintext_differs_from_backup(o.plaintext_zip or "the plaintext file"))
     if o.skipped_sources:
-        out.append(m.files_not_backed_up(len(o.skipped_sources)))
+        out.append((m.files_not_in_zip if o.action == "zip" else m.files_not_backed_up)(len(o.skipped_sources)))
     if o.safety and o.safety.flags and not o.safety.threats:
         out.append(m.safety_flags(o.safety.headline()))
     return out
@@ -113,7 +114,10 @@ def _summary(o: DrillOutcome) -> list[str]:
         lines.append(f"  age used ....... {o.age_bin}")
     if o.action == "encrypt" and o.sha256:
         lines.append(f"  encrypted ...... -> {o.backup_name}")
-    if o.sha256:
+    if o.action == "zip" and o.sha256:
+        lines.append(f"  zipped ......... -> {o.kept_at} (sha256 {o.sha256})")
+        lines.append("  encryption ..... none - anyone who gets this zip can open it")
+    elif o.sha256:
         lines.append(f"  archive ........ not encrypted (sha256 {o.sha256})" if plain
                      else f"  decrypt ........ ok (sha256 {o.sha256})")
     if o.reference_sha256 and o.sha256:
@@ -128,14 +132,15 @@ def _summary(o: DrillOutcome) -> list[str]:
         lines.append(f"  format ......... {o.archive_format}")
     if o.extract:
         e = o.extract
-        how = "checked in place (quick verify - nothing extracted)" if e.in_place else "verified"
+        how = ("read back out of the zip" if o.action == "zip" else
+               "checked in place (quick verify - nothing extracted)" if e.in_place else "verified")
         lines.append(f"  entries ........ {e.files_verified}/{e.files_expected} files {how} ({e.bytes_written:,} bytes)")
         if e.long_paths:
             lines.append(f"  long paths ..... {e.long_paths} over 260 chars (handled)")
     if o.source_folder and o.extract and not o.source_problems:
         lines.append(f"  original ....... {o.source_total}/{o.source_total} files identical to {o.source_folder}")
     if o.skipped_sources:
-        lines += _listing(f"{len(o.skipped_sources)} items NOT backed up",
+        lines += _listing(f"{len(o.skipped_sources)} items NOT {'in the zip' if o.action == 'zip' else 'backed up'}",
                           [f"{a}  [{why}]" for a, why in o.skipped_sources])
     if o.source_problems:
         lines += _listing(f"DIFFERENT FROM ORIGINAL ({len(o.source_problems)})",
@@ -163,7 +168,9 @@ def _summary(o: DrillOutcome) -> list[str]:
         lines += _listing(f"PROBLEMS ({len(o.extract.problems)})", [f"{a}: {why}" for a, why in o.extract.problems])
     for note in o.notes:
         lines.append(f"  note ........... {note}")
-    if o.kept_at:
+    if o.action == "zip":
+        pass  # the zip's path is on the "zipped" line; nothing temporary was made
+    elif o.kept_at:
         lines.append(f"  extracted to ... {o.kept_at}")
     elif not o.cleanup_problem:
         lines.append("  temp plaintext . cleaned up")
@@ -182,6 +189,8 @@ def _safety_lines(s: SafetyReport) -> list[str]:
 
 
 def _next_step(o: DrillOutcome) -> str:
+    if o.action == "zip":
+        return f"  - Your zip is ready: {o.kept_at}. It isn't encrypted - for private files, use an .age backup."
     if o.action in KEEPS_FILES:
         return f"  - Your files are extracted and verified in {o.kept_at}."
     if o.source_folder:
@@ -199,7 +208,7 @@ def render(o: DrillOutcome) -> str:
         lines += [m.render(p) for p in failures(o)]
     else:
         lines += [m.render(p) for p in warnings(o)]
-        if o.plan and o.plan.renamed and o.action not in KEEPS_FILES:
+        if o.plan and o.plan.renamed and o.action not in KEEPS_FILES + ("zip",):
             lines.append("  - Renamed entries above only affect restores; the backup itself is unchanged.")
         lines.append(_next_step(o))
     return "\n".join(lines)

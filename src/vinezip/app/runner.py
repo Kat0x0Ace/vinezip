@@ -19,6 +19,8 @@ MAX_AGE_MESSAGES = 8192   # bytes of age's own messages kept for "Copy details"
 def call_for(s: sm.StartState, progress: Progress, fingerprint_off: bool = False) -> api.RunResult:
     """The engine call a ready Start screen asks for. fingerprint_off = the Settings choice "I don't use one"."""
     path = s.picked.path
+    if s.action == sm.ZIP:
+        return api.zip_and_verify(path, output=s.zip_to, progress=progress)
     if s.action == sm.ENCRYPT:
         return api.encrypt(path, s.key, progress=progress, fingerprint_off=fingerprint_off)
     if s.action == sm.RESTORE:  # "Extract + verify": an .age file is decrypted first, a plain archive isn't

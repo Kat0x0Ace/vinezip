@@ -17,7 +17,7 @@ from .settings import load as load_settings
 from .settings import save as save_settings
 
 __all__ = ["EXIT_OK", "EXIT_FAIL", "EXIT_SETUP", "load_settings_noisy", "cmd_verify", "cmd_restore",
-           "cmd_encrypt", "cmd_settings", "cmd_history", "cmd_check"]
+           "cmd_encrypt", "cmd_zip", "cmd_settings", "cmd_history", "cmd_check"]
 
 
 def setup_failed(problem: m.Problem) -> int:
@@ -111,6 +111,13 @@ def cmd_restore(args: argparse.Namespace) -> int:
     print(f"Extracting {source.name} into {to}", flush=True)
     return _finish(args, api.extract(source, to, key, expect_sha256=args.expect_sha256,
                                      progress=_terminal_progress(), fingerprint_off=args.settings.fingerprint_off))
+
+
+def cmd_zip(args: argparse.Namespace) -> int:
+    folder = Path(args.folder).expanduser()
+    output = Path(args.output).expanduser() if args.output else None
+    print(f"Zipping {folder.name} (not encrypted)", flush=True)
+    return _finish(args, api.zip_and_verify(folder, output=output, progress=_terminal_progress()))
 
 
 def cmd_encrypt(args: argparse.Namespace) -> int:

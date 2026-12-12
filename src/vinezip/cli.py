@@ -8,11 +8,11 @@ import traceback
 from . import __version__
 from . import messages as m
 from .commands import (EXIT_FAIL, EXIT_SETUP, cmd_check, cmd_encrypt, cmd_history, cmd_restore, cmd_settings,
-                       cmd_verify, load_settings_noisy)
+                       cmd_verify, cmd_zip, load_settings_noisy)
 
 MIN_PYTHON = (3, 12)
 COMMANDS = {"encrypt": cmd_encrypt, "verify": cmd_verify, "extract": cmd_restore, "restore": cmd_restore,
-            "history": cmd_history, "check": cmd_check, "settings": cmd_settings}
+            "zip": cmd_zip, "history": cmd_history, "check": cmd_check, "settings": cmd_settings}
 
 
 def parse_args(argv: list[str] | None) -> argparse.Namespace:
@@ -58,6 +58,13 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
         r = sub.add_parser(name, parents=[common, keyed, expect], help=help_text)
         r.add_argument("backup", metavar="FILE", help="an .age backup, or an unencrypted .zip / .tar.gz")
         r.add_argument("--to", required=True, metavar="FOLDER", help="a new or empty folder to extract into")
+
+    z = sub.add_parser("zip", parents=[common],
+                       help="zip a folder into a standard .zip next to it (not encrypted), then read every file back "
+                            "and compare it with the original")
+    z.add_argument("folder", help="the folder to zip")
+    z.add_argument("--output", metavar="FILE", help="where to write the .zip (default: next to the folder; never "
+                                                    "overwrites - adds (2), (3)...)")
 
     h = sub.add_parser("history", parents=[common], help="show the local backup log")
     h.add_argument("--limit", type=int, default=20, help="how many entries to show (default 20)")

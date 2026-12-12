@@ -25,6 +25,11 @@ def plan_rows(s: sm.StartState) -> list[Row]:
     p = s.picked
     folder = p.kind == "folder"
     rows: list[Row] = []
+    if s.action == sm.ZIP:  # nothing temporary is made, so there's no clean-up row
+        out = s.zip_to.name if s.zip_to else "a .zip"
+        return [Row(pg.ZIP, f"Zip {p.name} → {out}", "a standard .zip · not encrypted"),
+                Row(pg.VERIFY, "Read every file back out of the zip", "the zip is opened again, file by file"),
+                Row(pg.COMPARE, "Compare with your folder", "byte for byte")]
     if s.action == sm.ENCRYPT:
         out = p.output.name if p.output else "an .age file"
         rows.append(Row(pg.ENCRYPT, f"Pack and encrypt {p.name} → {out}", "one stream: no unencrypted archive on disk")
@@ -135,7 +140,7 @@ class RunTracker:
         if o.hash_mismatch or (o.plan and o.plan.blocked):
             candidates += [pg.READ, pg.QUICK]
         if o.extract and o.extract.problems:
-            candidates += [pg.EXTRACT, pg.QUICK]
+            candidates += [pg.EXTRACT, pg.QUICK, pg.VERIFY]
         if o.source_problems:
             candidates.append(pg.COMPARE)
         for c in candidates:
@@ -161,6 +166,8 @@ class RunTracker:
 
 
 def run_title(s: sm.StartState) -> str:
+    if s.action == sm.ZIP:
+        return "Zipping and checking…"
     if s.action == sm.RESTORE:
         return "Extracting your files…"
     if s.action == sm.VERIFY and s.quick:

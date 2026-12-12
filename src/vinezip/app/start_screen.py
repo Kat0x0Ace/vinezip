@@ -10,7 +10,7 @@ from dataclasses import replace
 from pathlib import Path
 
 from PySide6.QtCore import QFileSystemWatcher, QObject, QRunnable, Qt, QThreadPool, Signal
-from PySide6.QtWidgets import (QApplication, QFileDialog, QGridLayout, QHBoxLayout, QScrollArea, QVBoxLayout,
+from PySide6.QtWidgets import (QApplication, QFileDialog, QFrame, QGridLayout, QHBoxLayout, QScrollArea, QVBoxLayout,
                                QWidget)
 
 from ..settings import Settings
@@ -33,9 +33,8 @@ MODE_TEXT = {
 HEADLINE = {
     sm.BACKUPS: ("Prove your backup restores.",
                  "Pick a backup, choose what to do, and vinezip verifies every single file, offline."),
-    sm.FILES: ("Unzip safely - and know it worked.",
-               "Drop a .zip or .tar.gz: see what's inside first, then vinezip unpacks it into a new folder and checks "
-               "every file. No key, no server, offline."),
+    sm.FILES: ("Zip and unzip - and know it worked.",
+               "Drop a zip to check it and unpack it safely, or a folder to zip it. No key, no server, offline."),
 }
 
 
@@ -234,7 +233,8 @@ class StartScreen(QWidget):
             self.pick_path(Path(path))
 
     def _browse_folder(self) -> None:
-        path = QFileDialog.getExistingDirectory(self, "Choose a folder to back up", str(self._start_dir()))
+        title = "Choose a folder to zip" if self.state.mode == sm.FILES else "Choose a folder to back up"
+        path = QFileDialog.getExistingDirectory(self, title, str(self._start_dir()))
         if path:
             self.pick_path(Path(path))
 
@@ -262,6 +262,15 @@ class StartScreen(QWidget):
         path = QFileDialog.getExistingDirectory(self, title, str(self._start_dir()))
         if path:
             self.state = sm.choose_restore_folder(self.state, Path(path))
+            self.render()
+
+    def _browse_zip_target(self) -> None:
+        start = self.state.zip_to or (self.state.picked.path.parent / f"{self.state.picked.name}.zip")
+        # No overwrite prompt from the dialog: vinezip refuses a taken name itself, with its own message.
+        path, _ = QFileDialog.getSaveFileName(self, "Save the zip as", str(start), "Zip files (*.zip)",
+                                              options=QFileDialog.Option.DontConfirmOverwrite)
+        if path:
+            self.state = sm.choose_zip_target(self.state, Path(path))
             self.render()
 
     def _browse_key(self) -> None:
@@ -322,11 +331,13 @@ class StartScreen(QWidget):
         files = s.mode == sm.FILES
         self.h1.setText(HEADLINE[s.mode][0])
         self.lede.setText(HEADLINE[s.mode][1])
-        file_title = "Unzip" if files and s.action == sm.RESTORE else "What to unzip" if files else "Backup"
+        file_title = ("Unzip" if s.action == sm.RESTORE else "Zip" if s.action == sm.ZIP
+                      else "What to zip or unzip") if files else "Backup"
         self.file_label.setText(file_title.upper())
         self.file_label.setAccessibleName(file_title)
-        self.folder_label.setText("UNZIP INTO" if files else "EXTRACT INTO")
-        self.folder_label.setAccessibleName("Unzip into" if files else "Extract into")
+        where = "Save as" if s.action == sm.ZIP else "Unzip into" if files else "Extract into"
+        self.folder_label.setText(where.upper())
+        self.folder_label.setAccessibleName(where)
         self.stepper.set_pills(sm.stepper(s))
         self._render_file()
         self._watch_backup_folder()
@@ -349,7 +360,7 @@ class StartScreen(QWidget):
         self.mode_section.setVisible(usable and not files and s.action == sm.VERIFY)
         for quick, card in self.mode_cards.items():
             card.setChecked(s.quick is not None and s.quick == quick)
-        self.folder_section.setVisible(usable and s.action == sm.RESTORE)
+        self.folder_section.setVisible(usable and s.action in (sm.RESTORE, sm.ZIP))
         self._render_folder()
         self.key_section.setVisible(usable and not files)
         self._render_key()
@@ -367,8 +378,9 @@ class StartScreen(QWidget):
         files = self.state.mode == sm.FILES
         if not p:
             logo = VineLogo(64, LogoColors.for_theme(th.current()))
-            drop = (DropZone(logo, "Drop a .zip or .tar.gz here", "vinezip shows what's inside before anything is "
-                             "unzipped", folders=False) if files else DropZone(logo))
+            drop = (DropZone(logo, "Drop a zip to unzip it, or a folder to zip it",
+                             "Unzips .zip and .tar.gz (you see what's inside first) · zips any folder into a standard "
+                             ".zip") if files else DropZone(logo))
             drop.dropped.connect(self.pick_path)
             drop.browse_file.connect(self._browse_file)
             drop.browse_folder.connect(self._browse_folder)
@@ -394,7 +406,7 @@ class StartScreen(QWidget):
         row.meta.addWidget(label(" · ".join(details), "Mute", wrap=True))
         if not problem:
             row.meta.addSpacing(2)
-            tags = ([Tag(p.fmt or "archive")] if files else
+            tags = ([Tag("folder" if p.kind == "folder" else p.fmt or "archive")] if files else
                     self._tags(p, extracting=self.state.action == sm.RESTORE,
                                fingerprint_off=self.settings.fingerprint_off))
             row.meta.addWidget(FlowRow(tags))
@@ -463,6 +475,9 @@ class StartScreen(QWidget):
     def _render_folder(self) -> None:
         clear_layout(self.folder_slot)
         s = self.state
+        if s.action == sm.ZIP:
+            self._render_zip_target()
+            return
         row = Row(GlyphIcon("folder"), bad=bool(s.restore_problem))
         shown, note, tree = self._folder_text(s)
         row.meta.addWidget(label(shown, "FileName", path=True))
@@ -474,6 +489,31 @@ class StartScreen(QWidget):
         b.clicked.connect(self._browse_restore_folder)
         row.add_button(b)
         self.folder_slot.addWidget(row)
+
+    def _render_zip_target(self) -> None:
+        s = self.state
+        row = Row(FileIcon("ZIP"), bad=bool(s.zip_problem))
+        row.meta.addWidget(label(str(s.zip_to) if s.zip_to else "No name chosen", "FileName", path=True))
+        note = s.zip_problem or ("A new file next to the folder. " if s.picked and s.zip_to and
+                                 s.zip_to.parent == s.picked.path.resolve().parent else "A new file. ")
+        if not s.zip_problem:
+            note += "A standard .zip - opens on any computer, no vinezip needed."
+        row.meta.addWidget(label(note, "ProblemTitle" if s.zip_problem else "Mute", wrap=True))
+        b = button("Save somewhere else…")
+        b.clicked.connect(self._browse_zip_target)
+        row.add_button(b)
+        self.folder_slot.addWidget(row)
+        self.folder_slot.addSpacing(10)
+        notice = QFrame()
+        notice.setObjectName("FixBox")
+        nv = QVBoxLayout(notice)
+        nv.setContentsMargins(14, 10, 14, 10)
+        text = label("<b>Not encrypted.</b> Anyone who gets this zip can open it. For private files use Backups - "
+                     "it encrypts with your key.", None, wrap=True)
+        text.setTextFormat(Qt.TextFormat.RichText)  # fixed text only, never file names
+        nv.addWidget(text)
+        self.not_encrypted = notice
+        self.folder_slot.addWidget(notice)
 
     @staticmethod
     def _folder_text(s: sm.StartState) -> tuple[str, str, str]:

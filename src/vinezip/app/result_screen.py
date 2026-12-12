@@ -21,6 +21,9 @@ from .widgets import Disclosure, FileIcon, MoreBelow, PillDot, button, clear_lay
 BADGES = {rv.PASS_KIND: "✓", rv.WARN_KIND: "!", rv.FAIL_KIND: "✕", rv.CANCEL_KIND: "■"}
 
 
+ANOTHER = {"extract": "Unzip another", "zip": "Zip another"}  # after a run, the footer's "do it again" button
+
+
 def show_in_folder(path: Path) -> None:
     """Open the file manager with the file selected (falls back to opening its folder)."""
     try:
@@ -108,7 +111,7 @@ class ResultScreen(QWidget):
 
     def show_result(self, res: api.RunResult, settings: Settings, logged: bool, age_messages: str = "") -> None:
         self.view = v = rv.build(res)
-        self._action = res.action  # "extract" = a plain archive unzipped (the footer button says so)
+        self._action = res.action  # "extract" / "zip": Zip & Unzip runs (the footer button says which)
         self.report_text = v.report + (f"\n\nMessages from age:\n{age_messages}" if age_messages else "")
         clear_layout(self.body)
         clear_layout(self.foot)
@@ -134,6 +137,14 @@ class ResultScreen(QWidget):
                 cv.addWidget(label(v.restored_note, "Mute", wrap=True))
             b = button("Open folder")
             b.clicked.connect(lambda: open_folder(v.restored_to))
+            cv.addLayout(self._row([b]))
+            self.body.addWidget(card)
+        if v.zipped and v.kind in (rv.PASS_KIND, rv.WARN_KIND):
+            card, cv = _card("Saved as")
+            cv.addWidget(label(str(v.zipped), "MonoInk", path=True))
+            cv.addWidget(label("Not encrypted - anyone who gets this zip can open it.", "Mute", wrap=True))
+            b = button("Show in folder")
+            b.clicked.connect(lambda: show_in_folder(v.zipped))
             cv.addLayout(self._row([b]))
             self.body.addWidget(card)
         if v.saved and v.kind in (rv.PASS_KIND, rv.WARN_KIND):
@@ -479,7 +490,7 @@ class ResultScreen(QWidget):
             self.foot.addWidget(again)
         else:
             # A plain archive unzipped with no key isn't a backup run.
-            another = button("Unzip another" if self._action == "extract" else "Start another backup", "primary")
+            another = button(ANOTHER.get(self._action, "Start another backup"), "primary")
             another.clicked.connect(self.start_another)
             self.foot.addWidget(another)
 

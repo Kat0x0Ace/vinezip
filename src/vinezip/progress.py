@@ -16,6 +16,7 @@ from . import procs
 
 # Step names. The app maps these to its progress pills; `detail` is a human sentence for the same moment.
 ENCRYPT = "encrypt"      # encrypting a file, or packing + encrypting a folder
+ZIP = "zip"              # zipping a folder into a standard .zip (zipper.py)
 DECRYPT = "decrypt"      # decrypting into the private temp folder
 READ = "read"            # fingerprinting the decrypted archive and checking its structure
 EXTRACT = "extract"      # writing every file
@@ -25,7 +26,7 @@ COMPARE = "compare"      # encrypt-a-folder: comparing the restore with the orig
 SAFETY = "safety"        # unzipping a plain archive: the Safety check on the files written (safety.py)
 VIRUS = "virus"          # ...then Windows Defender scans them (virus_scan.py; Windows only)
 CLEANUP = "cleanup"      # deleting temporary plaintext
-STEPS = (ENCRYPT, DECRYPT, READ, EXTRACT, VERIFY, QUICK, COMPARE, SAFETY, VIRUS, CLEANUP)
+STEPS = (ENCRYPT, ZIP, DECRYPT, READ, EXTRACT, VERIFY, QUICK, COMPARE, SAFETY, VIRUS, CLEANUP)
 
 POLL_SECONDS = 0.2
 

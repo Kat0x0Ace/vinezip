@@ -48,6 +48,7 @@ class ResultView:
     fix_sidecar: Path | None = None  # no server fingerprint: where the .sha256 should go...
     fix_age: Path | None = None      # ...and the .age to verify once it's there
     safety: SafetyReport | None = None  # unzipping a plain archive: the Safety check card
+    zipped: Path | None = None          # zipping a folder: the new .zip ("Saved as")
     report: str = ""
 
 
@@ -79,6 +80,8 @@ def build(res: RunResult) -> ResultView:
                     else "Nothing else was changed.")
         if restore:
             enc_note = "The partly extracted folder is kept so you can look at it or delete it."
+        if res.action == "zip":
+            enc_note = "No zip was kept. Your folder wasn't touched."
         v.cards.append(Card("What to do", None, steps=["Click Run again when you're ready. It starts fresh."],
                             note=enc_note))
         v.report = render(o) if o else m.render(res.stopped) if res.stopped else ""
@@ -92,7 +95,8 @@ def build(res: RunResult) -> ResultView:
     if res.problem or res.stopped:
         p = res.problem or res.stopped
         msg = ("Something went wrong during the run." if p.title == m.app_unexpected("").title
-               else "vinezip couldn't start. Nothing was changed." if res.problem else "Encryption didn't finish.")
+               else "vinezip couldn't start. Nothing was changed." if res.problem
+               else "Zipping didn't finish." if res.action == "zip" else "Encryption didn't finish.")
         v = ResultView(FAIL_KIND, "FAIL", msg, cards=[_problem_card(p, "problem")], report=m.render(p))
         return v
 
@@ -107,12 +111,15 @@ def build(res: RunResult) -> ResultView:
         return v
     if verdict == FAIL:
         v = ResultView(FAIL_KIND, "FAIL", "The extract didn't complete correctly." if restore
+                       else "The zip didn't match your folder, so it was deleted." if res.action == "zip"
                        else "Don't upload this backup yet.")
         v.cards += [_problem_card(p, "problem") for p in failures(o)]
         v.report = render(o)
         return v
 
-    if restore:
+    if res.action == "zip":
+        message = "Every file comes back out of the zip identical to your folder."
+    elif restore:
         message = "Every file extracted and verified."
     elif verdict == PASS:
         message = ("Every file comes back identical to your folder. Safe to upload." if folder
@@ -162,7 +169,9 @@ def build(res: RunResult) -> ResultView:
                             ["Every file's contents were checked without extracting anything. Do a full "
                              "test-restore at least monthly: only it catches Windows filename problems like long "
                              "paths and case collisions."]))
-    if restore and o.kept_at:
+    if res.action == "zip":
+        v.zipped = Path(o.kept_at) if o.kept_at else None
+    elif restore and o.kept_at:
         v.restored_to = Path(o.kept_at)
         if o.stripped_top:
             parent = v.restored_to.parent
@@ -185,11 +194,32 @@ def _files(n: int) -> str:
     return f"All {n:,} files" if n != 1 else "The 1 file"
 
 
+def _zip_reasons(o) -> list[Reason]:
+    e, name = o.extract, Path(o.kept_at).name if o.kept_at else "The zip"
+    if not e:
+        return []
+    files = (_files(e.files_verified).lower() if e.files_verified == e.files_expected
+             else f"{e.files_verified:,} of {e.files_expected:,} files")
+    come = "comes" if e.files_verified == 1 else "come"
+    out = [Reason(f"{name} was made and {files} ({fmt_bytes(e.bytes_written)}) {come} back out identical to your "
+                  "folder")]
+    try:
+        packed = Path(o.kept_at).stat().st_size
+    except (OSError, TypeError):
+        return out
+    saved = 1 - packed / e.bytes_written if e.bytes_written else 0
+    out.append(Reason(f"{fmt_bytes(packed)} - {saved:.0%} smaller" if saved >= 0.05 else
+                      f"{fmt_bytes(packed)} - about the same size (photos and videos are already compressed)"))
+    return out
+
+
 def _reasons(res: RunResult) -> list[Reason]:
     """Why it passed, in plain words - what the number tiles used to say, as sentences."""
     o, e = res.outcome, res.outcome.extract
     plain, folder = res.action == "extract", bool(o.source_folder)
     out = []
+    if res.action == "zip":
+        return _zip_reasons(o)
     if e:
         files = (_files(e.files_verified) if e.files_verified == e.files_expected
                  else f"{e.files_verified:,} of {e.files_expected:,} files")
