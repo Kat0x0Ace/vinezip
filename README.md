@@ -4,6 +4,9 @@ Encrypt backups with [age](https://github.com/FiloSottile/age) and **prove they 
 test-extracts every file, verifies each checksum, cleans up all plaintext, and prints **PASS**, **PASS WITH
 WARNINGS** or **FAIL** with clear next steps.
 
+It also unzips and zips everyday files (**Zip & Unzip**): every unzip is verified file by file and followed by a
+safety check, and every zip is read back and compared with your folder, byte for byte.
+
 Fully offline. The key file is only ever handed to `age` / `age-keygen` by path — vinezip never reads it.
 
 <p>
@@ -51,17 +54,40 @@ python3 -m venv .venv
 ```
 On Mac, use `.venv/bin/python -m vinezip` wherever this README says `python -m vinezip`.
 
-## Desktop app (in progress)
+## Desktop app
 ```
 python -m pip install -e ".[app]"     # adds PySide6; the command line doesn't need it
 python -m vinezip.app
 ```
-Drop or choose a backup or folder, pick what to do (Encrypt + verify, Verify, or Extract + verify - each card says
+The switch at the top picks the mode: **Backups** (encrypted backups, needs your key) or **Zip & Unzip** (everyday
+files, no key). Settings → "Open vinezip in" chooses which one it starts in.
+
+**Backups.** Drop or choose a backup or folder, pick what to do (Encrypt + verify, Verify, or Extract + verify - each card says
 exactly what it does for the file you picked), and the run shows each step live with a Cancel button
 (closing the window mid-run also cancels and cleans up first). The result screen shows the verdict, what to do
 next, and a clean-up offer that follows the `after_pass` setting. **History** shows every check and can tell you
 whether a downloaded backup is exactly the file you verified. **Settings** is the same `settings.json` the command
 line uses. "Check for updates" opens the project's Releases page in your browser; the app never goes online itself.
+
+**Zip & Unzip.** Drop a file to unzip it, or a folder to zip it - vinezip tells them apart.
+- *Unzip* reads `.zip`, `.tar.gz` / `.tgz`, `.tar.xz`, `.tar.bz2` and plain `.tar` (recognised by their contents,
+  not their name). "What's inside" lists the files before anything is written (skipped for very large `.tar.xz` /
+  `.tar.bz2`, where listing alone takes seconds), and zip bombs are refused. After
+  unzipping, every file is verified, then a **Safety check** looks at what came out: programs, scripts, shortcuts
+  and macro documents, fake double extensions (`photo.jpg.exe`), "pictures" that are really programs, and data
+  hidden after the end of a picture. On Windows, Defender scans the folder (report only - a finding is shown as
+  THREAT FOUND). Files keep the "downloaded from the internet" mark, so Windows and macOS still warn before
+  opening them. These checks catch known tricks; they can't prove a file is harmless.
+- *Zip* makes a standard `.zip` next to the folder (never overwriting - it adds (2), (3)…), then reads every
+  file back out of it and compares it with your folder. The zip is **not encrypted**; use Backups for that.
+- Not supported: `.rar`, `.7z`, password-protected zips, and changing an existing archive.
+
+**Right-click menu (Windows).** Right-click a folder → "Zip with vinezip", or a `.zip` / `.tar` file → "Unzip with
+vinezip", and vinezip opens with it picked - nothing runs until you press the button. On Windows 11 it's under
+"Show more options". It's **on by default**: vinezip adds it when it opens. Switch it off in Settings →
+Right-click menu, and it's removed. It only changes your own Windows account's menu (no admin rights) and only
+vinezip's own entries. If you delete vinezip, switch it off first, or the entries stay behind.
+
 Keyboard: Tab moves between controls (the arrow keys switch tabs and settings choices), Ctrl+O (Cmd+O on Mac)
 chooses a backup, Esc cancels a running check.
 Fonts are bundled (Bricolage Grotesque, Atkinson Hyperlegible, JetBrains Mono; SIL Open Font License, see
@@ -74,7 +100,8 @@ Fonts are bundled (Bricolage Grotesque, Atkinson Hyperlegible, JetBrains Mono; S
 | `python -m vinezip encrypt <backup.zip / backup.tar.gz / folder> --key key.txt` | Encrypt, then verify it restores. Your public key is derived from the key file. A folder is packed and encrypted in one stream (no unencrypted archive on disk) and the restore is compared with your original files, byte for byte. |
 | `python -m vinezip verify <backup.age> --key key.txt` | Prove an encrypted backup restores (full test-restore into a private temp folder). `vinezip <backup.age> --key …` does the same. |
 | `python -m vinezip verify <backup.age> --key key.txt --quick` | Check every file's contents without extracting them. tar.gz is fully streamed — nothing unencrypted touches the disk; zip needs the decrypted archive briefly in a private temp folder. |
-| `python -m vinezip extract <file> --to <folder>` | Extract + verify into a new or empty folder. An `.age` backup is decrypted first (needs `--key`, or key.txt in your key folder); an unencrypted `.zip` / `.tar.gz` is just extracted, no key needed. Then every file is re-read from disk and verified. Long paths, emoji names and names that differ only by capital letters are handled. `restore` is the older name and does the same. |
+| `python -m vinezip extract <file> --to <folder>` | Extract + verify into a new or empty folder. An `.age` backup is decrypted first (needs `--key`, or key.txt in your key folder); an unencrypted `.zip` / `.tar.gz` / `.tar.xz` / `.tar.bz2` / `.tar` is just extracted, no key needed, and gets the Safety check. Then every file is re-read from disk and verified. Long paths, emoji names and names that differ only by capital letters are handled. `restore` is the older name and does the same. |
+| `python -m vinezip zip <folder>` | Zip a folder into a standard `.zip` next to it (not encrypted; `--output` to choose the file), then read every file back and compare it with the original. Never overwrites. |
 | `python -m vinezip history` | Show the local backup log. |
 | `python -m vinezip check <backup.age>` | Is this exact file one you already verified? Use it after downloading a backup from cloud storage. |
 | `python -m vinezip settings` | Show settings; change one with e.g. `python -m vinezip settings log=30`, or `settings reset`. |
@@ -112,6 +139,8 @@ Exit codes: `0` pass, `1` fail, `2` couldn't start (setup problem).
 | `key_dir` | a folder | your Downloads folder |
 | `theme` | `system`, `light`, `dark` (desktop app) | `system` |
 | `fingerprint` | `warn` (a backup without its `.sha256` gets PASS WITH WARNINGS), `off` (you don't use server fingerprints: no warning, the report notes it wasn't checked; a `.sha256` that is there is still checked) | `warn` |
+| `start_mode` | `last` (the mode you used last), `backups`, `files` (Zip & Unzip) - the desktop app's mode when it opens | `last` |
+| `right_click` | `on`, `off` - "Zip with vinezip" / "Unzip with vinezip" in Explorer's right-click menu (Windows; applied the next time the desktop app opens) | `on` |
 
 Settings never contain secrets - only the key *folder* is stored. Invalid values are ignored with a warning, and
 a damaged settings file never blocks a check: defaults are used and you're told what was ignored.
