@@ -26,6 +26,7 @@ CHOICES = {
     "fingerprint": ("warn", "off"),
     "start_mode": ("last", "backups", "files"),
     "last_mode": ("backups", "files"),
+    "right_click": ("on", "off"),
 }
 LOG_DAYS = {"forever": None, "365": 365, "90": 90, "30": 30, "none": 0}
 EXPLAIN = {
@@ -38,6 +39,8 @@ EXPLAIN = {
                    "(a .sha256 that is there is still checked)",
     "start_mode": "desktop app opens in: last = the mode you used last, backups, or files = Zip & Unzip",
     "last_mode": "desktop app: the mode used last (set by the app)",
+    "right_click": "Windows: \"Zip with vinezip\" / \"Unzip with vinezip\" in Explorer's right-click menu, on or off "
+                   "(applied the next time the desktop app opens)",
 }
 ALIASES = {"after-pass": "after_pass", "key-dir": "key_dir"}
 MAX_PATH_LEN = 1024
@@ -57,6 +60,7 @@ class Settings:
     fingerprint: str = "warn"
     start_mode: str = "last"
     last_mode: str = "backups"
+    right_click: str = "on"
     warnings: list[str] = field(default_factory=list, compare=False, repr=False)
 
     def to_dict(self) -> dict:

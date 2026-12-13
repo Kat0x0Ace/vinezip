@@ -56,6 +56,8 @@ def main() -> int:
         print("The desktop app needs PySide6. Install it with:  python -m pip install -e .[app]", file=sys.stderr)
         return 2
     app, window = build_app()
+    from . import right_click
+    right_click.apply(window.settings.right_click == "on")  # a problem shows in Settings > Right-click menu
     window.show()
     if path := opened_with(sys.argv):
         window.open_path(path)

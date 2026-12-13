@@ -11,6 +11,7 @@ from PySide6.QtWidgets import QFileDialog, QFrame, QHBoxLayout, QScrollArea, QVB
 from .. import __version__, history, shell_menu
 from .. import settings as st
 from . import history_model as hm
+from . import right_click
 from . import updates
 from .widgets import GlyphIcon, Row, Segmented, button, clear_layout, label
 
@@ -33,12 +34,13 @@ START_MODE_HELP = {
     "files": "Always opens ready to unzip a file - no key, no server.",
 }
 
-MENU_OPTIONS = [("off", "Off"), ("on", "On")]
+MENU_OPTIONS = [("on", "On"), ("off", "Off")]
 MENU_HELP = ("Adds \"Zip with vinezip\" to folders and \"Unzip with vinezip\" to .zip and .tar files when you "
              "right-click them in Explorer - for your Windows account only. It opens vinezip with that item picked; "
              "nothing runs until you press the button. On Windows 11 it's under \"Show more options\".")
 MENU_ELSEWHERE = ("It opens another copy of vinezip (this one was moved, or you also have the other version). "
                   "Switch it Off and On to use this copy.")
+MENU_MISSING = "It isn't in the menu right now. Switch it Off and On to add it again."
 
 AFTER_HELP = {
     "ask": "After every pass, vinezip asks before deleting anything.",
@@ -127,18 +129,17 @@ class SettingsScreen(QWidget):
 
     def _reset(self) -> None:
         self._save(st.Settings())
-        if shell_menu.supported() and shell_menu.is_on():  # off is the default
-            self._set_menu("off")
-            return
+        self._sync_menu()
         self.refresh()
 
     def _set_menu(self, value: str) -> None:
-        try:
-            shell_menu.turn_on() if value == "on" else shell_menu.turn_off()
-            self.error = ""
-        except OSError as e:
-            self.error = f"Couldn't change the right-click menu ({e.strerror or e})."
+        self._apply("right_click", value)
+        self._sync_menu()
         self.refresh()
+
+    def _sync_menu(self) -> None:
+        if err := right_click.apply(self.settings.right_click == "on"):
+            self.error = err
 
     # ----- drawing -----
 
@@ -207,13 +208,14 @@ class SettingsScreen(QWidget):
         if shell_menu.supported():
             card, v, _ = _card("Right-click menu")
             v.addWidget(label(MENU_HELP, "Help", wrap=True))
-            if shell_menu.points_elsewhere():
-                warn = label(MENU_ELSEWHERE, "Help", wrap=True)
+            problem = (MENU_ELSEWHERE if shell_menu.points_elsewhere()
+                       else MENU_MISSING if s.right_click == "on" and not shell_menu.is_on() else "")
+            if problem:
+                warn = label(problem, "Help", wrap=True)
                 warn.setProperty("tone", "warn")
                 v.addWidget(warn)
-            on = "on" if shell_menu.is_on() else "off"
-            menu = Segmented(MENU_OPTIONS, on, "Explorer right-click menu")
-            menu.changed.connect(lambda value, was=on: self._set_menu(value) if value != was else None)
+            menu = Segmented(MENU_OPTIONS, s.right_click, "Explorer right-click menu")
+            menu.changed.connect(lambda value: self._set_menu(value) if value != self.settings.right_click else None)
             v.addWidget(menu)
             self.body.addWidget(card)
 

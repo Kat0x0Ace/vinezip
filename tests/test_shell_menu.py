@@ -1,4 +1,4 @@
-"""Step 6: Explorer's right-click menu. Off by default, current user only, only vinezip's own keys."""
+"""Step 6: Explorer's right-click menu. On by default (a setting), current user only, only vinezip's own keys."""
 import importlib.util
 import sys
 import tempfile
@@ -29,13 +29,17 @@ def delete_tree(path: str) -> None:
     winreg.DeleteKey(winreg.HKEY_CURRENT_USER, path)
 
 
-def read_default(path: str) -> str | None:
+def read_value(path: str, name: str) -> str | None:
     import winreg
     try:
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, path) as k:
-            return winreg.QueryValueEx(k, "")[0]
+            return winreg.QueryValueEx(k, name)[0]
     except FileNotFoundError:
         return None
+
+
+def read_default(path: str) -> str | None:
+    return read_value(path, "")
 
 
 class Command(unittest.TestCase):
@@ -95,6 +99,20 @@ class Registry(unittest.TestCase):
                               rf"{TEST_REGISTRY_ROOT}\{shell_menu.FOLDER_KEY}\command") as k:
             winreg.SetValueEx(k, "", 0, winreg.REG_SZ, r'"C:\Old place\vinezip.exe" "%1"')
         self.assertTrue(shell_menu.points_elsewhere())
+        shell_menu.sync(False)  # another copy's entry is never removed or overwritten
+        shell_menu.sync(True)
+        self.assertTrue(shell_menu.points_elsewhere())
+
+    def test_sync_adds_removes_and_fixes_the_icon(self):
+        root = TEST_REGISTRY_ROOT
+        shell_menu.sync(True)
+        self.assertTrue(shell_menu.is_on())
+        self.assertIsNone(read_value(rf"{root}\{shell_menu.FOLDER_KEY}", "Icon"))
+        ico = Path(r"C:\somewhere\vinezip.ico")
+        shell_menu.sync(True, ico)  # an entry made before there was an icon gets one
+        self.assertEqual(read_value(rf"{root}\SystemFileAssociations\.tgz\shell\vinezip.unzip", "Icon"), f'"{ico}"')
+        shell_menu.sync(False)
+        self.assertFalse(shell_menu.is_on())
 
 
 @unittest.skipUnless(HAVE_QT and ON_WINDOWS, "PySide6 on Windows")
@@ -121,15 +139,30 @@ class InTheApp(unittest.TestCase):
         return next(s for s in self.win.settings_screen.findChildren(Segmented)
                     if "off" in s.buttons and s.buttons["off"].accessibleName().startswith("Explorer right-click"))
 
-    def test_settings_switch_is_off_by_default_and_reset_turns_it_off(self):
+    def test_on_by_default_switch_off_and_reset_turns_it_back_on(self):
+        from vinezip import settings
+        from vinezip.app import right_click
+        self.assertEqual(settings.load().right_click, "on")
+        right_click.apply(True)  # what the app does at start
+        self.assertTrue(shell_menu.is_on())
+        icon = read_value(rf"{TEST_REGISTRY_ROOT}\{shell_menu.FOLDER_KEY}", "Icon")
+        self.assertEqual(icon, f'"{self.tmp / "vzhome" / "vinezip.ico"}"')
+        self.assertEqual((self.tmp / "vzhome" / "vinezip.ico").read_bytes()[:4], b"\0\0\1\0")  # an .ico
         self.win.show_tab("settings")
+        self.assertTrue(self.menu().buttons["on"].isChecked())
+        self.menu().buttons["off"].click()
+        self.assertFalse(shell_menu.is_on())
+        self.assertEqual(settings.load().right_click, "off")
         self.assertTrue(self.menu().buttons["off"].isChecked())
-        self.menu().buttons["on"].click()
+        self.win.settings_screen._reset()
         self.assertTrue(shell_menu.is_on())
         self.assertTrue(self.menu().buttons["on"].isChecked())
-        self.win.settings_screen._reset()
-        self.assertFalse(shell_menu.is_on())
-        self.assertTrue(self.menu().buttons["off"].isChecked())
+
+    def test_settings_say_when_the_entry_is_missing(self):
+        from vinezip.app.settings_screen import MENU_MISSING
+        from PySide6.QtWidgets import QLabel
+        self.win.show_tab("settings")  # setting on, but nothing registered (app start skipped here)
+        self.assertIn(MENU_MISSING, [w.text() for w in self.win.settings_screen.findChildren(QLabel)])
 
     def test_opening_with_a_folder_or_archive_picks_it_in_zip_and_unzip(self):
         folder = self.tmp / "trip photos"

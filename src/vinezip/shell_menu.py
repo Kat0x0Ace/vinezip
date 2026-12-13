@@ -50,8 +50,11 @@ def command() -> str:
     return " ".join([f'"{program}"', *args, '"%1"'])
 
 
-def _icon() -> str | None:
-    return f'"{sys.executable}",0' if getattr(sys, "frozen", False) else None  # source: no .ico to point at
+def icon_value(ico: Path | None) -> str | None:
+    """The packaged exe shows its own icon; from source, the .ico the app wrote (None = no icon)."""
+    if getattr(sys, "frozen", False):
+        return f'"{sys.executable}",0'
+    return f'"{ico}"' if ico else None
 
 
 def _winreg():
@@ -59,15 +62,19 @@ def _winreg():
     return winreg
 
 
-def registered_command() -> str | None:
-    """The command the folder entry runs, or None when the menu is off."""
+def _read(key: str, name: str) -> str | None:
     reg = _winreg()
     try:
-        with reg.OpenKey(reg.HKEY_CURRENT_USER, rf"{CLASSES}\{FOLDER_KEY}\command") as k:
-            value, _ = reg.QueryValueEx(k, "")
+        with reg.OpenKey(reg.HKEY_CURRENT_USER, rf"{CLASSES}\{key}") as k:
+            value, _ = reg.QueryValueEx(k, name)
             return value if isinstance(value, str) else None
     except OSError:
         return None
+
+
+def registered_command() -> str | None:
+    """The command the folder entry runs, or None when the menu is off."""
+    return _read(rf"{FOLDER_KEY}\command", "")
 
 
 def is_on() -> bool:
@@ -80,10 +87,11 @@ def points_elsewhere() -> bool:
     return current is not None and current != command()
 
 
-def turn_on() -> None:
-    """Add every entry. Raises OSError; anything half-written is removed again first."""
+def turn_on(ico: Path | None = None) -> None:
+    """Add every entry (`ico`: the icon file when running from source). Raises OSError; anything half-written is
+    removed again first."""
     reg = _winreg()
-    cmd, icon = command(), _icon()
+    cmd, icon = command(), icon_value(ico)
     try:
         for key, text in _keys():
             with reg.CreateKey(reg.HKEY_CURRENT_USER, rf"{CLASSES}\{key}") as k:
@@ -108,6 +116,19 @@ def turn_off() -> None:
             except FileNotFoundError:
                 pass
     _tell_explorer()
+
+
+def sync(want_on: bool, ico: Path | None = None) -> None:
+    """Make the menu match the setting (at app start and when it's changed). An entry made by another copy of
+    vinezip is left alone - Settings says so. Also re-adds a missing icon. Raises OSError."""
+    current = registered_command()
+    if current is not None and current != command():
+        return
+    if not want_on:
+        if current is not None:
+            turn_off()
+    elif current is None or _read(FOLDER_KEY, "Icon") != icon_value(ico):
+        turn_on(ico)
 
 
 def _tell_explorer() -> None:
