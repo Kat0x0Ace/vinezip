@@ -1,6 +1,8 @@
 vinezip - third-party software included in this download
 ==========================================================
 
+vinezip itself is MIT licensed - full text in LICENSE.
+
 age and age-keygen  (folder: age/)
   Copyright 2019 The age Authors. BSD 3-Clause License - full text in age/LICENSE.
   Source: https://github.com/FiloSottile/age

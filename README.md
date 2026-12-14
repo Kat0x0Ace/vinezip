@@ -9,6 +9,9 @@ safety check, and every zip is read back and compared with your folder, byte for
 
 Fully offline. The key file is only ever handed to `age` / `age-keygen` by path — vinezip never reads it.
 
+> **Status:** Personal project. Builds aren't code-signed. Before relying on it for your own backups, note it
+> doesn't yet help you create or back up your key.
+
 <p>
   <img src="docs/screenshots/start.png" alt="vinezip start screen: an encrypted backup picked, Verify and Full test-restore chosen" width="49%">
   <img src="docs/screenshots/result-pass.png" alt="vinezip result screen: PASS with the reasons it passed, where the encrypted backup was saved, and a What to do now list" width="49%">
@@ -157,8 +160,14 @@ python -m unittest discover -s tests          # Mac: .venv/bin/python -m unittes
 End-to-end tests use a throwaway age key and synthetic archives. CI runs them on Windows, macOS and Linux.
 
 ## Making a release
-Set the same version in `pyproject.toml` and `src/vinezip/__init__.py`, push, then push a matching tag
+Set the same version in `pyproject.toml` and `src/vinezip/__init__.py`, write its "What's new" in
+`docs/release-notes/vX.Y.Z.md` (a tag without it stops the build), push, then push a matching tag
 (`git tag v0.2.0 && git push origin v0.2.0`). The `release` workflow builds both zips with PyInstaller
 (`packaging/vinezip.spec`), bundles age at a pinned version whose download fingerprint must match, runs a real
 encrypt + verify inside each built app (`--self-test`), and publishes the Release. Running the workflow by hand
 from the Actions tab does the same without publishing (the zips are kept as workflow artifacts for 7 days).
+
+## License
+MIT - see [LICENSE](LICENSE). The desktop download also bundles age (BSD 3-Clause), Qt / PySide6 (LGPL v3) and
+Python (PSF License); details in [packaging/THIRD-PARTY-NOTICES.txt](packaging/THIRD-PARTY-NOTICES.txt).
+Fonts: SIL Open Font License (see `src/vinezip/app/fonts/`).

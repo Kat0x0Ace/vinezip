@@ -19,7 +19,8 @@ datas = [(str(ROOT / "src/vinezip/app/fonts"), "vinezip/app/fonts"),
          (str(AGE_DIR / "LICENSE"), "age"),
          (str(AGE_DIR / "VERSION.txt"), "age"),
          *[(str(LICENSES / name), "licenses") for name in ("LGPL-3.0.txt", "GPL-3.0.txt", "Python-LICENSE.txt")],
-         (str(ROOT / "packaging/THIRD-PARTY-NOTICES.txt"), ".")]
+         (str(ROOT / "packaging/THIRD-PARTY-NOTICES.txt"), "."),
+         (str(ROOT / "LICENSE"), ".")]
 
 # Size: vinezip uses only QtCore/QtGui/QtWidgets, draws with the raster engine (no OpenGL), loads only PNG
 # (built into QtGui), has no translations and never goes online. Everything dropped here is baggage it never
