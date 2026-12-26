@@ -25,7 +25,8 @@ from .runner import RunThread
 from .settings_screen import SettingsScreen
 from . import start_model as sm
 from .start_screen import StartScreen
-from .widgets import Backdrop, BackLink, CountTab, Segmented, clock_icon, gear_icon, label
+from .welcome_screen import BACKUP_JOBS, WelcomeScreen, mode_for_drop
+from .widgets import Backdrop, BackLink, CountTab, Segmented, clock_icon, gear_icon, label, set_prop
 
 MODES = [(sm.BACKUPS, "Backups"), (sm.FILES, "Zip & Unzip")]
 
@@ -115,6 +116,10 @@ class MainWindow(QMainWindow):
             self.stack.addWidget(w)
             if key in self.tabs:
                 self.tabs[key].clicked.connect(lambda _=False, k=key: self.show_tab(k))
+        self.welcome = WelcomeScreen()  # first run only: see show_welcome()
+        self.welcome.job_chosen.connect(self._welcome_job)
+        self.welcome.dropped.connect(self._welcome_drop)
+        self.stack.addWidget(self.welcome)
         self.run_screen = RunScreen()
         self.result_screen = ResultScreen()
         self.stack.addWidget(self.run_screen)
@@ -154,8 +159,40 @@ class MainWindow(QMainWindow):
         QShortcut(QKeySequence(Qt.Key.Key_Escape), self, escape)
         QShortcut(QKeySequence("Ctrl+H"), self, history_)
 
+    # ----- first run -----
+
+    def show_welcome(self) -> None:
+        """The first-run "What do you want to do?" screen: the switch shows no mode yet and is outlined."""
+        self.mode_switch.clear()
+        set_prop(self.mode_switch, "attention", True)
+        self.stack.setCurrentWidget(self.welcome)
+
+    def _leave_welcome(self) -> None:
+        """Any way out of the first-run screen ends it for good."""
+        if self.stack.currentWidget() is not self.welcome:
+            return
+        set_prop(self.mode_switch, "attention", False)
+        self.mode_switch.buttons[self.start.state.mode].setChecked(True)
+        if self.settings.welcome != "done":
+            self.settings.welcome = "done"
+            fresh = load_settings()  # on top of what's on disk, so nothing else is overwritten
+            fresh.welcome = "done"
+            try:
+                save_settings(fresh)
+            except OSError:
+                pass  # it just shows once more next time
+
+    def _welcome_job(self, job: str) -> None:
+        self.set_mode("backups" if job in BACKUP_JOBS else "files")
+        QTimer.singleShot(0, lambda: self.start.browse_for(job))  # the Start screen is drawn before the picker opens
+
+    def _welcome_drop(self, path: Path) -> None:
+        self.set_mode(mode_for_drop(path))
+        self.start.pick_path(path)
+
     def set_mode(self, mode: str) -> None:
         """The Backups | Zip & Unzip switch (or "Switch to Backups" on the Start screen). Remembered for next time."""
+        self._leave_welcome()
         self.mode_switch.buttons[mode].setChecked(True)
         self.start.set_mode(mode)
         if self.stack.currentWidget() is not self.start:
@@ -179,6 +216,7 @@ class MainWindow(QMainWindow):
         self.show_tab(self._before_settings if self.stack.currentWidget() is self.settings_screen else "start")
 
     def show_tab(self, key: str) -> None:
+        self._leave_welcome()
         if key != "settings":
             self._before_settings = key  # where Settings' "← Back" returns to
         for k, b in self.tabs.items():

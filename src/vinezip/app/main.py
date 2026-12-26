@@ -60,7 +60,9 @@ def main() -> int:
     right_click.apply(window.settings.right_click == "on")  # a problem shows in Settings > Right-click menu
     window.show()
     if path := opened_with(sys.argv):
-        window.open_path(path)
+        window.open_path(path)  # a file is already picked: no first-run screen
+    elif window.settings.welcome == "show":
+        window.show_welcome()
     return app.exec()
 
 

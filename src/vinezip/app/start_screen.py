@@ -245,6 +245,24 @@ class StartScreen(QWidget):
         if path:
             self.pick_path(Path(path))
 
+    def browse_for(self, job: str) -> None:
+        """A first-run job: the matching picker, then that job chosen for what was picked (if it fits it)."""
+        if job == "zip":
+            self._browse_folder()
+            return
+        if job == "unzip":
+            self._browse_file()
+            return
+        title, types, action = {
+            "check": ("Choose an .age backup to check", "Backups (*.age)", sm.VERIFY),
+            "extract": ("Choose an .age backup to extract", "Backups (*.age)", sm.RESTORE),
+            "encrypt": ("Choose a zip to encrypt", f"Archives ({ARCHIVE_TYPES})", sm.ENCRYPT),
+        }[job]
+        path, _ = QFileDialog.getOpenFileName(self, title, str(self._start_dir()), f"{types};;All files (*)")
+        if path:
+            self.pick_path(Path(path))
+            self.choose(action)
+
     def _start_dir(self) -> Path:
         downloads = Path.home() / "Downloads"
         return downloads if downloads.is_dir() else Path.home()

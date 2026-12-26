@@ -29,6 +29,7 @@ CHOICES = {
     "last_mode": ("backups", "files"),
     "right_click": ("on", "off"),
     "delete_key": ("never", "offer"),
+    "welcome": ("show", "done"),
 }
 LOG_DAYS = {"forever": None, "365": 365, "90": 90, "30": 30, "none": 0}
 EXPLAIN = {
@@ -42,6 +43,8 @@ EXPLAIN = {
                    "warn when it's missing (a .sha256 that is there is always checked)",
     "start_mode": "desktop app opens in: last = the mode you used last, backups, or files = Zip & Unzip",
     "last_mode": "desktop app: the mode used last (set by the app)",
+    "welcome": "desktop app: show = the first-run \"What do you want to do?\" screen next time it opens "
+               "(set to done by the app)",
     "right_click": "Windows: \"Zip with vinezip\" / \"Unzip with vinezip\" in Explorer's right-click menu, on or off "
                    "(applied the next time the desktop app opens)",
     "delete_key": "the key file: never = only deleted when you pick it on its own, offer = I keep another copy, "
@@ -70,6 +73,7 @@ class Settings:
     last_mode: str = "backups"
     right_click: str = "on"
     delete_key: str = "never"
+    welcome: str = "show"  # the first-run screen; hidden from the Settings screen
     warnings: list[str] = field(default_factory=list, compare=False, repr=False)
 
     def to_dict(self) -> dict:

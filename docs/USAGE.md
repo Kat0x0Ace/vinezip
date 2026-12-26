@@ -133,6 +133,7 @@ Exit codes: `0` pass, `1` fail, `2` couldn't start (setup problem).
 | `theme` | `system`, `light`, `dark` (desktop app) | `system` |
 | `fingerprint` (or `checksum`) | `optional` (a `.sha256` next to the backup is checked when it's there; no warning when it isn't), `warn` (a backup without its `.sha256` gets PASS WITH WARNINGS - for backups that always come with one) | `optional` |
 | `start_mode` | `last` (the mode you used last), `backups`, `files` (Zip & Unzip) - the desktop app's mode when it opens | `last` |
+| `welcome` | `show` (the first-run "What do you want to do?" screen, once), `done` - the app sets it; `welcome=show` brings the screen back | `show` |
 | `right_click` | `on`, `off` - "Zip with vinezip" / "Unzip with vinezip" in Explorer's right-click menu (Windows; applied the next time the desktop app opens) | `on` |
 
 Settings never contain secrets - only the key *folder* is stored. Invalid values are ignored with a warning, and

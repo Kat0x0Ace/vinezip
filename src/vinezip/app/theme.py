@@ -251,6 +251,18 @@ QPushButton[kind="link"] {{ background: transparent; border: 0; padding: 0; colo
 #SegButton:hover {{ color: {c['ink']}; }}
 #SegButton:checked {{ background: {c['vine']}; color: {c['vine_ink']}; font-weight: 700; }}
 #SegButton:focus {{ border: 2px solid {c['ink']}; }}
+#Seg[attention="true"] {{ border: 2px solid {c['vine']}; }}
+#Callout {{ background: {tint('vine', 0.08)}; border: 1px solid {mix(c['vine'], c['surface'], 0.45)}; border-radius: 14px;
+            padding: 5px 12px; font-size: 13px; }}
+#JobGroup {{ background: {c['bg2']}; border: 1px solid {c['line']}; border-radius: 14px; }}
+#JobGroup QLabel {{ background: transparent; }}
+#JobGroupTitle {{ font-family: "{DISPLAY}"; font-weight: 700; font-size: 15px; }}
+#Job {{ background: {c['surface']}; border: 1px solid {c['line']}; border-radius: 12px; text-align: left; }}
+#Job:hover {{ border-color: {c['vine']}; }}
+#Job:focus {{ border: 2px solid {c['vine']}; }}
+#JobTitle {{ font-family: "{DISPLAY}"; font-weight: 700; font-size: 16px; background: transparent; }}
+#JobBody {{ color: {c['mute']}; font-size: 13px; background: transparent; }}
+#JobGo {{ color: {c['vine']}; font-weight: 800; font-size: 20px; background: transparent; }}
 #Help {{ color: {c['mute']}; font-size: 13px; background: transparent; }}
 #Help[tone="warn"] {{ color: {c['warn']}; }}
 #LastVerified {{ border: 1px solid {c['line']}; border-radius: 14px; background: {c['surface2']}; }}

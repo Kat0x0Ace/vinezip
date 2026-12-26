@@ -595,6 +595,13 @@ class Segmented(QFrame):
             self.buttons[val] = b
             h.addWidget(b, 1)
 
+    def clear(self) -> None:
+        """No choice shown at all (the first-run screen, before a mode is picked)."""
+        self._group.setExclusive(False)
+        for b in self.buttons.values():
+            b.setChecked(False)
+        self._group.setExclusive(True)
+
     def showEvent(self, e) -> None:
         """The chosen button's text turns bold, which is wider: reserve that width so it's never clipped."""
         super().showEvent(e)
