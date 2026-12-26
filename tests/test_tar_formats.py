@@ -111,7 +111,7 @@ class InTheApp(AgeTestCase, unittest.TestCase):
 
     def test_names_and_icons(self):
         from vinezip.app import start_model as sm
-        from vinezip.app.start_screen import FORMAT_LABELS
+        from vinezip.app.start_rows import FORMAT_LABELS
         self.assertEqual(sm._age_inner_format("b.tar.xz.age"), "tar.xz")
         self.assertEqual(sm._age_inner_format("b.tbz2.age"), "tar.bz2")
         self.assertEqual(sm._age_inner_format("b.tar.age"), "tar")

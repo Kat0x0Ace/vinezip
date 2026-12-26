@@ -4,27 +4,25 @@ All decisions come from start_model; this file only draws them and turns clicks 
 from __future__ import annotations
 
 import html
-import os
 
 from dataclasses import replace
 from pathlib import Path
 
 from PySide6.QtCore import QFileSystemWatcher, QObject, QRunnable, Qt, QThreadPool, Signal
-from PySide6.QtWidgets import (QApplication, QFileDialog, QFrame, QGridLayout, QHBoxLayout, QScrollArea, QVBoxLayout,
+from PySide6.QtWidgets import (QApplication, QFileDialog, QGridLayout, QHBoxLayout, QScrollArea, QVBoxLayout,
                                QWidget)
 
-from .. import virus_scan
 from ..settings import Settings
 from ..settings import load as load_settings
 from ..settings import save as save_settings
-from . import a11y, fingerprint
+from . import a11y
 from . import start_model as sm
+from . import start_rows as rows
 from . import theme as th
 from .hint import FingerprintHint
 from .inside_card import InsideCard
 from .start_parts import AgeNote, BackupsEmpty, FilesEmpty, QuickLink, StepHeading, SwapLine
-from .widgets import (ActionCard, FileIcon, FlowRow, GlyphIcon, MoreBelow, Row, Tag, button, clear_layout, label,
-                      section_label)
+from .widgets import ActionCard, MoreBelow, button, clear_layout, label, section_label
 
 ACTION_TITLE = {sm.VERIFY: "Check", sm.RESTORE: "Restore"}
 QUICK_TEXT = ("Quick check", "Reads every file inside without unpacking it. Nothing is kept.")
@@ -36,7 +34,6 @@ HEADLINE = {
 }
 
 
-FORMAT_LABELS = {"zip": "ZIP", "tar.gz": "TGZ", "tar.xz": "TXZ", "tar.bz2": "TBZ", "tar": "TAR"}  # the file icon
 ARCHIVE_TYPES = "*.zip *.tar.gz *.tgz *.tar.xz *.txz *.tar.bz2 *.tbz2 *.tbz *.tar"  # file-picker filter
 
 
@@ -444,7 +441,7 @@ class StartScreen(QWidget):
         self.quick_link.set_quick(s.action == sm.VERIFY and s.quick)
         plan = sm.plan(s)
         self.plan_section.setVisible(usable and not files and bool(plan))  # a zip's plan sits in its own step
-        self.plan_text.setText("\n".join(f"{i}.  {line}" for i, line in enumerate(plan, 1)))
+        self.plan_text.setText(rows.numbered(plan))
         self.folder_section.setVisible(usable and s.action in (sm.RESTORE, sm.ZIP))
         self._render_folder()
         self.key_section.setVisible(usable and not files and sm.needs_key(s))
@@ -464,77 +461,43 @@ class StartScreen(QWidget):
     def _render_file(self) -> None:
         clear_layout(self.file_slot)
         self.fingerprint_hint: FingerprintHint | None = None
-        p = self.state.picked
-        files = self.state.mode == sm.FILES
+        self.inside_card: InsideCard | None = None
+        s, p = self.state, self.state.picked
+        files = s.mode == sm.FILES
         if not p:
             return  # the empty screens are their own sections (two tiles and a link to the other mode)
-        problem = sm.file_problem(p, self.state.action, self.state.mode)
-        ext = {"age": "AGE", "folder": "DIR"}.get(p.kind) or FORMAT_LABELS.get(p.fmt or "", "?")
+        problem = sm.file_problem(p, s.action, s.mode)
         hop = files and p.kind == "age"  # not an error: it belongs in Backups, and the big button goes there
-        row = Row(FileIcon(ext, accent=p.kind == "age"), bad=bool(problem) and not hop)
-        name_line = QHBoxLayout()
-        name_line.setSpacing(8)
-        name = label(("📁 " if p.kind == "folder" else "") + p.name, "FileName", path=True)
-        name_line.addWidget(name)
-        if p.kind == "unknown":  # the type pill sits right after the name
-            name_line.addWidget(Tag("unknown type"), 0, Qt.AlignmentFlag.AlignVCenter)
-        name_line.addStretch(1)
-        row.meta.addLayout(name_line)
-        details = [p.where]
-        if p.kind == "folder":
-            details.append("counting files…" if p.files is None else f"{p.files:,} files")
-        if p.size is not None:
-            details.append(sm.fmt_bytes(p.size))
-        row.meta.addWidget(label(" · ".join(details), "Mute", wrap=True))
-        if not problem:
-            row.meta.addSpacing(2)
-            tags = ([Tag("folder" if p.kind == "folder" else p.fmt or "archive")] if files else
-                    self._tags(p, extracting=self.state.action == sm.RESTORE,
-                               fingerprint_off=self.settings.fingerprint_off))
-            row.meta.addWidget(FlowRow(tags))
-        elif hop:
-            row.meta.addSpacing(2)
-            row.meta.addWidget(FlowRow([Tag(f"encrypted · {p.fmt}" if p.fmt else "encrypted", "lock")]))
-        else:
-            row.meta.addSpacing(8)
-            row.meta.addWidget(label(problem.title, "ProblemTitle", wrap=True))
-            row.meta.addWidget(label(problem.body, None, wrap=True))
-        change = files or not problem  # Change… opens the picker again; ← Back (a file vinezip can't use) clears
-        back = button("Change…" if change else "← Back")
-        back.setAccessibleName("Choose a different file" if files else
-                               "Choose a different backup" if change else "Back to choose another backup")
-        back.clicked.connect(self._change if change else self.clear)
-        row.add_button(back)
+        tags = rows.file_tags(p, files, extracting=s.action == sm.RESTORE,
+                              fingerprint_off=self.settings.fingerprint_off)
+        row, back = rows.file_row(p, problem, hop, files, tags)
+        back.clicked.connect(self._change if files or not problem else self.clear)
         self.file_slot.addWidget(row)
-        if hop:  # a calm explanation, not an error; the big button says "Switch to Backups"
-            card = QFrame()
-            card.setObjectName("InfoCard")
-            cv = QVBoxLayout(card)
-            cv.setContentsMargins(16, 12, 16, 14)
-            cv.setSpacing(4)
-            cv.addWidget(label(problem.title, "Strong", wrap=True))
-            cv.addWidget(label(problem.body, None, wrap=True))
-            self.belongs_in_backups = card
-            self.file_slot.addSpacing(12)
-            self.file_slot.addWidget(card)
+        if hop:
+            self.belongs_in_backups = rows.belongs_card(problem)
+            self._add(self.file_slot, self.belongs_in_backups, 12)
         if not files and not problem and p.kind == "plain":  # in Backups a zip gets encrypted: unzipping is a hop
             swap = SwapLine("Only want to unzip it? No key needed.", "Unzip it instead →")
             swap.clicked.connect(lambda: self.mode_requested.emit(sm.FILES))
             self.to_files_from_zip = swap
-            self.file_slot.addSpacing(8)
-            self.file_slot.addWidget(swap)
-        self.inside_card: InsideCard | None = None
+            self._add(self.file_slot, swap, 8)
         if files and not problem and p.kind == "plain":
             card = InsideCard(p.peek, self._inside_open.get(p.path))
             if card.toggle:
                 card.toggled.connect(lambda on, path=p.path: self._inside_open.__setitem__(path, on))
             self.inside_card = card
-            self.file_slot.addSpacing(10)
-            self.file_slot.addWidget(card)
-            return
-        if not problem and not files and self._wants_hint(p):
-            self.file_slot.addSpacing(10)
-            self.file_slot.addWidget(self._fingerprint_hint(p))
+            self._add(self.file_slot, card, 10)
+        elif not problem and not files and self._wants_hint(p):
+            hint = rows.checksum_hint(p)
+            hint.dismissed.connect(lambda: self._hint_dismissed.add(p.path))
+            hint.open_settings.connect(self.open_settings.emit)
+            self.fingerprint_hint = hint
+            self._add(self.file_slot, hint, 10)
+
+    @staticmethod
+    def _add(slot: QVBoxLayout, widget: QWidget, gap: int) -> None:
+        slot.addSpacing(gap)
+        slot.addWidget(widget)
 
     def _change(self) -> None:
         """Change… on the file row: the picker for the same kind of thing (a folder or a file)."""
@@ -551,148 +514,32 @@ class StartScreen(QWidget):
             return False
         return not (p.kind == "plain" and self.state.action == sm.RESTORE)  # extracting a plain zip: optional
 
-    def _fingerprint_hint(self, p: sm.Picked) -> FingerprintHint:
-        sidecar = fingerprint.sidecar_for(p.path)
-        what = "zip" if p.fmt == "zip" and p.kind == "plain" else "backup"
-        hint = FingerprintHint(
-            f"No checksum file (.sha256) next to this {what}.",
-            f"Without it, vinezip proves the {what} restores, but can't prove it's exactly the file that was made. "
-            f"If yours came with a .sha256, save it next to this file as {sidecar.name}.",
-            "vinezip notices it right away and checks it in this run.",
-            dismiss_text="Continue without it")
-        hint.dismissed.connect(lambda: self._hint_dismissed.add(p.path))
-        hint.open_settings.connect(self.open_settings.emit)
-        self.fingerprint_hint = hint
-        return hint
-
-    @staticmethod
-    def _tags(p: sm.Picked, extracting: bool = False, fingerprint_off: bool = False) -> list[Tag]:
-        if p.kind == "folder":
-            return [Tag(f"folder · becomes {p.output.name if p.output else 'an .age file'}"),
-                    Tag("checksum taken while encrypting", "good")]
-        tags = [Tag(f"encrypted · {p.fmt}" if p.fmt else "encrypted", "lock") if p.kind == "age"
-                else Tag(f"not encrypted · {p.fmt}")]
-        if extracting and p.kind == "plain" and p.sidecar == "none":  # optional here: nothing worth saying
-            return tags
-        if p.sidecar == "none" and fingerprint_off:  # optional (the default): a missing one isn't worth a tag
-            return tags
-        tags.append({"found": Tag("checksum file found", "good"),
-                     "unreadable": Tag("checksum file unreadable", "warn")}.get(p.sidecar)
-                    or Tag("no checksum file", "warn"))
-        return tags
-
     def _render_folder(self) -> None:
         clear_layout(self.folder_slot)
         s = self.state
         if s.action == sm.ZIP:
-            self._render_zip_target()
+            row, b = rows.zip_target_row(s)
+            b.clicked.connect(self._browse_zip_target)
+            self.folder_slot.addWidget(row)
+            if plan := sm.plan(s):
+                self._add(self.folder_slot, label("What will happen", "Strong"), 10)
+                self.folder_slot.addWidget(label(rows.numbered(plan), None, wrap=True))
+            self.not_encrypted, self.encrypt_instead = rows.not_encrypted_box()
+            self.encrypt_instead.clicked.connect(lambda: self.mode_requested.emit(sm.BACKUPS))  # folder comes along
+            self._add(self.folder_slot, self.not_encrypted, 10)
             return
-        row = Row(GlyphIcon("folder"), bad=bool(s.restore_problem))
-        shown, note, tree = self._folder_text(s)
-        row.meta.addWidget(label(shown, "FileName", path=True))
-        row.meta.addWidget(label(note, "ProblemTitle" if s.restore_problem else "Mute", wrap=True,
-                                 path=bool(s.restore_problem)))
-        if tree:
-            row.meta.addWidget(label(tree, "Mono", wrap=True))
-        b = button("Choose folder…")
+        row, b = rows.restore_row(s)
         b.clicked.connect(self._browse_restore_folder)
-        row.add_button(b)
         self.folder_slot.addWidget(row)
-        if s.mode == sm.FILES:  # what happens after, so the checks aren't a surprise
-            defender = ", and Windows Defender scans the files" if virus_scan.defender_path() else ""
-            after = label(f"<b>After unzipping:</b> every file is re-read and compared with the archive, then the "
-                          f"Safety check looks for known tricks - disguised programs, fake double extensions, data "
-                          f"hidden in pictures{defender}.", "Mute", wrap=True)
-            after.setTextFormat(Qt.TextFormat.RichText)  # fixed text only, never file names
-            self.after_unzip = after
-            self.folder_slot.addSpacing(8)
-            self.folder_slot.addWidget(after)
-
-    def _render_zip_target(self) -> None:
-        s = self.state
-        row = Row(FileIcon("ZIP"), bad=bool(s.zip_problem))
-        row.meta.addWidget(label(str(s.zip_to) if s.zip_to else "No name chosen", "FileName", path=True))
-        note = s.zip_problem or ("A new file next to the folder. " if s.picked and s.zip_to and
-                                 s.zip_to.parent == s.picked.path.resolve().parent else "A new file. ")
-        if not s.zip_problem:
-            note += "A standard .zip - opens on any computer, no vinezip needed."
-        row.meta.addWidget(label(note, "ProblemTitle" if s.zip_problem else "Mute", wrap=True))
-        b = button("Save somewhere else…")
-        b.clicked.connect(self._browse_zip_target)
-        row.add_button(b)
-        self.folder_slot.addWidget(row)
-        if plan := sm.plan(s):
-            self.folder_slot.addSpacing(10)
-            self.folder_slot.addWidget(label("What will happen", "Strong"))
-            self.folder_slot.addWidget(label("\n".join(f"{i}.  {line}" for i, line in enumerate(plan, 1)), None,
-                                             wrap=True))
-        self.folder_slot.addSpacing(10)
-        notice = QFrame()
-        notice.setObjectName("FixBox")
-        nv = QVBoxLayout(notice)
-        nv.setContentsMargins(14, 10, 14, 10)
-        nv.setSpacing(4)
-        text = label("<b>Not encrypted.</b> Anyone who gets this zip can open it.", None, wrap=True)
-        text.setTextFormat(Qt.TextFormat.RichText)  # fixed text only, never file names
-        nv.addWidget(text)
-        lock = SwapLine("To lock it with your key instead:", "Encrypt it in Backups →")
-        lock.clicked.connect(lambda: self.mode_requested.emit(sm.BACKUPS))  # the folder comes along
-        self.encrypt_instead = lock
-        nv.addWidget(lock)
-        self.not_encrypted = notice
-        self.folder_slot.addWidget(notice)
-
-    @staticmethod
-    def _folder_text(s: sm.StartState) -> tuple[str, str, str]:
-        """(folder shown, what will happen there, a small picture of the new folder or "")."""
-        if s.restore_problem or not s.restore_to:
-            return (str(s.restore_to) if s.restore_to else "No folder chosen",
-                    s.restore_problem or "A new or empty folder: vinezip never extracts on top of other files.", "")
-        to, top = s.restore_to, s.picked.top if s.picked else None
-        parent = to.parent.name or str(to.parent)
-        if s.into_top and top and to.name == top.folder:
-            return (str(to.parent), f"Creates one new folder here: {to.name}. Nothing else in {parent} is touched.",
-                    f"{parent}{os.sep}\n  └ {to.name}{os.sep}   ← new")
-        if s.into_top and top:
-            return (str(to), f'"{top.folder}" already exists in {parent}, so vinezip uses a new folder instead - '
-                             "it never extracts on top of other files.", "")
-        if top and top.items > 1:
-            what = s.picked.fmt or "archive"
-            return (str(to), f"This {what} has {top.items} loose items at the top, so they go into their own new "
-                             f"folder instead of scattering across {parent}.", "")
-        return str(to), "A new or empty folder: vinezip never extracts on top of other files.", ""
+        if s.mode == sm.FILES:
+            self.after_unzip = rows.after_unzip_note()
+            self._add(self.folder_slot, self.after_unzip, 8)
 
     def _render_key(self) -> None:
         clear_layout(self.key_slot)
         s = self.state
         if not sm.needs_key(s):
             return
-        use = ("your public key is worked out from it, then it unlocks the test" if s.action == sm.ENCRYPT
-               else "only handed to age, never read by vinezip")
-        if s.key_found and s.key:
-            how = "chosen by you" if self._key_is_custom else "found automatically"
-            row = Row(GlyphIcon("key", tone="good"), good=True)  # found: the green mirror of the red "not found"
-            name = QHBoxLayout()
-            name.setSpacing(8)
-            name.addWidget(label(s.key.name, "FileName"))
-            ready = Tag("✓ ready", "good")
-            ready.setAccessibleName("Key ready")
-            name.addWidget(ready)
-            name.addStretch(1)
-            row.meta.addLayout(name)
-            row.meta.addWidget(label(f"{s.key.parent.name or s.key.parent} · {how} · {use}", "Mute", wrap=True))
-            b = button("Change…")
-            b.setAccessibleName("Choose a different key file")
-        else:
-            key = s.key or self.settings.key_path()
-            row = Row(GlyphIcon("key"), dashed=True)  # a step still to do, not an error
-            row.meta.addWidget(label("Choose your key file", "Strong"))
-            row.meta.addWidget(label("The age key file you made when you set up encryption. It contains a line "
-                                     "starting AGE-SECRET-KEY-1… Any file name works.", None, wrap=True))
-            row.meta.addWidget(label(f"Not found where vinezip looked: {key.parent.name or key.parent}"
-                                     f"{os.sep}{key.name}. Put it there and it's picked up automatically.",
-                                     "Mute", wrap=True, path=True))
-            b = button("Choose key file…")
+        row, b = rows.key_row(s, s.key or self.settings.key_path(), self._key_is_custom)
         b.clicked.connect(self._browse_key)
-        row.add_button(b)
         self.key_slot.addWidget(row)
