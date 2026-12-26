@@ -312,7 +312,7 @@ class Stepper(QWidget):
 
 
 class ActionCard(QPushButton):
-    """A big checkable choice (Encrypt + check / Check / Extract + check; Full / Quick)."""
+    """A big checkable choice (Check / Restore on the Start screen)."""
 
     def __init__(self, title: str, body: str):
         super().__init__()
@@ -480,10 +480,40 @@ class Row(QFrame):
         self._h.addWidget(b, 0, Qt.AlignmentFlag.AlignTop)
 
 
-class DropZone(QFrame):
-    """Drop a file or folder here, or use the two buttons (a native picker can't choose 'a file or a folder')."""
+class DropTarget(QFrame):
+    """A frame that takes one dropped local file or folder (emits `dropped`) and lights up while one hovers."""
 
     dropped = Signal(Path)
+
+    def __init__(self):
+        super().__init__()
+        self.setObjectName("Drop")
+        self.setAcceptDrops(True)
+
+    def _local_path(self, e) -> Path | None:
+        urls = e.mimeData().urls() if e.mimeData().hasUrls() else []
+        if len(urls) == 1 and urls[0].isLocalFile():
+            return Path(urls[0].toLocalFile())
+        return None
+
+    def dragEnterEvent(self, e) -> None:
+        if self._local_path(e):
+            e.acceptProposedAction()
+            set_prop(self, "over", True)
+
+    def dragLeaveEvent(self, _e) -> None:
+        set_prop(self, "over", False)
+
+    def dropEvent(self, e) -> None:
+        set_prop(self, "over", False)
+        if path := self._local_path(e):
+            e.acceptProposedAction()
+            self.dropped.emit(path)
+
+
+class DropZone(DropTarget):
+    """Drop a file or folder here, or use the two buttons (a native picker can't choose 'a file or a folder')."""
+
     browse_file = Signal()
     browse_folder = Signal()
 
@@ -491,8 +521,6 @@ class DropZone(QFrame):
                  sub_text: str = ".zip, .tar.gz, their .age versions, or any folder", folders: bool = True,
                  buttons: tuple[str, str] = ("Choose file…", "Choose folder…")):
         super().__init__()
-        self.setObjectName("Drop")
-        self.setAcceptDrops(True)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setAccessibleName(big_text)
         v = QVBoxLayout(self)
@@ -524,26 +552,6 @@ class DropZone(QFrame):
         if e.button() == Qt.MouseButton.LeftButton:
             self.browse_file.emit()
 
-    def _local_path(self, e) -> Path | None:
-        urls = e.mimeData().urls() if e.mimeData().hasUrls() else []
-        if len(urls) == 1 and urls[0].isLocalFile():
-            return Path(urls[0].toLocalFile())
-        return None
-
-    def dragEnterEvent(self, e) -> None:
-        if self._local_path(e):
-            e.acceptProposedAction()
-            set_prop(self, "over", True)
-
-    def dragLeaveEvent(self, _e) -> None:
-        set_prop(self, "over", False)
-
-    def dropEvent(self, e) -> None:
-        set_prop(self, "over", False)
-        if path := self._local_path(e):
-            e.acceptProposedAction()
-            self.dropped.emit(path)
-
 
 class Backdrop(QWidget):
     """The window background: base colour plus two soft vine-coloured glows (as in the prototype)."""
@@ -571,7 +579,8 @@ class Segmented(QFrame):
 
     changed = Signal(str)
 
-    def __init__(self, options: list[tuple[str, str]], value: str, accessible_name: str = ""):
+    def __init__(self, options: list[tuple[str, str]], value: str, accessible_name: str = "",
+                 subtitles: dict[str, str] | None = None):
         super().__init__()
         self.setObjectName("Seg")
         from PySide6.QtWidgets import QButtonGroup
@@ -582,18 +591,37 @@ class Segmented(QFrame):
         self._group.setExclusive(True)
         self.buttons: dict[str, QPushButton] = {}
         for i, (val, text) in enumerate(options):
-            b = QPushButton(text.replace("&", "&&"))  # a lone & would underline the next letter as a shortcut
+            sub = (subtitles or {}).get(val)
+            b = QPushButton("" if sub else text.replace("&", "&&"))  # a lone & would underline the next letter
             b.setObjectName("SegButton")
+            if sub:  # two lines: the name, and a small line saying what it's for
+                self._two_lines(b, text, sub)
             b.setCheckable(True)
             b.setChecked(val == value)
             b.setProperty("first", i == 0)
             b.setProperty("last", i == len(options) - 1)
             b.setCursor(Qt.CursorShape.PointingHandCursor)
             b.setAccessibleName(f"{accessible_name}: {text}" if accessible_name else text)
+            if sub:
+                b.setAccessibleDescription(sub)
             b.clicked.connect(lambda _=False, v=val: self.changed.emit(v))
             self._group.addButton(b)
             self.buttons[val] = b
             h.addWidget(b, 1)
+
+    @staticmethod
+    def _two_lines(b: QPushButton, title: str, sub: str) -> None:
+        v = QVBoxLayout(b)
+        v.setContentsMargins(14, 5, 14, 6)
+        v.setSpacing(1)
+        labels = [label(title, "SegTitle"), label(sub, "SegSub")]
+        for w in labels:
+            w.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+            w.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            v.addWidget(w)
+        b.toggled.connect(lambda on: [set_prop(w, "on", on) for w in labels])
+        for w in labels:
+            w.setProperty("on", b.isChecked())
 
     def clear(self) -> None:
         """No choice shown at all (the first-run screen, before a mode is picked)."""
@@ -613,7 +641,10 @@ class Segmented(QFrame):
             regular.setWeight(QFont.Weight.Normal)
             bold.setWeight(QFont.Weight.Bold)
             extra = QFontMetrics(bold).horizontalAdvance(text) - QFontMetrics(regular).horizontalAdvance(text)
-            b.setMinimumWidth(b.sizeHint().width() + max(0, extra))
+            lines = b.layout().sizeHint().width() if b.layout() else 0  # a two-line button: its labels' width
+            b.setMinimumWidth(max(b.sizeHint().width() + max(0, extra), lines))
+            if b.layout():
+                b.setMinimumHeight(b.layout().sizeHint().height())
 
 
 def draw_chevron(p: QPainter, center: QPointF, direction: str, color: QColor, half: float = 4.0,

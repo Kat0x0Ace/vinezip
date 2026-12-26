@@ -29,6 +29,7 @@ from .welcome_screen import BACKUP_JOBS, WelcomeScreen, mode_for_drop
 from .widgets import Backdrop, BackLink, CountTab, Segmented, clock_icon, gear_icon, label, set_prop
 
 MODES = [(sm.BACKUPS, "Backups"), (sm.FILES, "Zip & Unzip")]
+MODE_SUBTITLES = {sm.BACKUPS: "encrypted .age · needs your key", sm.FILES: "everyday zips · no key"}
 
 MIN_W, MIN_H = 720, 640
 DEFAULT_W, DEFAULT_H = 980, 860
@@ -77,7 +78,7 @@ class MainWindow(QMainWindow):
         th_row = QHBoxLayout(tabs)
         th_row.setContentsMargins(0, 0, 0, 0)
         th_row.setSpacing(4)
-        self.mode_switch = Segmented(MODES, settings.opening_mode, "Mode")
+        self.mode_switch = Segmented(MODES, settings.opening_mode, "Mode", MODE_SUBTITLES)
         self.mode_switch.changed.connect(self.set_mode)
         th_row.addWidget(self.mode_switch, 0, Qt.AlignmentFlag.AlignVCenter)
         self.back_button = BackLink()

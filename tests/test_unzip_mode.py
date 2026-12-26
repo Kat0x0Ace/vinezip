@@ -122,14 +122,13 @@ class ModeModel(AgeTestCase, unittest.TestCase):
         sm = self.sm
         s = self.files_state(make_zip(self.root / "photos.zip", PHOTOS))
         b = sm.set_mode(s, sm.BACKUPS, "full")
-        self.assertEqual((b.picked, b.action, b.restore_to), (s.picked, None, None))
+        self.assertEqual((b.picked, b.action, b.restore_to), (s.picked, sm.ENCRYPT, None))  # a zip in Backups
         self.assertEqual(sm.set_mode(b, sm.FILES, "full").action, sm.RESTORE)
 
-    def test_backups_mode_is_unchanged(self):
+    def test_a_zip_in_backups_mode_gets_encrypted(self):
         sm = self.sm
         s = sm.pick(sm.StartState(), sm.inspect(make_zip(self.root / "b.zip", PHOTOS)), "full")
-        self.assertIsNone(s.action)
-        self.assertEqual(sm.suggested(s.picked), sm.ENCRYPT)
+        self.assertEqual(s.action, sm.ENCRYPT)
 
 
 class OpeningModeSetting(AgeTestCase, unittest.TestCase):
@@ -196,7 +195,7 @@ class InTheApp(AgeTestCase, unittest.TestCase):
     def test_drop_buttons_say_their_job_in_zip_mode_only(self):
         from vinezip.app.widgets import DropZone
         names = lambda: [(d.file_btn.text(), d.folder_btn.text()) for d in self.win.start.findChildren(DropZone)]
-        self.assertEqual(names(), [("Choose file…", "Choose folder…")])
+        self.assertEqual(names(), [])  # Backups has its own two tiles instead
         self.win.mode_switch.buttons["files"].click()
         self.assertEqual(names()[-1], ("Unzip a file…", "Zip a folder…"))
 

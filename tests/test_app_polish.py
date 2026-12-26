@@ -98,7 +98,7 @@ class Polish(AgeTestCase, unittest.TestCase):
             w = self.app.focusWidget()
             seen.append(w.text() if hasattr(w, "text") else type(w).__name__)
             QTest.keyClick(w, Qt.Key.Key_Tab)
-        self.assertIn("Choose file…", seen)
+        self.assertIn("Choose .age file…", seen)
         self.assertIn("Choose folder…", seen)
         self.assertNotIn("QScrollArea", seen)
 
@@ -109,7 +109,7 @@ class Polish(AgeTestCase, unittest.TestCase):
         self.win.show_tab("start")
         self.assertEqual(self.win.tabs["history"].accessibleName(), "History, 1 check")
 
-    def test_keyboard_pick_moves_focus_to_the_first_choice_but_a_mouse_pick_does_not(self):
+    def test_keyboard_pick_moves_focus_to_the_big_button_but_a_mouse_pick_does_not(self):
         from PySide6.QtCore import Qt
         from vinezip.app.widgets import ActionCard
         age = self.backup()
@@ -119,17 +119,18 @@ class Polish(AgeTestCase, unittest.TestCase):
         self.win.start.pick_path(age)  # mouse: nothing inside the screen had focus
         self.spin()
         self.assertNotIsInstance(self.app.focusWidget(), ActionCard)
+        self.assertIsNot(self.app.focusWidget(), self.win.start.go)
         self.win.start.clear()
         self.spin()
         from PySide6.QtWidgets import QPushButton
-        choose = next(b for b in self.win.start.findChildren(QPushButton) if b.text() == "Choose file…")
+        choose = next(b for b in self.win.start.findChildren(QPushButton) if b.text() == "Choose .age file…")
         choose.setFocus(Qt.FocusReason.TabFocusReason)
-        self.win.start.pick_path(age)
+        self.win.start.pick_path(age)  # Check is already chosen, so the next stop is the big button
         self.spin()
-        self.assertIsInstance(self.app.focusWidget(), ActionCard)
+        self.assertIs(self.app.focusWidget(), self.win.start.go)
         self.assertTrue(self.app.focusWidget().isEnabled())
 
-    def test_a_found_key_is_shown_in_green_and_a_missing_one_in_red(self):
+    def test_a_found_key_is_shown_in_green_and_a_missing_one_as_a_step_to_do(self):
         from vinezip.app.widgets import Row, Tag
         self.win.start.pick_path(self.backup())
         self.win.start.choose("verify", quick=False)
@@ -140,8 +141,13 @@ class Polish(AgeTestCase, unittest.TestCase):
         self.assertIn("✓ ready", [t.text() for t in key_row().findChildren(Tag)])
         self.key.unlink()
         self.win.start.refresh_key()
-        self.assertEqual(key_row().property("state"), "bad")
+        self.assertNotIn(key_row().property("state"), ("good", "bad"))  # not done yet, but not an error either
         self.assertEqual(key_row().findChildren(Tag), [])
+        from PySide6.QtWidgets import QLabel
+        texts = " ".join(t.text() for t in key_row().findChildren(QLabel))
+        self.assertIn("AGE-SECRET-KEY-1", texts)
+        self.assertIn("Any file name works", texts)
+        self.assertEqual(self.win.start.go.text(), "Choose key file…")
 
     # ----- window size -----
 

@@ -46,7 +46,7 @@ class HistoryModel(unittest.TestCase):
 
     def test_stored_actions_show_with_the_words_the_app_uses(self):
         old = [rec(1), {**rec(2), "action": "encrypt"}, {**rec(3), "action": "restore"}, {**rec(4), "action": "zip"}]
-        self.assertEqual([r.action for r in hm.rows(old)], ["zip", "extract + check", "encrypt + check", "check"])  # newest first
+        self.assertEqual([r.action for r in hm.rows(old)], ["zip", "restore + check", "encrypt + check", "check"])  # newest first
 
 
 class UpdateLink(unittest.TestCase):

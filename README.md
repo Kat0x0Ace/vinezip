@@ -18,7 +18,7 @@ everything, then remembering to delete the decrypted copy and the key. vinezip r
 - **Encrypt + check** a file or folder, then prove the result restores.
 - **Check** a backup: decrypt into a private temp folder, extract every file, check every checksum (and the
   backup's `.sha256` checksum file if it's there), then delete everything decrypted.
-- **Extract + check** into a folder, checked file by file.
+- **Restore** a backup into a folder, checked file by file.
 - **History**: is the file you just downloaded the exact one you checked?
 
 **Zip & Unzip** (everyday files, no key)
@@ -75,7 +75,7 @@ set `vinezip settings delete_key=offer`.
 |---|---|
 | `vinezip encrypt <file or folder> --key key.txt` | Encrypt, then check it restores |
 | `vinezip verify <backup.age> --key key.txt` | Prove a backup restores (`--quick` checks without extracting) |
-| `vinezip extract <file> --to <folder>` | Extract + check |
+| `vinezip extract <file> --to <folder>` | Restore (or extract) + check |
 | `vinezip zip <folder>` | Zip, then read it back and compare |
 | `vinezip check <backup.age>` | Is this the exact file you checked? |
 

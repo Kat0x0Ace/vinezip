@@ -89,15 +89,17 @@ class AppFeedback(AgeTestCase, unittest.TestCase):
         self.spin(0.3)
         return self.win.result_screen
 
-    def test_ready_pill_draws_its_arrow_like_the_check(self):
-        from vinezip.app.widgets import PillDot
+    def test_done_steps_draw_a_check_instead_of_their_number(self):
+        from vinezip.app.start_parts import StepHeading
         self.win.start.pick_path(self.backup())
         self.win.start.choose("verify", quick=False)
-        dots = self.win.start.findChildren(PillDot)
-        marks = [d.mark for d in dots]
-        self.assertEqual(marks[-1], "arrow")
-        self.assertIn("check", marks)
-        self.assertTrue(all(d.text() == "" for d in dots if d.mark in ("check", "arrow")))
+        heads = [h for h in self.win.start.findChildren(StepHeading) if h.isVisibleTo(self.win.start)]
+        self.assertEqual([h.title.text() for h in heads], ["Your backup", "What to do", "Your key"])
+        self.assertEqual([h.dot.mark for h in heads], ["check"] * 3)
+        self.assertTrue(all(h.dot.text() == "" for h in heads))
+        self.key.unlink()
+        self.win.start.refresh_key()
+        self.assertEqual((heads[-1].dot.mark, heads[-1].dot.text()), ("3", "3"))
 
     def test_tab_underline_has_square_ends_and_sits_above_the_divider(self):
         from vinezip.app import theme as th

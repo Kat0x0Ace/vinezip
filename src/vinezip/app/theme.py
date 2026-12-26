@@ -252,6 +252,9 @@ QPushButton[kind="link"] {{ background: transparent; border: 0; padding: 0; colo
 #SegButton:checked {{ background: {c['vine']}; color: {c['vine_ink']}; font-weight: 700; }}
 #SegButton:focus {{ border: 2px solid {c['ink']}; }}
 #Seg[attention="true"] {{ border: 2px solid {c['vine']}; }}
+#SegTitle {{ font-size: 13px; font-weight: 700; color: {c['ink']}; background: transparent; }}
+#SegSub {{ font-size: 11.5px; color: {c['mute']}; background: transparent; }}
+#SegTitle[on="true"], #SegSub[on="true"] {{ color: {c['vine_ink']}; }}
 #Callout {{ background: {tint('vine', 0.08)}; border: 1px solid {mix(c['vine'], c['surface'], 0.45)}; border-radius: 14px;
             padding: 5px 12px; font-size: 13px; }}
 #JobGroup {{ background: {c['bg2']}; border: 1px solid {c['line']}; border-radius: 14px; }}

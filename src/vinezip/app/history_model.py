@@ -43,7 +43,7 @@ def tone(verdict: str) -> str:
     return {PASS: "pass", WARN: "warn"}.get(verdict, "fail")
 
 
-ACTION_LABEL = {"verify": "check", "encrypt": "encrypt + check", "restore": "extract + check"}  # stored ids stay
+ACTION_LABEL = {"verify": "check", "encrypt": "encrypt + check", "restore": "restore + check"}  # stored ids stay
 
 
 def rows(records: list[dict]) -> list[Row]:

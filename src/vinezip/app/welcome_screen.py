@@ -11,7 +11,7 @@ from PySide6.QtWidgets import QFrame, QHBoxLayout, QPushButton, QScrollArea, QVB
 from .widgets import FileIcon, GlyphIcon, label
 
 BACKUPS_JOBS = (("check", "Check", "Prove a backup restores. Keeps nothing.", "AGE"),
-                ("extract", "Extract", "Put a backup's files back in a folder.", "AGE"),
+                ("extract", "Restore", "Put a backup's files back in a folder.", "AGE"),
                 ("encrypt", "Encrypt", "Lock a zip or folder with your key, then check it.", "key"))
 FILES_JOBS = (("unzip", "Unzip", "See what's inside, unzip, check every file.", "ZIP"),
               ("zip", "Zip", "Zip a folder, then check every file.", "folder"))

@@ -13,7 +13,7 @@ from ..names import TopLevel
 from ..peek import Peek, peek
 from ..zipper import zip_name_for
 
-ENCRYPT, VERIFY, RESTORE = "encrypt", "verify", "restore"  # RESTORE is shown as "Extract + verify"
+ENCRYPT, VERIFY, RESTORE = "encrypt", "verify", "restore"  # shown as Encrypt / Check / Restore
 ZIP = "zip"  # Zip & Unzip mode, a folder picked: zip it into a standard .zip (not one of the Backups cards)
 ACTIONS = (ENCRYPT, VERIFY, RESTORE)
 BACKUPS, FILES = "backups", "files"  # the two modes; FILES is shown as "Zip & Unzip"
@@ -110,26 +110,47 @@ def allowed(action: str, p: Picked | None) -> tuple[bool, str]:
     return False, "Not needed here - Encrypt + check already checks the file it makes"
 
 
-def card_text(action: str, p: Picked | None) -> tuple[str, str]:
-    """(who it's for, what it does) for an action card, spelled out for the file that was picked."""
-    if action == ENCRYPT:
-        if p and p.kind == "folder":
-            return "For this folder:", ("pack and encrypt it in one go with your key, then check every file comes "
-                                        "back identical to your folder.")
-        return "For .zip / .tar.gz:", ("encrypt it into an .age file with your key, then run Check on the result. "
-                                       "Use before uploading.")
+AGE_CARDS = (VERIFY, RESTORE)  # the two choices for an .age; anything else in Backups has one job: Encrypt
+
+
+def card_text(action: str, p: Picked | None = None) -> tuple[str, str]:
+    """(one-line promise, what it does) for the Check / Restore cards shown for an .age file."""
     if action == VERIFY:
-        return "For .age files:", ("decrypt and unpack into a private temp folder, check every file, then delete "
-                                   "it all. Nothing is kept.")
-    if p and p.kind == "plain":
-        return f"For this {p.fmt or 'archive'}:", ("unpack it into a folder you choose - no key needed, nothing to "
-                                                    "decrypt. Then every file is re-read from disk and checked "
-                                                    "against the archive.")
-    if p and p.kind == "age":
-        return "For this .age file:", ("decrypt it with your key, unpack it into a folder you choose, then re-read "
-                                       "every file from disk and check it against the backup.")
-    return "For .age, .zip or .tar.gz:", ("unpack into a folder you choose, then check every file. An .age backup "
-                                          "is decrypted with your key first.")
+        return ("Proves the backup restores. Keeps nothing.",
+                "Unlocks it into a private temp folder, checks every file, then deletes it all.")
+    return ("Puts your files back in a folder you choose.",
+            "Checks every file as it goes. Your files stay there.")
+
+
+def summary(state: StartState) -> str:
+    """One sentence beside the big button: what pressing it will do. Empty when there's nothing to run yet."""
+    s, p = state, state.picked
+    if not p or not s.action or s.mode == FILES:
+        return ""
+    if s.action == VERIFY:
+        return ("Reads every file inside without unpacking it. Nothing is kept." if s.quick
+                else "Unlocks into a private temp folder, checks every file, deletes it all.")
+    if s.action == RESTORE and s.restore_to:
+        where = s.restore_to.parent.name if s.into_top else s.restore_to.name
+        return f"Restores into {where} and checks every file. Nothing is overwritten."
+    if s.action == ENCRYPT and p.output:
+        return f"Makes {p.output.name}, then checks it restores."
+    return ""
+
+
+def plan(state: StartState) -> list[str]:
+    """Encrypt in Backups: what pressing the button will do, step by step (the "What will happen" list)."""
+    p = state.picked
+    if state.mode == FILES or state.action != ENCRYPT or not p or not p.output:
+        return []
+    if p.kind == "folder":
+        return [f"Packs {p.name} and encrypts it into {p.output.name} with your key.",
+                "Unlocks the new copy in a private temp folder and checks every file comes back identical to "
+                "your folder.",
+                "Deletes the temp files. Your folder isn't changed."]
+    return [f"Encrypts {p.name} into {p.output.name} with your key.",
+            "Unlocks the new copy in a private temp folder and checks every file inside.",
+            f"Deletes the temp files. {p.name} isn't changed unless you choose to delete it afterwards."]
 
 
 def _unused(base: Path, taken) -> Path:
@@ -195,7 +216,7 @@ def file_problem(p: Picked | None, action: str | None, mode: str = BACKUPS) -> F
 class StartState:
     picked: Picked | None = None
     action: str | None = None
-    quick: bool | None = None          # verify only; None = "ask each time" and not chosen yet
+    quick: bool = False                # Check only: read every file in place instead of a full test-restore
     restore_to: Path | None = None
     restore_problem: str | None = None  # e.g. the folder isn't empty
     into_top: bool = False             # restore_to is a new folder for the archive's one top folder (see api)
@@ -211,11 +232,16 @@ class StartState:
 
 
 def pick(state: StartState, p: Picked | None, default_check: str) -> StartState:
-    """A new file or folder: nothing is auto-selected (the person chooses; we only mark a suggestion)."""
-    quick = None if default_check == "ask" else default_check == "quick"
-    state = replace(state, picked=p, action=None, quick=quick, restore_to=None, restore_problem=None,
-                    into_top=False, zip_to=None, zip_problem=None)
-    if state.mode == FILES and p and p.kind == "plain":  # one job in this mode for an archive: unzipping it
+    """A new file or folder, with its most likely job already chosen: Check for an .age (keeps nothing), Encrypt
+    for a zip or folder in Backups (its only job there). The Check setting "ask" means a full check here, with
+    the Quick check link one click away."""
+    state = replace(state, picked=p, action=None, quick=default_check == "quick", restore_to=None,
+                    restore_problem=None, into_top=False, zip_to=None, zip_problem=None)
+    if state.mode == BACKUPS and p and p.kind == "age":
+        state = replace(state, action=VERIFY)
+    elif state.mode == BACKUPS and p and p.kind in ("plain", "folder"):
+        state = replace(state, action=ENCRYPT)
+    elif state.mode == FILES and p and p.kind == "plain":  # one job in this mode for an archive: unzipping it
         state = choose_action(state, RESTORE)
     elif state.mode == FILES and p and p.kind == "folder":  # ...and for a folder: zipping it
         state = replace(state, action=ZIP, zip_to=zip_name_for(p.path))
@@ -278,8 +304,8 @@ def action_label(state: StartState) -> str:
     if state.action == ENCRYPT:
         return "Encrypt folder + check" if state.picked and state.picked.kind == "folder" else "Encrypt + check"
     if state.action == VERIFY:
-        return "Quick check" if state.quick else "Check"
-    return "Extract + check"
+        return "Quick check" if state.quick else "Check backup"
+    return "Restore backup" if state.picked and state.picked.kind == "age" else "Unzip + check"
 
 
 def go_button(state: StartState) -> tuple[str, bool]:
@@ -300,35 +326,42 @@ def go_button(state: StartState) -> tuple[str, bool]:
         return "Choose what to do", False
     if file_problem(state.picked, state.action):
         return "Already encrypted", False
-    if state.action == VERIFY and state.quick is None:
-        return "Choose how thorough", False
     if state.action == RESTORE and not state.restore_to:
         return "Choose a folder", False
     if needs_key(state) and not state.key_found:
-        return "Add your key file to continue", False
+        return "Choose key file…", True  # the button does the missing step (see go_adds_key)
     return action_label(state), True
 
 
-PILLS = ("Backup", "What to do", "Key")
+def go_adds_key(state: StartState) -> bool:
+    """The big button opens the key picker instead of running: everything else is ready, only the key is missing."""
+    return (state.mode == BACKUPS and state.usable and bool(state.action) and needs_key(state)
+            and not state.key_found and not file_problem(state.picked, state.action)
+            and not (state.action == RESTORE and not state.restore_to))
+
+
+def steps(state: StartState) -> list[tuple[str, str]]:
+    """The numbered steps on a Backups screen with something picked: [(title, "done" / "now" / "todo")]."""
+    if state.mode == FILES or not state.picked:
+        return []
+    ok = state.usable and not file_problem(state.picked, state.action)
+    key = ("Your key", "done" if state.key_found else "now") if needs_key(state) else None
+    if state.picked.kind in ("age", "unknown"):
+        chosen = bool(state.action) and not (state.action == RESTORE and not state.restore_to)
+        out = [("Your backup", "done" if ok else "now"), ("What to do", "done" if ok and chosen else "todo")]
+    else:
+        out = [("What to encrypt", "done" if ok else "now"), ("What will happen", "done" if ok else "todo")]
+    if key:
+        out.append(key if ok else ("Your key", "todo"))
+    return out
 
 
 def stepper(state: StartState) -> list[tuple[str, str]]:
-    """[(label, "done" / "cur" / "todo")] for the progress pills, ending in Start -> Ready.
-    Extracting an unencrypted archive needs no key, so its third step is the folder instead."""
-    if state.mode == FILES:
-        ok = state.usable and not file_problem(state.picked, state.action, FILES)
-        if state.action == ZIP:
-            return _pills(("Folder", "Where"), [ok, ok and bool(state.zip_to)])
-        return _pills(("File", "Where"), [ok, ok and bool(state.restore_to)])
-    keyless = not needs_key(state)
-    done = [
-        state.usable and not file_problem(state.picked, state.action),
-        state.usable and bool(state.action)
-        and not (state.action == RESTORE and not state.restore_to and not keyless)
-        and not (state.action == VERIFY and state.quick is None),
-        state.usable and (bool(state.restore_to) if keyless else state.key_found),
-    ]
-    return _pills(("Backup", "What to do", "Folder") if keyless else PILLS, done)
+    """Zip & Unzip only (Backups uses numbered steps): [(label, "done" / "cur" / "todo")] pills ending in Ready."""
+    ok = state.usable and not file_problem(state.picked, state.action, FILES)
+    if state.action == ZIP:
+        return _pills(("Folder", "Where"), [ok, ok and bool(state.zip_to)])
+    return _pills(("File", "Where"), [ok, ok and bool(state.restore_to)])
 
 
 def _pills(names, done: list[bool]) -> list[tuple[str, str]]:

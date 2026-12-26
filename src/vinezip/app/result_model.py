@@ -137,7 +137,7 @@ def build(res: RunResult) -> ResultView:
     if res.action == "zip":
         message = "Every file comes back out of the zip identical to your folder."
     elif restore:
-        message = "Every file extracted and checked."
+        message = "Every file extracted and checked." if res.action == "extract" else "Every file restored and checked."
     elif verdict == PASS:
         message = ("Every file comes back identical to your folder. Safe to upload." if folder
                    else "Every file checked. Safe to upload." if quick
@@ -248,7 +248,7 @@ def _reasons(res: RunResult) -> list[Reason]:
         if e.in_place:
             text = f"{files} {were} checked inside the backup, contents and all - nothing was extracted"
         elif res.action in ("restore", "extract"):
-            text = f"{files}{size} {were} extracted and checked against the {'archive' if plain else 'backup'}"
+            text = f"{files}{size} {were} {'extracted' if plain else 'restored'} and checked against the {'archive' if plain else 'backup'}"
         elif folder:
             text = f"{files}{size} came back from the encrypted backup identical to your folder"
         else:

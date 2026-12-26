@@ -50,8 +50,10 @@ python -m vinezip.app
 The switch at the top picks the mode: **Backups** (encrypted backups, needs your key) or **Zip & Unzip** (everyday
 files, no key). Settings → "Open vinezip in" chooses which one it starts in.
 
-**Backups.** Drop or choose a backup or folder, pick what to do (Encrypt + check, Check, or Extract + check - each card says
-exactly what it does for the file you picked), and the run shows each step live with a Cancel button
+**Backups.** Drop or choose an `.age` backup, a zip or a folder, then follow the numbered steps. An `.age` offers
+**Check** (proves it restores, keeps nothing - with a "Quick check" link that reads every file without unpacking)
+or **Restore** (puts the files in a folder you choose). A zip or folder gets **Encrypt + check**, with the plan
+spelled out. The last step is your key; if it's missing, the big button picks it. The run shows each step live with a Cancel button
 (closing the window mid-run also cancels and cleans up first). The result screen shows the verdict, what to do
 next, and a clean-up offer that follows the `after_pass` setting. **History** shows every check and can tell you
 whether a downloaded backup is exactly the file you checked. **Settings** is the same `settings.json` the command
@@ -126,7 +128,7 @@ Exit codes: `0` pass, `1` fail, `2` couldn't start (setup problem).
 |---|---|---|
 | `log` | `forever`, `365`, `90`, `30` (days), `none` (don't keep a log - also deletes the existing one) | `forever` |
 | `after_pass` | `ask`, `always` (delete the checked plaintext without asking), `never` | `ask` |
-| `check` | `full`, `quick`, `ask` (asks in a terminal; runs full when nobody can answer) | `full` |
+| `check` | `full`, `quick`, `ask` (asks in a terminal; runs full when nobody can answer; the app starts on full with the Quick check link) | `full` |
 | `key_file` | your age key file, any name - only its location is saved (empty = `key.txt` in `key_dir`) | empty |
 | `key_dir` | a folder: where to look for `key.txt` when no `key_file` is set | your Downloads folder |
 | `delete_key` | `never` (the key is listed, but only deleted when you pick it on its own), `offer` (you keep another copy: the key goes with the rest, including `always` / `--delete-after`) | `never` |

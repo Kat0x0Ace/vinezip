@@ -169,7 +169,7 @@ def run_title(s: sm.StartState) -> str:
     if s.action == sm.ZIP:
         return "Zipping and checking…"
     if s.action == sm.RESTORE:
-        return "Extracting your files…"
+        return "Restoring your files…" if s.picked and s.picked.kind == "age" else "Extracting your files…"
     if s.action == sm.VERIFY and s.quick:
         return "Checking every file…"
     if s.action == sm.VERIFY:

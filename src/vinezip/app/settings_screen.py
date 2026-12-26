@@ -51,8 +51,8 @@ AFTER_HELP = {
 CHECK_HELP = {
     "full": "Recommended. Also catches Windows filename problems like long paths and case collisions.",
     "quick": "Faster and nothing is extracted, but do a full test-restore at least monthly.",
-    "ask": "vinezip asks every time you open an .age file. A full test-restore at least monthly is still "
-           "recommended.",
+    "ask": "The app starts with a full test-restore, with Quick check one click away; on the command line, "
+           "vinezip asks each time. A full test-restore at least monthly is still recommended.",
 }
 
 

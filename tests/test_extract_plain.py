@@ -130,14 +130,14 @@ class ExtractInTheApp(AgeTestCase, unittest.TestCase):
         src = make_tar_gz(self.root / "b.tar.gz", ENTRIES)
         self.win.show()
         self.spin()
-        self.win.start.pick_path(src)
-        self.win.start.choose(sm.RESTORE)
+        self.win.start.pick_path(src)  # Backups offers to encrypt it; unzipping is one click away
+        self.assertEqual(self.win.start.state.action, sm.ENCRYPT)
+        self.win.start.to_files_from_zip.link.click()
         self.spin()
-        card = self.win.start.action_cards[sm.RESTORE]
-        self.assertTrue(card.isEnabled())
-        self.assertIn("For this tar.gz:", card.body.text())
+        self.assertEqual(self.win.start.state.mode, sm.FILES)
+        self.assertEqual(self.win.start.state.action, sm.RESTORE)
         self.assertTrue(self.win.start.go.isEnabled(), self.win.start.go.text())
-        self.assertEqual(self.win.start.go.text(), "Extract + check")
+        self.assertEqual(self.win.start.go.text(), "Unzip + check")
         self.win._start_requested(self.win.start.state)
         deadline = time.monotonic() + 30
         while self.win.stack.currentWidget() is not self.win.result_screen and time.monotonic() < deadline:
