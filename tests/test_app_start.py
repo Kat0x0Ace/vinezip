@@ -98,7 +98,7 @@ class Rules(Fixture):
         s = sm.choose_action(self.state(self.age), sm.RESTORE)
         self.assertEqual(s.restore_to, self.root / "backup")  # backup.tar.gz.age -> backup, next to it
         self.assertEqual(sm.go_button(s), ("Restore backup", True))
-        self.assertIn("Restores into backup", sm.summary(s))
+        self.assertIn(f"Restores into {self.root.name}{os.sep}backup and checks", sm.summary(s))
         (self.root / "backup").mkdir()
         (self.root / "backup" / "x").write_text("taken")
         self.assertEqual(sm.choose_action(self.state(self.age), sm.RESTORE).restore_to, self.root / "backup (2)")

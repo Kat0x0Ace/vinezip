@@ -276,41 +276,6 @@ class PillDot(QLabel):
         p.end()
 
 
-class Stepper(QWidget):
-    """The progress pills: Backup / What to do / Key / Ready."""
-
-    def __init__(self):
-        super().__init__()
-        self._row = QHBoxLayout(self)
-        self._row.setContentsMargins(0, 0, 0, 0)
-        self._row.setSpacing(6)
-        self.setAccessibleName("Progress")
-
-    def set_pills(self, pills: list[tuple[str, str]]) -> None:
-        clear_layout(self._row)
-        for i, (text, state) in enumerate(pills):
-            pill = QFrame()
-            pill.setObjectName("Pill")
-            pill.setProperty("state", state)
-            h = QHBoxLayout(pill)
-            h.setContentsMargins(5, 5, 11, 5)
-            h.setSpacing(7)
-            last = i == len(pills) - 1
-            dot = PillDot("arrow" if last else "check" if state == "done" else str(i + 1))
-            dot.setObjectName("PillDot")
-            dot.setProperty("state", state)
-            dot.setFixedSize(22, 22)
-            dot.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            txt = QLabel(text)
-            txt.setObjectName("PillText")
-            txt.setProperty("state", state)
-            h.addWidget(dot)
-            h.addWidget(txt)
-            pill.setAccessibleName(f"{text}: {'done' if state == 'done' else 'current step' if state in ('cur', 'ready') else 'to do'}")
-            self._row.addWidget(pill)
-        self._row.addStretch(1)
-
-
 class ActionCard(QPushButton):
     """A big checkable choice (Check / Restore on the Start screen)."""
 
@@ -509,48 +474,6 @@ class DropTarget(QFrame):
         if path := self._local_path(e):
             e.acceptProposedAction()
             self.dropped.emit(path)
-
-
-class DropZone(DropTarget):
-    """Drop a file or folder here, or use the two buttons (a native picker can't choose 'a file or a folder')."""
-
-    browse_file = Signal()
-    browse_folder = Signal()
-
-    def __init__(self, logo: QWidget, big_text: str = "Drop a backup or a folder here",
-                 sub_text: str = ".zip, .tar.gz, their .age versions, or any folder", folders: bool = True,
-                 buttons: tuple[str, str] = ("Choose file…", "Choose folder…")):
-        super().__init__()
-        self.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.setAccessibleName(big_text)
-        v = QVBoxLayout(self)
-        v.setContentsMargins(18, 28, 18, 24)
-        v.setSpacing(4)
-        v.addWidget(logo, 0, Qt.AlignmentFlag.AlignHCenter)
-        big = label(big_text, "DropBig")
-        big.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        sub = label(sub_text, "Mute")
-        sub.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        v.addSpacing(6)
-        v.addWidget(big)
-        v.addWidget(sub)
-        row = QHBoxLayout()
-        row.setSpacing(8)
-        row.addStretch(1)
-        self.file_btn, self.folder_btn = button(buttons[0]), button(buttons[1])
-        self.file_btn.clicked.connect(self.browse_file)
-        self.folder_btn.clicked.connect(self.browse_folder)
-        row.addWidget(self.file_btn)
-        row.addWidget(self.folder_btn)
-        row.addStretch(1)
-        v.addSpacing(12)
-        v.addLayout(row)
-        # Only once the row is in this widget: setVisible(True) on a parentless button opens it as its own window.
-        self.folder_btn.setVisible(folders)
-
-    def mousePressEvent(self, e) -> None:
-        if e.button() == Qt.MouseButton.LeftButton:
-            self.browse_file.emit()
 
 
 class Backdrop(QWidget):

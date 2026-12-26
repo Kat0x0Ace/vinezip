@@ -59,7 +59,8 @@ next, and a clean-up offer that follows the `after_pass` setting. **History** sh
 whether a downloaded backup is exactly the file you checked. **Settings** is the same `settings.json` the command
 line uses. "Check for updates" opens the project's Releases page in your browser; the app never goes online itself.
 
-**Zip & Unzip.** Drop a file to unzip it, or a folder to zip it - vinezip tells them apart.
+**Zip & Unzip.** Drop a file to unzip it, or a folder to zip it - vinezip tells them apart. An `.age` picked here
+isn't unzipped: the big button becomes "Switch to Backups" and takes the file there.
 - *Unzip* reads `.zip`, `.tar.gz` / `.tgz`, `.tar.xz`, `.tar.bz2` and plain `.tar` (recognised by their contents,
   not their name). "What's inside" lists the files before anything is written (skipped for very large `.tar.xz` /
   `.tar.bz2`, where listing alone takes seconds), and zip bombs are refused. After
@@ -69,7 +70,7 @@ line uses. "Check for updates" opens the project's Releases page in your browser
   THREAT FOUND). Files keep the "downloaded from the internet" mark, so Windows and macOS still warn before
   opening them. These checks catch known tricks; they can't prove a file is harmless.
 - *Zip* makes a standard `.zip` next to the folder (never overwriting - it adds (2), (3)…), then reads every
-  file back out of it and compares it with your folder. The zip is **not encrypted**; use Backups for that.
+  file back out of it and compares it with your folder. The zip is **not encrypted**; the "Encrypt it in Backups" link takes the folder there instead.
 - Not supported: `.rar`, `.7z`, password-protected zips, and changing an existing archive.
 
 **Right-click menu (Windows).** Right-click a folder → "Zip with vinezip", or a `.zip` / `.tar` file → "Unzip with

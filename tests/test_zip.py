@@ -176,8 +176,15 @@ class ZipInTheApp(AgeTestCase, unittest.TestCase):
         s = start.state
         self.assertEqual((s.action, s.zip_to), (sm.ZIP, self.root / "trip photos.zip"))
         self.assertEqual(sm.go_button(s), ("Zip + check", True))
-        self.assertEqual(sm.stepper(s), [("Folder", "done"), ("Where", "done"), ("Ready", "ready")])
+        self.assertEqual(sm.steps(s), [("What to zip", "done"), ("Save the zip as", "done")])
+        self.assertEqual(sm.summary(s), "Makes trip photos.zip, then checks every file.")
+        self.assertIn("byte for byte", sm.plan(s)[1])
         self.assertFalse(start.not_encrypted.isHidden())
+        start.encrypt_instead.link.click()  # the folder comes along to Backups, ready to encrypt
+        self.assertEqual((start.state.mode, start.state.action, start.state.picked.path),
+                         (sm.BACKUPS, sm.ENCRYPT, folder))
+        self.win.set_mode(sm.FILES)
+        s = start.state
         self.assertFalse(start.key_section.isVisible())
         (self.root / "taken.zip").write_text("mine")
         s = sm.choose_zip_target(s, self.root / "taken")  # ".zip" is added, and a taken name is refused

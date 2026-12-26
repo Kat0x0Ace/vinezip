@@ -122,25 +122,43 @@ def card_text(action: str, p: Picked | None = None) -> tuple[str, str]:
             "Checks every file as it goes. Your files stay there.")
 
 
+def _where(s: StartState) -> str:
+    """The new folder with the one it's in: "Downloads\\trip-photos" (short enough for one line)."""
+    to = s.restore_to
+    return f"{to.parent.name}{os.sep}{to.name}" if to and to.parent.name else str(to)
+
+
 def summary(state: StartState) -> str:
     """One sentence beside the big button: what pressing it will do. Empty when there's nothing to run yet."""
     s, p = state, state.picked
-    if not p or not s.action or s.mode == FILES:
+    if s.mode == FILES and p and p.kind == "age":
+        return "Opens this file in Backups."
+    if s.mode == FILES and s.action == ZIP:
+        return f"Makes {s.zip_to.name}, then checks every file." if s.zip_to else ""
+    if s.mode == FILES:
+        if s.action != RESTORE or not s.restore_to:
+            return ""
+        return f"Unzips into {_where(s)}, then checks every file."
+    if not p or not s.action:
         return ""
     if s.action == VERIFY:
         return ("Reads every file inside without unpacking it. Nothing is kept." if s.quick
                 else "Unlocks into a private temp folder, checks every file, deletes it all.")
     if s.action == RESTORE and s.restore_to:
-        where = s.restore_to.parent.name if s.into_top else s.restore_to.name
-        return f"Restores into {where} and checks every file. Nothing is overwritten."
+        return f"Restores into {_where(s)} and checks every file. Nothing is overwritten."
     if s.action == ENCRYPT and p.output:
         return f"Makes {p.output.name}, then checks it restores."
     return ""
 
 
 def plan(state: StartState) -> list[str]:
-    """Encrypt in Backups: what pressing the button will do, step by step (the "What will happen" list)."""
+    """Encrypt in Backups, or Zip: what pressing the button will do, step by step (the "What will happen" list)."""
     p = state.picked
+    if state.mode == FILES and state.action == ZIP and p and state.zip_to:
+        what = (f"all {p.files:,} files" if p.files and p.files > 1 else "its one file" if p.files == 1
+                else f"everything in {p.name}")
+        return [f"Zips {what} into {state.zip_to.name}.",
+                "Reads the zip back and checks every file against the original, byte for byte."]
     if state.mode == FILES or state.action != ENCRYPT or not p or not p.output:
         return []
     if p.kind == "folder":
@@ -197,7 +215,9 @@ def file_problem(p: Picked | None, action: str | None, mode: str = BACKUPS) -> F
         return None
     if mode == FILES:
         if p.kind == "age":
-            return FileProblem("This is an encrypted backup.", "It needs your key, so it opens in Backups mode.")
+            return FileProblem("This is an encrypted backup - it belongs in Backups.",
+                               "It's locked with age, so opening it needs your key file. In Backups you can Check "
+                               "it (prove it restores) or Restore it (put your files back). Your file comes with you.")
         if p.kind == "unknown":
             return FileProblem("vinezip can't unzip this file.",
                                f"Choose a {DESCRIBED} to unzip, or a folder to zip. Nothing was read or changed.")
@@ -313,6 +333,8 @@ def go_button(state: StartState) -> tuple[str, bool]:
     if state.mode == FILES:
         if not state.picked:
             return "Choose a file or folder", False
+        if state.picked.kind == "age":
+            return "Switch to Backups", True  # the button takes the file there (see go_switches_mode)
         if file_problem(state.picked, state.action, FILES):
             return "Choose a zip or a folder", False
         if state.action == ZIP:
@@ -333,6 +355,11 @@ def go_button(state: StartState) -> tuple[str, bool]:
     return action_label(state), True
 
 
+def go_switches_mode(state: StartState) -> bool:
+    """Zip & Unzip with an .age picked: the big button opens it in Backups (the file comes along)."""
+    return state.mode == FILES and bool(state.picked) and state.picked.kind == "age"
+
+
 def go_adds_key(state: StartState) -> bool:
     """The big button opens the key picker instead of running: everything else is ready, only the key is missing."""
     return (state.mode == BACKUPS and state.usable and bool(state.action) and needs_key(state)
@@ -341,9 +368,19 @@ def go_adds_key(state: StartState) -> bool:
 
 
 def steps(state: StartState) -> list[tuple[str, str]]:
-    """The numbered steps on a Backups screen with something picked: [(title, "done" / "now" / "todo")]."""
-    if state.mode == FILES or not state.picked:
+    """The numbered steps once something is picked: [(title, "done" / "now" / "todo" / "info")]."""
+    if not state.picked:
         return []
+    if state.mode == FILES:
+        p = state.picked
+        if p.kind == "age":
+            return [("What you picked", "info")]
+        ok = state.usable and not file_problem(p, state.action, FILES)
+        if state.action == ZIP:
+            return [("What to zip", "done" if ok else "now"),
+                    ("Save the zip as", "done" if ok and state.zip_to else "now" if ok else "todo")]
+        return [("What to unzip", "done" if ok else "now"),
+                ("Where to", "done" if ok and state.restore_to else "now" if ok else "todo")]
     ok = state.usable and not file_problem(state.picked, state.action)
     key = ("Your key", "done" if state.key_found else "now") if needs_key(state) else None
     if state.picked.kind in ("age", "unknown"):
@@ -354,21 +391,6 @@ def steps(state: StartState) -> list[tuple[str, str]]:
     if key:
         out.append(key if ok else ("Your key", "todo"))
     return out
-
-
-def stepper(state: StartState) -> list[tuple[str, str]]:
-    """Zip & Unzip only (Backups uses numbered steps): [(label, "done" / "cur" / "todo")] pills ending in Ready."""
-    ok = state.usable and not file_problem(state.picked, state.action, FILES)
-    if state.action == ZIP:
-        return _pills(("Folder", "Where"), [ok, ok and bool(state.zip_to)])
-    return _pills(("File", "Where"), [ok, ok and bool(state.restore_to)])
-
-
-def _pills(names, done: list[bool]) -> list[tuple[str, str]]:
-    cur = done.index(False) if False in done else -1
-    pills = [(name, "done" if d else "cur" if i == cur else "todo") for i, (name, d) in enumerate(zip(names, done))]
-    pills.append(("Ready", "ready") if cur == -1 else ("Start", "todo"))
-    return pills
 
 
 def fmt_bytes(n: int | None) -> str:

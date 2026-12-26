@@ -1,4 +1,4 @@
-"""Pieces of the Backups Start screen: the empty screen's two tiles, the numbered step headings, the one-line
+"""Pieces of the Start screen: the empty screens' two tiles, the numbered step headings, the one-line
 "wrong mode?" links, the "What's age?" note and the Quick check link inside the Check card.
 They only draw and emit signals; start_screen decides when each one shows."""
 from __future__ import annotations
@@ -59,7 +59,7 @@ class SwapLine(QWidget):
 class Tile(QFrame):
     """One job on the empty screen: a title, a sentence, and the picker button(s) for it."""
 
-    def __init__(self, title: str, body: str, buttons: list[QPushButton]):
+    def __init__(self, title: str, body: str, buttons: list[QPushButton], note: str = ""):
         super().__init__()
         self.setObjectName("Job")
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
@@ -68,41 +68,70 @@ class Tile(QFrame):
         v.setSpacing(4)
         v.addWidget(label(title, "JobTitle"))
         v.addWidget(label(body, "JobBody", wrap=True))
+        if note:  # e.g. the formats it takes
+            v.addSpacing(4)
+            v.addWidget(label(note, "Mute", wrap=True))
         v.addStretch(1)
         v.addSpacing(10)
         v.addWidget(FlowRow(buttons, spacing=8))  # wraps onto a second line in a narrow window
 
 
-class BackupsEmpty(DropTarget):
-    """The Backups screen before anything is picked: drop anywhere here, or use a tile's button."""
+class TileArea(DropTarget):
+    """An empty screen: two tiles side by side in one drop area (drop anywhere here, or use a tile's button)."""
+
+    def __init__(self, accessible_name: str, tiles: list[Tile]):
+        super().__init__()
+        self.setAccessibleName(accessible_name)
+        v = QVBoxLayout(self)
+        v.setContentsMargins(16, 16, 16, 14)
+        v.setSpacing(12)
+        row = QHBoxLayout()
+        row.setSpacing(12)
+        for tile in tiles:
+            row.addWidget(tile, 1)
+        v.addLayout(row)
+        hint = label("…or drop a file or folder anywhere here.", "Mute")
+        hint.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        v.addWidget(hint)
+
+
+class BackupsEmpty(TileArea):
+    """Backups before anything is picked: an .age to check or restore, or a zip / folder to encrypt."""
 
     browse_age = Signal()
     browse_zip = Signal()
     browse_folder = Signal()
 
     def __init__(self):
-        super().__init__()
-        self.setAccessibleName("Drop an .age backup, a zip or a folder here")
-        v = QVBoxLayout(self)
-        v.setContentsMargins(16, 16, 16, 14)
-        v.setSpacing(12)
-        tiles = QHBoxLayout()
-        tiles.setSpacing(12)
-        self.age_button = button("Choose .age file…", "primary-small")
+        age, zp, folder = button("Choose .age file…", "primary-small"), button("Choose zip…"), button("Choose folder…")
+        super().__init__("Drop an .age backup, a zip or a folder here", [
+            Tile("Check or restore a backup",
+                 "An encrypted .age file. Check proves it restores; Restore puts the files back.", [age]),
+            Tile("Encrypt a zip or folder", "Locks it into an .age file with your key, then checks the copy restores.",
+                 [zp, folder])])
+        self.age_button, self.zip_button, self.folder_button = age, zp, folder
         self.age_button.clicked.connect(self.browse_age)
-        tiles.addWidget(Tile("Check or restore a backup",
-                             "An encrypted .age file. Check proves it restores; Restore puts the files back.",
-                             [self.age_button]), 1)
-        self.zip_button, self.folder_button = button("Choose zip…"), button("Choose folder…")
         self.zip_button.clicked.connect(self.browse_zip)
         self.folder_button.clicked.connect(self.browse_folder)
-        tiles.addWidget(Tile("Encrypt a zip or folder",
-                             "Locks it into an .age file with your key, then checks the copy restores.",
-                             [self.zip_button, self.folder_button]), 1)
-        v.addLayout(tiles)
-        hint = label("…or drop a file or folder anywhere here.", "Mute")
-        hint.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        v.addWidget(hint)
+
+
+class FilesEmpty(TileArea):
+    """Zip & Unzip before anything is picked: an archive to unzip, or a folder to zip."""
+
+    browse_file = Signal()
+    browse_folder = Signal()
+
+    def __init__(self):
+        file_button, folder_button = button("Choose a file to unzip…", "primary-small"), button("Choose a folder…")
+        super().__init__("Drop a file to unzip or a folder to zip here", [
+            Tile("Unzip", "See what's inside first. After unzipping, every file is checked against the archive and a "
+                          "safety check looks for known tricks.", [file_button],
+                 note=".zip · .tar.gz · .tgz · .tar.xz · .tar.bz2 · .tar"),
+            Tile("Zip", "Zips a folder, then reads the zip back and checks every file byte for byte, so you know "
+                        "it's complete.", [folder_button], note="makes a .zip · not encrypted")])
+        self.file_button, self.folder_button = file_button, folder_button
+        self.file_button.clicked.connect(self.browse_file)
+        self.folder_button.clicked.connect(self.browse_folder)
 
 
 class AgeNote(QFrame):

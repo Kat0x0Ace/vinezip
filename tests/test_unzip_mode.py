@@ -106,7 +106,8 @@ class ModeModel(AgeTestCase, unittest.TestCase):
         self.assertEqual(s.restore_to, self.root / "photos")
         self.assertFalse(sm.needs_key(s))
         self.assertEqual(sm.go_button(s), ("Unzip + check", True))
-        self.assertEqual(sm.stepper(s), [("File", "done"), ("Where", "done"), ("Ready", "ready")])
+        self.assertEqual(sm.steps(s), [("What to unzip", "done"), ("Where to", "done")])
+        self.assertEqual(sm.summary(s), f"Unzips into {self.root.name}{os.sep}photos, then checks every file.")
         self.assertIsNotNone(s.picked.peek)
 
     def test_an_age_file_is_not_unzipped_here(self):
@@ -114,8 +115,10 @@ class ModeModel(AgeTestCase, unittest.TestCase):
         age = self.root / "b.zip.age"
         age.write_bytes(b"age-encryption.org/v1\n-> X25519 x\n")
         s = self.files_state(age)
-        self.assertEqual(sm.file_problem(s.picked, s.action, s.mode).title, "This is an encrypted backup.")
-        self.assertEqual(sm.go_button(s), ("Choose a zip or a folder", False))
+        self.assertIn("it belongs in Backups", sm.file_problem(s.picked, s.action, s.mode).title)
+        self.assertEqual(sm.go_button(s), ("Switch to Backups", True))  # the big button takes it there
+        self.assertTrue(sm.go_switches_mode(s))
+        self.assertEqual(sm.steps(s), [("What you picked", "info")])
         self.assertIsNone(s.action)
 
     def test_switching_mode_keeps_the_file_and_starts_its_choices_over(self):
@@ -192,19 +195,27 @@ class InTheApp(AgeTestCase, unittest.TestCase):
         self.assertIs(w.stack.currentWidget(), w.start)
         self.assertTrue(w.mode_switch.isVisible())
 
-    def test_drop_buttons_say_their_job_in_zip_mode_only(self):
-        from vinezip.app.widgets import DropZone
-        names = lambda: [(d.file_btn.text(), d.folder_btn.text()) for d in self.win.start.findChildren(DropZone)]
-        self.assertEqual(names(), [])  # Backups has its own two tiles instead
+    def test_each_mode_has_its_own_tiles_and_a_link_to_the_other(self):
+        start = self.win.start
+        self.assertFalse(start.empty_section.isHidden())
+        self.assertTrue(start.files_empty_section.isHidden())
         self.win.mode_switch.buttons["files"].click()
-        self.assertEqual(names()[-1], ("Unzip a file…", "Zip a folder…"))
+        self.assertTrue(start.empty_section.isHidden())
+        self.assertFalse(start.files_empty_section.isHidden())
+        self.assertEqual((start.files_empty.file_button.text(), start.files_empty.folder_button.text()),
+                         ("Choose a file to unzip…", "Choose a folder…"))
+        self.assertTrue(start.go.isHidden())
+        start.to_backups.link.click()
+        self.assertEqual(start.state.mode, "backups")
+        start.to_files.link.click()
+        self.assertEqual(start.state.mode, "files")
 
     def test_unzip_mode_shows_whats_inside_and_no_key(self):
         w = self.win
         w.mode_switch.buttons["files"].click()
         self.spin()
         start = w.start
-        self.assertIn("Zip and unzip - and know it worked.", self.texts(start))
+        self.assertIn("Unzip or zip, and check every file.", self.texts(start))
         start.pick_path(make_zip(self.root / "photos.zip", PHOTOS))
         self.spin()
         self.assertFalse(start.key_section.isVisible())
@@ -234,8 +245,9 @@ class InTheApp(AgeTestCase, unittest.TestCase):
         self.win.set_mode("files")
         self.win.start.pick_path(age)
         self.spin()
-        self.assertIn("This is an encrypted backup.", self.texts(self.win.start))
-        self.win.start.switch_button.click()
+        self.assertIn("This is an encrypted backup - it belongs in Backups.", self.texts(self.win.start))
+        self.assertEqual(self.win.start.go.text(), "Switch to Backups")
+        self.win.start.go.click()
         self.spin()
         self.assertEqual(self.win.start.state.mode, "backups")
         self.assertEqual(self.win.start.state.picked.path, age)
