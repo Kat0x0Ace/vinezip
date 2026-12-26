@@ -108,6 +108,7 @@ class MainWindow(QMainWindow):
         self.settings_screen = SettingsScreen(settings)
         self.settings_screen.settings_changed.connect(self.apply_settings)
         self.start.mode_requested.connect(self.set_mode)
+        self.start.open_settings.connect(lambda: self.show_tab("settings"))
         self._before_settings = "start"
         self.screens = {"start": self.start, "history": self.history_screen, "settings": self.settings_screen}
         for key, w in self.screens.items():
@@ -122,6 +123,7 @@ class MainWindow(QMainWindow):
         self.result_screen.run_again.connect(lambda: self._start_requested(self._last_state))
         self.result_screen.start_another.connect(self._start_another)
         self.result_screen.open_history.connect(lambda: self.show_tab("history"))
+        self.result_screen.open_settings.connect(lambda: self.show_tab("settings"))
         self.result_screen.verify_file.connect(self._verify_file)  # "Verify the .age" after adding a fingerprint
         self.thread: RunThread | None = None
         self._last_state = None

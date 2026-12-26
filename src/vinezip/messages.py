@@ -7,6 +7,7 @@ from dataclasses import dataclass
 
 DONT_UPLOAD = "Don't upload this backup until vinezip says PASS."
 NOTHING_CHANGED = "Nothing was changed or deleted."
+KEEP_REPORT = "Copy details in the app, or add --debug on the command line."
 
 
 @dataclass(frozen=True)
@@ -63,21 +64,21 @@ def not_an_age_file(path: str) -> Problem:
     return Problem("This isn't an age-encrypted file",
                    f"{path} doesn't start like an age file, so it's either the wrong file or damaged.",
                    ("Make sure you pointed vinezip at the .age file.",
-                    "If it is the .age file, encrypt the backup again with your age -r command.",
+                    "If it is the .age file, it may be damaged: encrypt the original again.",
                     "Run vinezip again."))
 
 
 def unencrypted_backup(path: str) -> Problem:
     return Problem("This backup isn't encrypted yet",
                    f"{path} is a plain archive. vinezip checks the encrypted .age copy you'll upload.",
-                   ("Encrypt it: age -r <your public key> -o <file>.age <file>",
+                   ("Encrypt it: vinezip encrypt <file> --key <your key file>",
                     "Run vinezip on the new .age file."),
                    NOTHING_CHANGED)
 
 
 def key_not_found(path: str) -> Problem:
     return Problem("Key file not found", f"there is no key file at {path}",
-                   ("Download key.txt from your password manager into that folder.",
+                   ("Copy your key file there, or give its location with --key.",
                     "Run the same command again."), NOTHING_CHANGED)
 
 
@@ -98,18 +99,16 @@ def bad_expected_hash() -> Problem:
 def decrypt_failed(age_file: str, key_file: str) -> Problem:
     return Problem("The key can't unlock this backup",
                    f"age refused to decrypt {age_file} with {key_file} (its own message is shown above).",
-                   ("Most likely the wrong key: re-download key.txt from your password manager.",
-                    "Make sure the backup was encrypted with `age -r` using the public key that matches it.",
-                    "If the key is right, the .age file may be damaged: encrypt the zip again.",
+                   ("Most likely the wrong key: choose the key file this backup was encrypted for.",
+                    "If the key is right, the .age file may be damaged: encrypt the original again.",
                     "Run vinezip again."))
 
 
 def not_an_archive(detail: str) -> Problem:
     return Problem("The decrypted backup isn't a readable archive",
                    f"it decrypted, but the contents failed to read ({detail}).",
-                   ("Download the backup from the server again with scp.",
-                    "Make a fresh .sha256 with the ssh sha256sum command, then encrypt again.",
-                    "Run vinezip again."))
+                   ("Get the backup again from where it was made - this copy may be damaged.",
+                    "Encrypt the new copy and check it again."))
 
 
 def unreadable_archive(name: str, detail: str) -> Problem:
@@ -132,30 +131,30 @@ def zip_unreadable(name: str, detail: str) -> Problem:
 
 
 def hash_mismatch(source: str) -> Problem:
-    return Problem("Backup doesn't match the server's fingerprint",
-                   f"the decrypted zip's SHA-256 differs from {source}, so something changed between server and here.",
-                   ("Download the zip again with scp.",
-                    "Recreate the .sha256 with the ssh sha256sum command.",
-                    "Encrypt again with your age -r command.",
-                    "Run vinezip again."))
+    return Problem("Backup doesn't match its checksum file",
+                   f"the decrypted backup's SHA-256 differs from {source}, so it changed after the checksum was "
+                   "made (most often a broken download or copy).",
+                   ("Get the backup again from where it was made, with a fresh .sha256 if that's made separately.",
+                    "Encrypt the new copy and check it again."))
 
 
 def sidecar_unreadable(path: str) -> Problem:
-    return Problem("Server fingerprint file couldn't be read",
-                   f"{path} exists but doesn't contain a SHA-256 hash, so the download was NOT verified.",
-                   ("Recreate it with: ssh <server> \"cd ~/backups/<folder> && sha256sum <zip>\" | "
-                    "Out-File -Encoding ascii <zip>.sha256",
-                    "Run vinezip again."),
-                   "The rest of the drill still ran; check the other results above.")
+    return Problem("Checksum file couldn't be read",
+                   f"{path} exists but doesn't contain a SHA-256 hash, so the download was NOT checked.",
+                   ("Replace it with a fresh copy of the .sha256 (it holds a 64-character SHA-256 hash).",
+                    "Check the backup again."),
+                   "The rest of the check still ran; see the other results.")
 
 
 def no_server_hash(expected: str | None = None, anchor: str | None = None) -> Problem:
     """`expected`: the sidecar name looked for; `anchor`: the file the user picked (a .zip/.tar.gz or an .age)."""
     sidecar = expected or "a <backup>.sha256 file"
     where = f"next to {anchor}" if anchor else "next to the backup"
-    return Problem("No server fingerprint to compare against",
-                   f"no {sidecar} was found {where}, so the download itself wasn't verified.",
-                   (f"Next time, after scp, run the ssh sha256sum command and save it as {sidecar} {where}.",),
+    return Problem("No checksum file to compare against",
+                   f"no {sidecar} was found {where}, so the download itself wasn't checked.",
+                   (f"If your backups come with a .sha256, save it as {sidecar} {where}.",
+                    "Don't use checksum files? Turn this warning off in Settings > Checksum file "
+                    "(command line: vinezip settings checksum=optional)."),
                    "The backup itself restored fine - this only affects the download check.")
 
 
@@ -170,17 +169,17 @@ def unsafe_entries(count: int) -> Problem:
     return Problem(f"{count} unsafe entries in the backup",
                    "some names try to write outside the restore folder (e.g. ../ or C:\\). They were not extracted. "
                    "Your own backups should never contain these.",
-                   ("Look at the BLOCKED list above.",
+                   ("Look at the blocked names listed with this result.",
                     "On the server, check how those files got into the backup folder.",
                     "Make a new backup, then run vinezip again."))
 
 
 def extraction_problems(count: int) -> Problem:
     return Problem(f"{count} files didn't restore correctly",
-                   "they failed to extract or didn't match their checksum (see PROBLEMS above).",
+                   "they failed to extract or didn't match their checksum (they're listed with this result).",
                    ("Run vinezip again in case it was a one-off disk problem.",
-                    "If the same files fail again, download the backup again and re-encrypt.",
-                    "If it still fails, run with --debug and keep the output."))
+                    "If the same files fail again, get the backup again and re-encrypt it.",
+                    f"If it still fails, keep the full report: {KEEP_REPORT}"))
 
 
 def interrupted() -> Problem:
@@ -208,13 +207,13 @@ def os_error(detail: str) -> Problem:
     return Problem("A file operation failed", detail,
                    ("Check the drive isn't full or disconnected and that you have permission for the folder.",
                     "Run the same command again.",
-                    "If it keeps happening, rerun with --debug and keep the output."))
+                    f"If it keeps happening, keep the full report: {KEEP_REPORT}"))
 
 
 def app_unexpected(detail: str) -> Problem:
     return Problem("Something unexpected went wrong", f"vinezip hit something it doesn't know how to handle: {detail}",
                    ("Click Copy details and keep the text: it shows what went wrong.",
-                    "Try again. If it keeps happening, run the same check from the command line with --debug."),
+                    "Try again."),
                    f"Temporary plaintext was cleaned up. {DONT_UPLOAD}")
 
 
@@ -338,7 +337,7 @@ def zip_cancelled() -> Problem:
 
 def files_not_in_zip(count: int) -> Problem:
     return Problem(f"{count} {'item is' if count == 1 else 'items are'} NOT in this zip",
-                   "they're links, special files, or files vinezip wasn't allowed to read (see the list above).",
+                   "they're links, special files, or files vinezip wasn't allowed to read (they're listed with this result).",
                    ("If any of them matter, close programs that might be using them and zip again.",
                     "Links are never followed on purpose - they can point outside the folder."),
                    "Everything else was zipped and verified.")
@@ -346,15 +345,15 @@ def files_not_in_zip(count: int) -> Problem:
 
 def zip_differs(count: int) -> Problem:
     return Problem(f"{count} {'file' if count == 1 else 'files'} in the zip don't match your folder",
-                   "the zip was made, but what comes back out of it isn't identical to your files (see the list "
-                   "above).",
+                   "the zip was made, but what comes back out of it isn't identical to your files (they're "
+                   "listed with this result).",
                    ("Close programs that might be editing those files.", "Zip the folder again."),
                    "The zip that didn't match was deleted.")
 
 
 def files_not_backed_up(count: int) -> Problem:
     return Problem(f"{count} items are NOT in this backup",
-                   "they're links, special files, or files vinezip wasn't allowed to read (see the list above).",
+                   "they're links, special files, or files vinezip wasn't allowed to read (they're listed with this result).",
                    ("If any of them matter, close programs that might be using them and encrypt again.",
                     "Links are never followed on purpose - they can point outside the folder."),
                    "Everything else was backed up and verified.")
@@ -362,7 +361,7 @@ def files_not_backed_up(count: int) -> Problem:
 
 def restore_differs_from_original(count: int) -> Problem:
     return Problem(f"{count} restored files don't match the originals",
-                   "the backup decrypted, but what came out isn't identical to the files in your folder (see the list above).",
+                   "the backup decrypted, but what came out isn't identical to the files in your folder (they're listed with this result).",
                    ("Close programs that might be editing those files.",
                     "Delete the new .age file and encrypt the folder again."),
                    DONT_UPLOAD)

@@ -41,10 +41,10 @@ def plan_rows(s: sm.StartState) -> list[Row]:
         if not plain:
             rows.append(Row(pg.DECRYPT, f"Decrypt with {s.key.name if s.key else 'your key'}",
                             "into a private temp folder"))
-        ref = ("compare with the fingerprint taken while encrypting" if folder
-               else "compare with the server's fingerprint" if p.sidecar == "found"
-               else "no fingerprint file (fine for a plain archive)" if plain else "no server fingerprint")
-        rows.append(Row(pg.READ, "Fingerprint and check every name", f"{ref} · unsafe paths · case collisions"))
+        ref = ("compare with the checksum taken while encrypting" if folder
+               else "compare with its checksum file" if p.sidecar == "found"
+               else "no checksum file (optional)")
+        rows.append(Row(pg.READ, "Checksum and check every name", f"{ref} · unsafe paths · case collisions"))
         rows.append(Row(pg.EXTRACT, f"Extract into {s.restore_to}" if s.action == sm.RESTORE else "Extract every file"))
         rows.append(Row(pg.VERIFY, "Re-read every file from disk", "verify each one"))
         if plain:

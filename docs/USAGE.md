@@ -97,8 +97,8 @@ Fonts are bundled (Bricolage Grotesque, Atkinson Hyperlegible, JetBrains Mono; S
 Encrypting never overwrites: an existing `.age` is refused, and a failed or cancelled run never leaves a
 half-written file behind.
 
-If `backup-<date>.zip.sha256` (output of `sha256sum` on the server) sits next to the backup, it is checked
-automatically. If the original `backup-<date>.zip` is there too, vinezip confirms it's identical and, after a
+If a checksum file `backup-<date>.zip.sha256` (output of `sha256sum` wherever the backup was made) sits next to
+the backup, it is checked automatically; a missing one is fine unless you set `fingerprint=warn`. If the original `backup-<date>.zip` is there too, vinezip confirms it's identical and, after a
 pass, offers to delete it. The key file is listed too, but only deleted when you pick it on its own (its own
 button, or a typed `y` in the terminal - Enter keeps it), unless you've set `delete_key=offer` (you keep another copy).
 An original *folder* is never offered for deletion.
@@ -131,7 +131,7 @@ Exit codes: `0` pass, `1` fail, `2` couldn't start (setup problem).
 | `key_dir` | a folder: where to look for `key.txt` when no `key_file` is set | your Downloads folder |
 | `delete_key` | `never` (the key is listed, but only deleted when you pick it on its own), `offer` (you keep another copy: the key goes with the rest, including `always` / `--delete-after`) | `never` |
 | `theme` | `system`, `light`, `dark` (desktop app) | `system` |
-| `fingerprint` | `warn` (a backup without its `.sha256` gets PASS WITH WARNINGS), `off` (you don't use server fingerprints: no warning, the report notes it wasn't checked; a `.sha256` that is there is still checked) | `warn` |
+| `fingerprint` (or `checksum`) | `optional` (a `.sha256` next to the backup is checked when it's there; no warning when it isn't), `warn` (a backup without its `.sha256` gets PASS WITH WARNINGS - for backups that always come with one) | `optional` |
 | `start_mode` | `last` (the mode you used last), `backups`, `files` (Zip & Unzip) - the desktop app's mode when it opens | `last` |
 | `right_click` | `on`, `off` - "Zip with vinezip" / "Unzip with vinezip" in Explorer's right-click menu (Windows; applied the next time the desktop app opens) | `on` |
 

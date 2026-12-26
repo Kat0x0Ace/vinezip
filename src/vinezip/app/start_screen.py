@@ -64,6 +64,7 @@ class StartScreen(QWidget):
     start_requested = Signal(object)  # a ready StartState
     picked_changed = Signal(str)      # file name for the window title ("" when cleared)
     mode_requested = Signal(str)      # "Switch to Backups" on an .age picked in Zip & Unzip mode
+    open_settings = Signal()          # "Turn off in Settings" on the missing-checksum hint
 
     def __init__(self, settings: Settings):
         super().__init__()
@@ -465,14 +466,15 @@ class StartScreen(QWidget):
 
     def _fingerprint_hint(self, p: sm.Picked) -> FingerprintHint:
         sidecar = fingerprint.sidecar_for(p.path)
+        what = "zip" if p.fmt == "zip" and p.kind == "plain" else "backup"
         hint = FingerprintHint(
-            sidecar, f"No server fingerprint next to this {'zip' if p.fmt == 'zip' and p.kind == 'plain' else 'backup'}.",
-            "Without it, vinezip proves the backup restores, but can't prove it's exactly the file your server "
-            "made. Add it now and it's checked in this run:",
-            ("The file lands next to your backup and vinezip notices it right away." if str(sidecar) in
-             fingerprint.command(sidecar) else f"Run it in {p.where}. vinezip notices the file right away."),
+            f"No checksum file (.sha256) next to this {what}.",
+            f"Without it, vinezip proves the {what} restores, but can't prove it's exactly the file that was made. "
+            f"If yours came with a .sha256, save it next to this file as {sidecar.name}.",
+            "vinezip notices it right away and checks it in this run.",
             dismiss_text="Continue without it")
         hint.dismissed.connect(lambda: self._hint_dismissed.add(p.path))
+        hint.open_settings.connect(self.open_settings.emit)
         self.fingerprint_hint = hint
         return hint
 
@@ -480,14 +482,16 @@ class StartScreen(QWidget):
     def _tags(p: sm.Picked, extracting: bool = False, fingerprint_off: bool = False) -> list[Tag]:
         if p.kind == "folder":
             return [Tag(f"folder · becomes {p.output.name if p.output else 'an .age file'}"),
-                    Tag("fingerprint taken while encrypting", "good")]
+                    Tag("checksum taken while encrypting", "good")]
         tags = [Tag(f"encrypted · {p.fmt}" if p.fmt else "encrypted", "lock") if p.kind == "age"
                 else Tag(f"not encrypted · {p.fmt}")]
         if extracting and p.kind == "plain" and p.sidecar == "none":  # optional here: nothing worth saying
             return tags
-        tags.append({"found": Tag("server fingerprint found", "good"),
-                     "unreadable": Tag("fingerprint file unreadable", "warn")}.get(p.sidecar)
-                    or Tag("no server fingerprint", None if fingerprint_off else "warn"))
+        if p.sidecar == "none" and fingerprint_off:  # optional (the default): a missing one isn't worth a tag
+            return tags
+        tags.append({"found": Tag("checksum file found", "good"),
+                     "unreadable": Tag("checksum file unreadable", "warn")}.get(p.sidecar)
+                    or Tag("no checksum file", "warn"))
         return tags
 
     def _render_folder(self) -> None:

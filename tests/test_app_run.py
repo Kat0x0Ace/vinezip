@@ -89,7 +89,7 @@ class ResultViews(Base):
         self.assertEqual(v.kind, rv.WARN_KIND)
         self.assertTrue(any("renamed" in c.title and c.items for c in v.cards))
         self.assertEqual([p.name for p, _ in v.upload], ["b.zip.age", "b.zip.sha256"])
-        self.assertIn("matches the server's fingerprint", " ".join(r.text for r in v.reasons))
+        self.assertIn("matches its checksum file", " ".join(r.text for r in v.reasons))
 
     def test_wrong_key_is_a_problem_card_pointing_at_the_report(self):
         age = self.age_encrypt(make_zip(self.root / "b.zip", MANY))
@@ -188,7 +188,7 @@ class WindowRuns(Base):
         self.assertTrue(self.win.running)
         self.assertFalse(self.win.tabs["history"].isEnabled())  # tabs locked during a run
         self.assertTrue(self.wait_for(self.on_result))
-        self.assertEqual(self.win.result_screen.view.word, "PASS WITH WARNINGS")
+        self.assertEqual(self.win.result_screen.view.word, "PASS")  # no .sha256: fine by default
         self.assertTrue(self.win.tabs["history"].isEnabled())
         self.assertEqual(self.win.tabs["history"].count, 1)
         self.assert_no_plaintext_left()

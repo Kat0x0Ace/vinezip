@@ -63,6 +63,22 @@ def _problem_card(p: m.Problem, tone: str) -> Card:
     return Card(p.title, tone, [_sentence(p.what)], list(p.steps), note=p.note)
 
 
+def _failure_card(p: m.Problem, o) -> Card:
+    """A FAIL card, with the files it's about listed under it: the message says they're listed with the result."""
+    card = _problem_card(p, "problem")
+    rows = []
+    if o.plan and o.plan.blocked and p.title == m.unsafe_entries(len(o.plan.blocked)).title:
+        rows = [f"{a}  ({why})" for a, why in o.plan.blocked]
+    elif o.extract and o.extract.problems and p.title == m.extraction_problems(len(o.extract.problems)).title:
+        rows = [f"{a}: {why}" for a, why in o.extract.problems]
+    elif o.source_problems and p.title in (m.zip_differs(len(o.source_problems)).title,
+                                           m.restore_differs_from_original(len(o.source_problems)).title):
+        rows = [f"{a}: {why}" for a, why in o.source_problems]
+    if rows:
+        card.items = _listed(rows)
+    return card
+
+
 def _listed(rows: list[str]) -> list[str]:
     extra = len(rows) - MAX_LISTED
     return rows[:MAX_LISTED] + ([f"… and {extra} more (see the full report)"] if extra > 0 else [])
@@ -113,7 +129,7 @@ def build(res: RunResult) -> ResultView:
         v = ResultView(FAIL_KIND, "FAIL", "The extract didn't complete correctly." if restore
                        else "The zip didn't match your folder, so it was deleted." if res.action == "zip"
                        else "Don't upload this backup yet.")
-        v.cards += [_problem_card(p, "problem") for p in failures(o)]
+        v.cards += [_failure_card(p, o) for p in failures(o)]
         v.report = render(o)
         v.safety = o.safety  # an unzip that failed part-way still shows what the Safety check found in what came out
         return v
@@ -184,10 +200,13 @@ def build(res: RunResult) -> ResultView:
         if o.reference_status == "found" and o.reference_source:
             sidecar = res.age_file.parent / o.reference_source
             if sidecar.is_file():
-                v.upload.append((sidecar, "fingerprint, no secrets in it - keep it with the .age so a future "
-                                          "restore can prove it matches what the server made"))
+                v.upload.append((sidecar, "checksum file, no secrets in it - keep it with the .age so a future "
+                                          "restore can prove it's exactly the file that was made"))
     if v.reasons and len(v.cards) > (1 if quick else 0):  # the quick-check note isn't a warning
         v.reasons.append(Reason("A few things to know - see below", "warn"))
+    if v.upload:  # a backup that passed: the reasons replace the message, so say it here too
+        v.reasons.append(Reason("Safe to upload" if verdict == PASS
+                                else "Safe to upload - the notes don't change that"))
     return v
 
 
@@ -237,16 +256,17 @@ def _reasons(res: RunResult) -> list[Reason]:
         out.append(Reason(text))
     if not folder:
         if o.reference_status in ("found", "flag"):
-            out.append(Reason("It matches the server's fingerprint - exactly the file the server made"
-                              if not plain else "It matches its .sha256 fingerprint"))
+            out.append(Reason("It matches its checksum file (.sha256) - exactly the file that was made"
+                              if not plain else "It matches its .sha256 checksum file"))
         elif o.reference_status == "unreadable":
-            out.append(Reason("The fingerprint file couldn't be read, so the download wasn't checked", "warn"))
+            out.append(Reason("The checksum file couldn't be read, so the download wasn't checked", "warn"))
         elif o.reference_optional:
             pass
         elif o.reference_off:  # never let the result look stronger than what was checked
-            out.append(Reason("Server fingerprint not checked - turned off in Settings", "quiet"))
+            out.append(Reason("No checksum file (.sha256) next to it, so the download itself wasn't compared - "
+                              "that's optional", "quiet"))
         else:
-            out.append(Reason("No server fingerprint found, so the download itself wasn't checked. "
+            out.append(Reason("No checksum file (.sha256) found, so the download itself wasn't checked. "
                               "The backup is fine.", "warn"))
     if plain and o.archive_format == "tar" and o.reference_status not in ("found", "flag"):
         out.append(Reason("A plain .tar has no checksum of its own: every file was unpacked exactly as stored, but "

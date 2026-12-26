@@ -122,10 +122,10 @@ def _summary(o: DrillOutcome) -> list[str]:
                      else f"  decrypt ........ ok (sha256 {o.sha256})")
     if o.reference_sha256 and o.sha256:
         match = "MATCHES" if not o.hash_mismatch else "DOES NOT MATCH"
-        label = "fingerprint ...." if o.reference_status == "made" else "server hash ...."
+        label = "checksum ......."
         lines.append(f"  {label} {match} ({o.reference_source})")
     elif o.reference_status == "none" and o.reference_off and not o.reference_optional:
-        lines.append("  server hash .... not checked (turned off in Settings)")
+        lines.append("  checksum ....... no .sha256 next to it, download not compared (optional)")
     if o.plaintext_zip_status == "matches":
         lines.append(f"  plaintext ...... {o.plaintext_zip} is identical to the backup's contents")
     if o.archive_format:
@@ -194,9 +194,13 @@ def _next_step(o: DrillOutcome) -> str:
         return f"  - Your zip is ready: {o.kept_at}. It isn't encrypted - for private files, use an .age backup."
     if o.action in KEEPS_FILES:
         return f"  - Your files are extracted and verified in {o.kept_at}."
+    if o.action == "encrypt":  # just made: it can't be in cloud storage yet
+        return (f"  - Backup verified - safe to upload. Upload {o.backup_name}"
+                + ("" if o.source_folder else " (and its .sha256, if you have one)") + " to your cloud storage.")
     if o.source_folder:
-        return f"  - Backup verified. Upload {o.backup_name} to your cloud storage."
-    return f"  - Backup verified. Upload {o.backup_name} (and its .sha256, if you have one) to your cloud storage."
+        return f"  - Backup verified - safe to upload. If {o.backup_name} isn't in your cloud storage yet, upload it."
+    return (f"  - Backup verified - safe to upload. If {o.backup_name} isn't in your cloud storage yet, upload it "
+            "(with its .sha256, if you have one).")
 
 
 def render(o: DrillOutcome) -> str:

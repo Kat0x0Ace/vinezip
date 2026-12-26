@@ -81,7 +81,7 @@ class RestoreDrill(unittest.TestCase):
         self.assertEqual(code, 0, out)
         self.assertIn("   PASS\n", out)
         self.assertIn("2/2 files verified", out)
-        self.assertIn("Upload backup.zip.age", out)
+        self.assertIn("safe to upload. If backup.zip.age isn't in your cloud storage yet, upload it", out)
         self.assert_no_plaintext_left()
 
     def test_realistic_backup_passes_with_warnings_and_reports_renames(self):
@@ -90,7 +90,7 @@ class RestoreDrill(unittest.TestCase):
         self.assertEqual(code, 0, out)
         self.assertIn("PASS WITH WARNINGS", out)
         self.assertIn("case-collision", out)
-        self.assertIn("No server fingerprint", out)
+        self.assertIn("download not compared (optional)", out)
         self.assert_no_plaintext_left()
 
     def test_keep_restores_files(self):
@@ -121,14 +121,15 @@ class RestoreDrill(unittest.TestCase):
         code, out = self.run_cli(age_path, "--key", self.key, "--no-delete")
         self.assertEqual(code, 0, out)
         self.assertIn("couldn't be read", out)
-        self.assertIn("NOT verified", out)
+        self.assertIn("NOT checked", out)
 
     def test_hash_mismatch_fails_with_steps(self):
         age_path, _ = self.encrypt([("a.txt", b"a")])
         code, out = self.run_cli(age_path, "--key", self.key, "--expect-sha256", "0" * 64, "--no-delete")
         self.assertEqual(code, 1)
         self.assertIn("DOES NOT MATCH", out)
-        self.assertIn("Download the zip again", out)
+        self.assertIn("Get the backup again from where it was made", out)
+        self.assertNotIn("scp", out)
         self.assert_no_plaintext_left()
 
     # ---- deleting key + plaintext zip ----
@@ -240,7 +241,7 @@ class RestoreDrill(unittest.TestCase):
         age_path, _ = self.encrypt([("a.txt", b"a")])
         code, out = self.run_cli(age_path, "--key", self.root / "nope.txt")
         self.assertEqual(code, 2)
-        self.assertIn("Download key.txt from your password manager", out)
+        self.assertIn("Copy your key file there", out)
 
     def test_age_not_installed(self):
         age_path, _ = self.encrypt([("a.txt", b"a")])

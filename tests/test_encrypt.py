@@ -37,7 +37,7 @@ class EncryptFile(AgeTestCase, unittest.TestCase):
         code, out = self.run_cli("encrypt", src, "--key", self.key, "--no-delete")
         self.assertEqual(code, 0, out)
         self.assertIn("   PASS\n", out)
-        self.assertIn("server hash .... MATCHES", out)
+        self.assertIn("checksum ....... MATCHES (b.tar.gz.sha256)", out)
 
     def test_never_overwrites_existing_age(self):
         src = make_zip(self.root / "backup.zip", [("a", b"a")])
@@ -94,7 +94,7 @@ class EncryptFolder(AgeTestCase, unittest.TestCase):
         dest = self.root / f"My Notes-{date.today().isoformat()}.tar.gz.age"
         self.assertTrue(dest.is_file(), out)
         self.assertIn("   PASS\n", out)
-        self.assertIn("fingerprint .... MATCHES (taken while encrypting)", out)
+        self.assertIn("checksum ....... MATCHES (taken while encrypting)", out)
         self.assertIn("5/5 files identical to", out)
         self.assertTrue(folder.is_dir())  # the original folder is never offered for deletion
         self.assertTrue(os.path.exists(os_path(str(folder / LONG_FILE))))

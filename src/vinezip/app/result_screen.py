@@ -90,6 +90,7 @@ class ResultScreen(QWidget):
     run_again = Signal()
     start_another = Signal()
     open_history = Signal()
+    open_settings = Signal()  # "Turn off in Settings" on the missing-checksum box
     verify_file = Signal(object)  # Path of an .age to open on the Start screen, ready to verify
 
     def __init__(self):
@@ -173,8 +174,8 @@ class ResultScreen(QWidget):
                 self.body.addWidget(cleanup)
         if v.upload and not v.saved and v.kind in (rv.PASS_KIND, rv.WARN_KIND):  # after encrypting it's a step
             card, cv = _card("Upload")
-            cv.addWidget(label("Upload this to your cloud storage:" if len(v.upload) == 1
-                               else "Upload these to your cloud storage:", None, wrap=True))
+            cv.addWidget(label("Not in your cloud storage yet? Upload this:" if len(v.upload) == 1
+                               else "Not in your cloud storage yet? Upload these:", None, wrap=True))
             for path, why in v.upload:
                 line = QHBoxLayout()
                 line.setSpacing(10)
@@ -245,11 +246,11 @@ class ResultScreen(QWidget):
         verify = button("Verify the .age")
         verify.clicked.connect(lambda: self.verify_file.emit(v.fix_age))
         box = FingerprintHint(
-            v.fix_sidecar,
             "Check this download now - no need to encrypt again:" if encrypted_now else "Add it and verify again:",
-            f"1. Save the server's fingerprint next to the .age, as {v.fix_sidecar.name}:",
-            "2. Verify the .age - vinezip finds the fingerprint and compares it. It needs your key, so do this "
+            f"1. Save the backup's checksum file next to the .age, as {v.fix_sidecar.name}.",
+            "2. Verify the .age - vinezip finds the checksum file and compares it. It needs your key, so do this "
             "before deleting your key file.", extra=[verify])
+        box.open_settings.connect(self.open_settings.emit)
         self.fix_box = box
         return box
 
@@ -365,7 +366,7 @@ class ResultScreen(QWidget):
             names = " and ".join(i.path.name for i in items)
             body.addWidget(label(f"Kept {names}. Settings say never delete.", "Kept", wrap=True))
         sidecar = len(v.upload) > 1
-        num, body = self._step(cv, "Upload the .age and its fingerprint to your cloud storage" if sidecar
+        num, body = self._step(cv, "Upload the .age and its checksum file to your cloud storage" if sidecar
                                else "Upload the .age to your cloud storage")
         for path, why in v.upload:
             line = QHBoxLayout()
@@ -373,8 +374,8 @@ class ResultScreen(QWidget):
             line.addWidget(_name_label(path.name), 0, Qt.AlignmentFlag.AlignTop)
             line.addWidget(label(why, "Mute", wrap=True), 1)
             body.addLayout(line)
-        if not sidecar:
-            body.addWidget(label("If you add the fingerprint, upload the .sha256 with it.", "Mute", wrap=True))
+        if not sidecar and not settings.fingerprint_off:
+            body.addWidget(label("If you add the checksum file, upload the .sha256 with it.", "Mute", wrap=True))
         num, body = self._step(cv, "Then you're done", last=True)
         body.addWidget(label("After uploading, the local copies are optional - keep the .age and .sha256 together "
                              "either way." if sidecar else "After uploading, the local copy is optional.",

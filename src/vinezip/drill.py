@@ -84,7 +84,7 @@ def _run_full(outcome: DrillOutcome, age_file: Path, key: Path | None, work: str
         decrypted = Path(work) / "decrypted"
         progress.step(DECRYPT, f"Decrypting {age_file.name}")
         decrypt(outcome.age_bin, age_file, key, decrypted, progress)
-    progress.step(READ, "Fingerprinting and checking the archive")
+    progress.step(READ, "Hashing and checking the archive")
     outcome.sha256 = sha256_file(decrypted)
     archive = open_archive(decrypted)
     try:

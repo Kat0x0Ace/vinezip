@@ -19,12 +19,12 @@ LOG_OPTIONS = [("forever", "Forever"), ("365", "1 year"), ("90", "90 days"), ("3
                ("none", "Don't keep a log")]
 AFTER_OPTIONS = [("ask", "Ask me"), ("always", "Always delete verified plaintext"), ("never", "Never delete")]
 CHECK_OPTIONS = [("full", "Full test-restore"), ("quick", "Quick check"), ("ask", "Ask each time")]
-FINGERPRINT_OPTIONS = [("warn", "Warn if missing"), ("off", "I don't use one")]
+FINGERPRINT_OPTIONS = [("optional", "Check it if it's there"), ("warn", "Warn if it's missing")]
 FINGERPRINT_HELP = {
-    "warn": "Recommended. A backup without its .sha256 gets PASS WITH WARNINGS, so you know the download wasn't "
-            "checked against your server.",
-    "off": "For backups made on this computer. No warning when the .sha256 is missing. If one is there it's still "
-           "checked - a mismatch still fails.",
+    "optional": "A .sha256 next to a backup proves it's exactly the file that was made. vinezip checks one "
+                "whenever it's there (a mismatch fails) and says nothing when there isn't one.",
+    "warn": "For backups that always come with a .sha256 (for example, made on a server). A backup without one "
+            "gets PASS WITH WARNINGS, so you know the download wasn't checked.",
 }
 THEME_OPTIONS = [("system", "Match system"), ("light", "Light"), ("dark", "Dark")]
 START_MODE_OPTIONS = [("last", "The one I used last"), ("backups", "Backups"), ("files", "Zip & Unzip")]
@@ -183,9 +183,9 @@ class SettingsScreen(QWidget):
         v.addWidget(self._picker("check", CHECK_OPTIONS, s.check, "Default check"))
         self.body.addWidget(card)
 
-        card, v, _ = _card("Server fingerprint (.sha256)")
+        card, v, _ = _card("Checksum file (.sha256)")
         v.addWidget(label(FINGERPRINT_HELP[s.fingerprint], "Help", wrap=True))
-        v.addWidget(self._picker("fingerprint", FINGERPRINT_OPTIONS, s.fingerprint, "Server fingerprint"))
+        v.addWidget(self._picker("fingerprint", FINGERPRINT_OPTIONS, s.fingerprint, "Checksum file"))
         self.body.addWidget(card)
 
         card, v, _ = _card("Where to look for key.txt")

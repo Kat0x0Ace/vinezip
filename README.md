@@ -17,7 +17,7 @@ everything, then remembering to delete the decrypted copy and the key. vinezip r
 **Backups** (uses your age key)
 - **Encrypt + verify** a file or folder, then prove the result restores.
 - **Verify** a backup: decrypt into a private temp folder, extract every file, check every checksum (and the
-  server's `.sha256` if it's there), then delete everything decrypted.
+  backup's `.sha256` checksum file if it's there), then delete everything decrypted.
 - **Extract + verify** into a folder, checked file by file.
 - **History**: is the file you just downloaded the exact one you verified?
 
@@ -33,7 +33,7 @@ case (Windows and macOS silently overwrite one with the other), and unsafe `../`
 **Private by design:** no network calls, no account. The key is handed to `age` by path; vinezip never reads it.
 
 <p>
-  <img src="docs/screenshots/result-pass.png" alt="Backup verified: PASS, all files match byte for byte, server fingerprint matches" width="49%">
+  <img src="docs/screenshots/result-pass.png" alt="Backup verified: PASS, all files match byte for byte, checksum file matches" width="49%">
   <img src="docs/screenshots/unzip-pass.png" alt="Unzip: PASS, with the safety check open showing every check passed" width="49%">
 </p>
 

@@ -24,7 +24,7 @@ CHOICES = {
     "after_pass": ("ask", "always", "never"),
     "check": ("full", "quick", "ask"),
     "theme": ("system", "light", "dark"),
-    "fingerprint": ("warn", "off"),
+    "fingerprint": ("optional", "warn"),
     "start_mode": ("last", "backups", "files"),
     "last_mode": ("backups", "files"),
     "right_click": ("on", "off"),
@@ -38,8 +38,8 @@ EXPLAIN = {
     "key_file": "your age key file, any name (only its location is saved; empty = key.txt in key_dir)",
     "key_dir": "folder where vinezip looks for key.txt when no key_file is set and --key isn't given",
     "theme": "desktop app theme: system, light or dark",
-    "fingerprint": "a backup without its server fingerprint (.sha256): warn, or off = I don't use one "
-                   "(a .sha256 that is there is still checked)",
+    "fingerprint": "checksum file (.sha256) next to a backup: optional = check it when it's there, warn = also "
+                   "warn when it's missing (a .sha256 that is there is always checked)",
     "start_mode": "desktop app opens in: last = the mode you used last, backups, or files = Zip & Unzip",
     "last_mode": "desktop app: the mode used last (set by the app)",
     "right_click": "Windows: \"Zip with vinezip\" / \"Unzip with vinezip\" in Explorer's right-click menu, on or off "
@@ -47,7 +47,8 @@ EXPLAIN = {
     "delete_key": "the key file: never = only deleted when you pick it on its own, offer = I keep another copy, "
                   "delete it with the rest (without the key, every backup made with it can't be opened)",
 }
-ALIASES = {"after-pass": "after_pass", "key-dir": "key_dir",
+OLD_VALUES = {("fingerprint", "off"): "optional"}  # renamed values: an older settings.json still reads the same
+ALIASES = {"after-pass": "after_pass", "key-dir": "key_dir", "checksum": "fingerprint",
            "key-file": "key_file", "delete-key": "delete_key"}
 MAX_PATH_LEN = 1024
 
@@ -64,7 +65,7 @@ class Settings:
     key_file: str = ""
     key_dir: str = field(default_factory=default_key_dir)
     theme: str = "system"
-    fingerprint: str = "warn"
+    fingerprint: str = "optional"
     start_mode: str = "last"
     last_mode: str = "backups"
     right_click: str = "on"
@@ -83,8 +84,9 @@ class Settings:
 
     @property
     def fingerprint_off(self) -> bool:
-        """True when the user doesn't use server fingerprints: a missing .sha256 is no longer a warning."""
-        return self.fingerprint == "off"
+        """True unless Settings say to warn about a missing checksum file (.sha256). One that's there is always
+        checked either way - this only decides whether a missing one is worth a warning."""
+        return self.fingerprint != "warn"
 
     @property
     def opening_mode(self) -> str:
@@ -141,6 +143,7 @@ def load() -> Settings:
     for key in Settings().to_dict():
         if key not in data:
             continue
+        data[key] = OLD_VALUES.get((key, data[key]), data[key]) if isinstance(data[key], str) else data[key]
         if _valid(key, data[key]):
             setattr(s, key, data[key])
         else:
@@ -173,6 +176,7 @@ def set_value(s: Settings, key: str, value: str) -> str | None:
     key = ALIASES.get(key, key)
     if key not in Settings().to_dict():
         return f"unknown setting '{key}'. Settings: {', '.join(Settings().to_dict())}"
+    value = OLD_VALUES.get((key, value), value)
     if key == "key_dir":
         value = str(Path(value).expanduser())
     if key == "key_file" and value:

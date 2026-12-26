@@ -1,6 +1,7 @@
-"""Settings "Server fingerprint": Warn if missing (default) or I don't use one. Off = a backup without its .sha256
-passes cleanly, but a .sha256 that is there is still checked (a mismatch still fails), and the report and result
-say it wasn't checked. Engine + command-line tests always run; app tests need PySide6."""
+"""Settings "Checksum file (.sha256)": Check it if it's there (optional, the default) or Warn if it's missing.
+Optional = a backup without its .sha256 passes cleanly, but a .sha256 that is there is still checked (a mismatch
+still fails), and the report and result quietly say it wasn't compared. Older settings files said "off" for
+optional. Engine + command-line tests always run; app tests need PySide6."""
 import importlib.util
 import json
 import os
@@ -13,26 +14,38 @@ from vinezip.report import render
 
 HAVE_QT = importlib.util.find_spec("PySide6") is not None
 ENTRIES = [("docs/readme.md", b"# hi\n" * 50), ("a.txt", b"a")]
-NOT_CHECKED = "not checked (turned off in Settings)"
+NOT_CHECKED = "download not compared (optional)"
 
 
 class TheSetting(AgeTestCase, unittest.TestCase):
-    def test_defaults_to_warn_and_only_accepts_warn_or_off(self):
+    def test_defaults_to_optional_and_only_accepts_optional_or_warn(self):
         st = settings.load()
-        self.assertEqual(st.fingerprint, "warn")
-        self.assertFalse(st.fingerprint_off)
-        self.assertIsNotNone(settings.set_value(st, "fingerprint", "maybe"))
-        self.assertIsNone(settings.set_value(st, "fingerprint", "off"))
+        self.assertEqual(st.fingerprint, "optional")
         self.assertTrue(st.fingerprint_off)
+        self.assertIsNotNone(settings.set_value(st, "fingerprint", "maybe"))
+        self.assertIsNone(settings.set_value(st, "checksum", "warn"))  # the new name works too
+        self.assertFalse(st.fingerprint_off)
 
-    def test_a_bad_value_in_the_file_falls_back_to_warn(self):
+    def test_the_old_off_value_still_means_optional(self):
+        st = settings.load()
+        settings.save(st)
+        path = settings.settings_path()
+        data = json.loads(path.read_text(encoding="utf-8"))
+        data["fingerprint"] = "off"
+        path.write_text(json.dumps(data), encoding="utf-8")
+        loaded = settings.load()
+        self.assertEqual((loaded.fingerprint, loaded.warnings), ("optional", []))
+        self.assertIsNone(settings.set_value(loaded, "fingerprint", "off"))
+        self.assertEqual(loaded.fingerprint, "optional")
+
+    def test_a_bad_value_in_the_file_falls_back_to_optional(self):
         st = settings.load()
         settings.save(st)
         path = settings.settings_path()
         data = json.loads(path.read_text(encoding="utf-8"))
         data["fingerprint"] = "nope"
         path.write_text(json.dumps(data), encoding="utf-8")
-        self.assertEqual(settings.load().fingerprint, "warn")
+        self.assertEqual(settings.load().fingerprint, "optional")
 
 
 class TheEngine(AgeTestCase, unittest.TestCase):
@@ -63,18 +76,22 @@ class TheEngine(AgeTestCase, unittest.TestCase):
 
     def test_command_line_follows_the_setting(self):
         age = self.backup()
-        code, _ = self.run_cli("settings", "fingerprint=off")
-        self.assertEqual(code, 0)
-        code, out = self.run_cli("verify", age, "--key", self.key, "--no-delete")
+        code, out = self.run_cli("verify", age, "--key", self.key, "--no-delete")  # default: optional
         self.assertEqual(code, 0)
         self.assertIn(NOT_CHECKED, out)
         self.assertNotIn("PASS WITH WARNINGS", out)
+        code, _ = self.run_cli("settings", "checksum=warn")
+        self.assertEqual(code, 0)
+        code, out = self.run_cli("verify", age, "--key", self.key, "--no-delete")
+        self.assertIn("PASS WITH WARNINGS", out)
+        self.assertIn("vinezip settings checksum=optional", out)  # says how to turn it off
 
     def test_result_shows_a_quiet_line_and_no_fix(self):
         from vinezip.app import result_model as rv
         v = rv.build(api.verify(self.backup(), self.key, fingerprint_off=True))
         self.assertEqual(v.kind, rv.PASS_KIND)
-        self.assertIn(("Server fingerprint not checked - turned off in Settings", "quiet"),
+        self.assertIn(("No checksum file (.sha256) next to it, so the download itself wasn't compared - "
+                       "that's optional", "quiet"),
                       [(r.text, r.tone) for r in v.reasons])
         self.assertIsNone(v.fix_sidecar)
 
@@ -89,6 +106,7 @@ class InTheApp(AgeTestCase, unittest.TestCase):
         super().setUp()
         st = settings.load()
         settings.set_value(st, "key_dir", str(self.root))
+        settings.set_value(st, "fingerprint", "warn")
         settings.save(st)
         from vinezip.app.main import build_app
         self.app, self.win = build_app(["test"])
@@ -113,8 +131,8 @@ class InTheApp(AgeTestCase, unittest.TestCase):
         start.choose(sm.ENCRYPT)
         self.assertIsNotNone(start.fingerprint_hint)
         self.win.show_tab("settings")
-        self.win.settings_screen._apply("fingerprint", "off")
-        self.assertEqual(settings.load().fingerprint, "off")  # saved, so the command line agrees
+        self.win.settings_screen._apply("fingerprint", "optional")
+        self.assertEqual(settings.load().fingerprint, "optional")  # saved, so the command line agrees
         self.win.show_tab("start")
         self.assertIsNone(start.fingerprint_hint)
         self.win._start_requested(start.state)
@@ -124,7 +142,16 @@ class InTheApp(AgeTestCase, unittest.TestCase):
         rs = self.win.result_screen
         self.assertEqual(rs.view.word, "PASS")
         self.assertIsNone(rs.fix_box)
-        self.assertIn("turned off in Settings", " ".join(r.text for r in rs.view.reasons))
+        self.assertIn("that's optional", " ".join(r.text for r in rs.view.reasons))
+
+    def test_the_warning_has_a_button_to_settings(self):
+        from vinezip.app import start_model as sm
+        start = self.win.start
+        start.pick_path(make_zip(self.root / "b.zip", ENTRIES))
+        start.choose(sm.ENCRYPT)
+        start.fingerprint_hint.settings_button.click()
+        self.spin(0.05)
+        self.assertIs(self.win.stack.currentWidget(), self.win.screens["settings"])
 
 
 if __name__ == "__main__":

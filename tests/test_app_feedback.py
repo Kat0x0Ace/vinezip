@@ -14,11 +14,11 @@ HAVE_QT = importlib.util.find_spec("PySide6") is not None
 
 
 class FingerprintWording(AgeTestCase, unittest.TestCase):
-    """The 'no server fingerprint' warning names the sidecar it looked for and the file the user picked."""
+    """The "no checksum file" warning names the sidecar it looked for and the file the user picked."""
 
     def no_reference(self, res):
         from vinezip import report
-        return next(p for p in report.warnings(res.outcome) if p.title.startswith("No server fingerprint"))
+        return next(p for p in report.warnings(res.outcome) if p.title.startswith("No checksum file"))
 
     def test_encrypting_a_tar_gz_names_the_tar_gz(self):
         src = make_tar_gz(self.root / "backup.tar.gz", [("a.txt", b"a")])
