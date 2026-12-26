@@ -9,6 +9,7 @@ Other systems have no such mark: supported() is False there and nothing is done.
 """
 from __future__ import annotations
 
+import os
 import sys
 
 from .extract import os_path
@@ -35,6 +36,23 @@ def read_mark(path: str) -> bytes | None:
     except OSError:
         return None
     return data if data and len(data) <= MAX_MARK else None
+
+
+def mark_tree(folder: str, source: str) -> int:
+    """Put `source`'s mark on every file in `folder`; returns how many couldn't get it. Never raises and never
+    stops early, not even for Cancel: it runs after every unzip, even one that failed or was cancelled half-way,
+    because a program that lands on disk without the mark runs without Windows' or macOS's warning."""
+    if not supported():
+        return 0
+    the_mark = read_mark(source)
+    if the_mark is None:
+        return 0
+    failed = 0
+    for here, _dirs, files in os.walk(os_path(folder)):  # unreadable folders are skipped (os.walk's default)
+        for name in files:
+            if write_mark(os.path.join(here, name), the_mark):
+                failed += 1
+    return failed
 
 
 def write_mark(path: str, mark: bytes) -> str | None:

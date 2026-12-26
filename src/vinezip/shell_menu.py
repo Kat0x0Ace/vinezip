@@ -37,12 +37,14 @@ def _keys() -> list[tuple[str, str]]:
 
 def launcher() -> tuple[str, list[str]]:
     """The program that opens the app, and its arguments before the path.
-    Packaged app: the exe itself. From source: pythonw.exe (no console window) -m vinezip.app."""
+    Packaged app: the exe itself. From source: pythonw.exe (no console window) -P -m vinezip.app. -P stops Python
+    from also loading code from the current folder (Explorer may set it to the folder that was right-clicked).
+    An entry written by an older version is rewritten by sync() the next time the app opens."""
     exe = Path(sys.executable)
     if getattr(sys, "frozen", False):
         return str(exe), []
     windowless = exe.with_name("pythonw.exe")
-    return str(windowless if windowless.is_file() else exe), ["-m", "vinezip.app"]
+    return str(windowless if windowless.is_file() else exe), ["-P", "-m", "vinezip.app"]
 
 
 def command() -> str:

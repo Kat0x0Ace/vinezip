@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import BinaryIO
 
+ENCRYPTED_FLAG = 0x1  # zip general-purpose flag bit 0: the entry is password-protected
 ZIP_MAGIC = (b"PK\x03\x04", b"PK\x05\x06")
 GZIP_MAGIC = b"\x1f\x8b"
 XZ_MAGIC = b"\xfd7zXZ\x00"
@@ -102,7 +103,10 @@ class ZipArchive:
         return Entry(info.filename, kind, info.file_size, info.CRC, bool(info.flag_bits & UTF8_FLAG))
 
     def verify_container(self) -> None:
-        """Zip checks each file's CRC as it's read, so there's nothing extra to do up front."""
+        """Zip checks each file's CRC as it's read, so the only thing to check up front is password protection:
+        it isn't supported, and stopping here means nothing is written (reading one would raise half-way)."""
+        if locked := sum(1 for i in self._infos if i.flag_bits & ENCRYPTED_FLAG):
+            raise ArchiveError(f"{locked:,} of its files are password-protected, which vinezip can't open")
 
     def iter_files(self) -> Iterator[tuple[int, BinaryIO]]:
         for index, (info, entry) in enumerate(zip(self._infos, self.entries)):

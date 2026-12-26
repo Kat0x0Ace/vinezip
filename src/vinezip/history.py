@@ -52,7 +52,8 @@ def append(action: str, backup_name: str, verdict: str, age_sha256: str | None,
 def read_all() -> list[dict]:
     """All readable records, oldest first. Damaged lines are skipped rather than failing."""
     try:
-        lines = log_path().read_text(encoding="utf-8").splitlines()
+        # errors="replace": a damaged byte spoils only its own line (skipped below), never the whole log
+        lines = log_path().read_text(encoding="utf-8", errors="replace").splitlines()
     except FileNotFoundError:
         return []
     except OSError:

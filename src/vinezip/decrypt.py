@@ -34,7 +34,8 @@ def looks_like_age_file(path: Path) -> bool:
 def decrypt(age_bin: str, age_file: Path, key_file: Path, out_file: Path, progress: Progress | None = None) -> None:
     """Decrypt age_file to out_file. age's own stderr goes straight to the terminal, so its
     error messages (and a passphrase prompt, if the key file is itself encrypted) stay visible."""
-    cmd = [age_bin, "--decrypt", "--identity", str(key_file), "--output", str(out_file), str(age_file)]
+    cmd = [age_bin, "--decrypt", "--identity", tools.arg(key_file), "--output", tools.arg(out_file),
+           tools.arg(age_file)]
     code = run_watched(progress or Progress(), cmd, watch=str(out_file), total=age_file.stat().st_size,
                        stdout=subprocess.DEVNULL)
     if code != 0:

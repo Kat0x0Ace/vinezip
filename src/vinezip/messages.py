@@ -274,7 +274,8 @@ def malware_found(files: int) -> Problem:
                    ("Don't open anything from this archive - not even the files that weren't flagged.",
                     "Delete the unzipped folder and the archive.",
                     "If someone sent it to you, tell them: their computer may be infected."),
-                   "Defender scanned on this computer. Nothing was uploaded.")
+                   "vinezip uploaded nothing. Defender scanned on this computer; if its cloud protection is on (a Windows "
+                   "Security setting), Defender itself may send it information about suspicious files.")
 
 
 def safety_flags(headline: str) -> Problem:

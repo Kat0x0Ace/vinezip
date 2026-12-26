@@ -189,12 +189,15 @@ def _n(count: int, one: str, many: str) -> str:
     return f"{count:,} {one if count == 1 else many}"
 
 
-def check(dest: str, source: Path, plan: NamePlan | None, unpacked: int, progress: Progress) -> SafetyReport:
-    """Look at every file now in `dest` (a new folder holding only this unzip). Reading stops at Cancel."""
+def check(dest: str, source: Path, plan: NamePlan | None, unpacked: int, progress: Progress,
+          unmarked: int = 0) -> SafetyReport:
+    """Look at every file now in `dest` (a new folder holding only this unzip). Reading stops at Cancel.
+    The "downloaded" mark is already on the files (mark.mark_tree, run even when the unzip failed); `unmarked` is
+    how many couldn't get it. A file that can't be read is skipped, so one locked file never stops the check."""
     rep = SafetyReport(folder=dest, source=str(source))
     root = os_path(dest)
     the_mark = mark.read_mark(str(source)) if mark.supported() else None
-    named = disguised = pictures = unmarked = 0
+    named = disguised = pictures = 0
     paths = []
     for here, dirs, files in os.walk(root):
         rel_here = os.path.relpath(here, root)
@@ -220,8 +223,11 @@ def check(dest: str, source: Path, plan: NamePlan | None, unpacked: int, progres
                 detail = "Only open it if you expected one in this zip and trust who sent it."
             rep.flags.append(Flag(rel, f"{leaf} is {why}", detail, LOOK))
         elif ext in PICTURE | DOCUMENT | TEXT | MEDIA:
-            with open(full, "rb") as f:
-                head = f.read(HEAD_BYTES)
+            try:
+                with open(full, "rb") as f:
+                    head = f.read(HEAD_BYTES)
+            except OSError:  # locked or vanished: skip it (Defender below still scans the folder)
+                continue
             if kind := program_in(head):
                 disguised += 1
                 one, many = _kind_words(ext)
@@ -229,14 +235,16 @@ def check(dest: str, source: Path, plan: NamePlan | None, unpacked: int, progres
                                       f"Its name says .{ext}, but its contents start like a program. {many} don't "
                                       "do that. Don't open it - delete it.", BAD))
             elif ext in ("png", "jpg", "jpeg"):
-                if extra := extra_after_picture(full, ext, os.path.getsize(full)):
+                try:
+                    extra = extra_after_picture(full, ext, os.path.getsize(full))
+                except OSError:
+                    extra = 0
+                if extra:
                     pictures += 1
                     rep.flags.append(Flag(rel, f"{leaf} has {human_size(extra)} of extra data after the picture ends",
                                           "Opening it in a photo viewer still shows just the picture. The extra data "
                                           "only matters if another program pulls it out. If you didn't expect it, "
                                           "delete it.", NOTICE))
-        if the_mark is not None and mark.write_mark(full, the_mark):
-            unmarked += 1
 
     blocked = len(plan.blocked) if plan else 0
     links = len(plan.skipped_links) if plan else 0

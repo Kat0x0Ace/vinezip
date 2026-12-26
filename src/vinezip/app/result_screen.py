@@ -2,6 +2,7 @@
 what to know, what to do now, and one closing button."""
 from __future__ import annotations
 
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -29,10 +30,11 @@ def show_in_folder(path: Path) -> None:
     try:
         if sys.platform == "win32":
             # explorer's own syntax; Windows file names can't contain quotes, so the path can't escape them
-            subprocess.Popen(f'explorer /select,"{path}"')
+            explorer = os.path.join(os.environ.get("SystemRoot") or r"C:\Windows", "explorer.exe")  # full path:
+            subprocess.Popen(f'"{explorer}" /select,"{path}"')  # never an explorer.exe from the current folder
             return
         if sys.platform == "darwin":
-            subprocess.Popen(["open", "-R", str(path)])
+            subprocess.Popen(["/usr/bin/open", "-R", str(path)])
             return
     except OSError:
         pass

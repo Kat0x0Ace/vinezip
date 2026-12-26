@@ -115,6 +115,7 @@ def build(res: RunResult) -> ResultView:
                        else "Don't upload this backup yet.")
         v.cards += [_problem_card(p, "problem") for p in failures(o)]
         v.report = render(o)
+        v.safety = o.safety  # an unzip that failed part-way still shows what the Safety check found in what came out
         return v
 
     if res.action == "zip":

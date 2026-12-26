@@ -172,4 +172,6 @@ def run_title(s: sm.StartState) -> str:
         return "Extracting your files…"
     if s.action == sm.VERIFY and s.quick:
         return "Checking every file…"
-    return "Zipping up your backup…"
+    if s.action == sm.VERIFY:
+        return "Test-restoring your backup…"
+    return "Encrypting your backup…"

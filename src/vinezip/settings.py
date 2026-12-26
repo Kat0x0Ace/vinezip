@@ -109,6 +109,9 @@ def load() -> Settings:
     except OSError as e:
         s.warnings.append(f"couldn't read {path.name} ({e.strerror}) - using defaults")
         return s
+    except UnicodeError:  # not text at all: as damaged as bad JSON, and must not stop vinezip from starting
+        s.warnings.append(f"{path.name} is damaged - using defaults (fix it with: vinezip settings reset)")
+        return s
     try:
         data = json.loads(raw)
     except json.JSONDecodeError:

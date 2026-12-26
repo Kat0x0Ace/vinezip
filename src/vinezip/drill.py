@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
+from . import mark
 from . import messages as m
 from . import safety
 from .archive import ArchiveError, open_archive
@@ -103,13 +104,18 @@ def _run_full(outcome: DrillOutcome, age_file: Path, key: Path | None, work: str
         if short := check_free_space(archive.entries, dest):
             outcome.fatal = m.not_enough_space(*short, dest)
             return
-        outcome.extract = extract_and_verify(archive, outcome.plan, dest, progress)
+        unmarked = 0
+        try:
+            outcome.extract = extract_and_verify(archive, outcome.plan, dest, progress)
+        finally:  # whatever got written keeps the "downloaded" mark - even after an error or Cancel
+            if plain and keep:
+                unmarked = mark.mark_tree(dest, str(age_file))
         if keep:
             outcome.kept_at = os.path.abspath(keep)
-        if plain and keep and not outcome.extract.problems:  # someone else's archive: look at what came out
+        if plain and keep:  # someone else's archive: look at what came out, even if some entries failed
             progress.step(SAFETY, "Safety check")
             outcome.safety = safety.check(outcome.kept_at, age_file, outcome.plan, outcome.extract.bytes_written,
-                                          progress)
+                                          progress, unmarked)
     finally:
         archive.close()  # must close before the temp folder can be deleted on Windows
 

@@ -10,8 +10,10 @@ on-demand scan of the new folder:
 to delete it. A normal scan removes the file quietly and returns 0 with no list - vinezip couldn't say what happened.
 
 MpCmdRun prints paths in the Windows "ANSI" code page, with "?" for characters it can't show, so each reported path
-is matched back to the real files with "?" standing for any one character. Nothing is sent anywhere: Defender scans
-on this computer. Other systems have no scanner a program can call; `scan()` says so instead of pretending.
+is matched back to the real files with "?" standing for any one character. vinezip sends nothing: Defender scans on
+this computer. (Defender's own cloud protection, a Windows Security setting, may send it data about suspicious
+files - the result text says so rather than promising nothing leaves the PC.) Other systems have no scanner a
+program can call; `scan()` says so instead of pretending.
 """
 from __future__ import annotations
 

@@ -8,7 +8,7 @@ from .api import CleanupItem, delete_items
 
 
 def offer_cleanup(items: list[CleanupItem], delete_after: bool, no_delete: bool, passed: bool) -> None:
-    if not items or no_delete:
+    if not items or no_delete or (delete_after and not passed):  # deleting without asking: only after a pass
         _remind(items)
         return
 

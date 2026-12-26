@@ -38,7 +38,7 @@ def find_age_keygen() -> str | None:
 
 def derive_recipients(keygen_bin: str, key_file: Path) -> list[str]:
     """Ask age-keygen for the public key(s) matching the key file (key flow A)."""
-    proc = subprocess.run([keygen_bin, "-y", str(key_file)], capture_output=True, text=True, check=False,
+    proc = subprocess.run([keygen_bin, "-y", tools.arg(key_file)], capture_output=True, text=True, check=False,
                           **procs.extra())  # its error output is captured and never shown
     recipients = [line.strip() for line in proc.stdout.splitlines() if line.strip().startswith("age1")]
     if proc.returncode != 0 or not recipients:
@@ -54,7 +54,7 @@ def _age_cmd(age_bin: str, recipients: list[str], out: Path) -> list[str]:
     cmd = [age_bin]
     for r in recipients:  # several recipients = several keys can each unlock the backup (future "two keys")
         cmd += ["--recipient", r]
-    return cmd + ["--output", str(out)]
+    return cmd + ["--output", tools.arg(out)]
 
 
 def _discard(path: Path) -> None:
@@ -76,7 +76,7 @@ def encrypt_file(age_bin: str, recipients: list[str], src: Path, dest: Path, pro
     part = partial_path(dest)
     _discard(part)  # a leftover from an earlier crash is ours to remove
     try:
-        code = run_watched(progress or Progress(), _age_cmd(age_bin, recipients, part) + [str(src)],
+        code = run_watched(progress or Progress(), _age_cmd(age_bin, recipients, part) + [tools.arg(src)],
                            watch=str(part), total=src.stat().st_size, stdout=subprocess.DEVNULL)
         if code != 0:
             raise EncryptError(f"age exited with code {code}")

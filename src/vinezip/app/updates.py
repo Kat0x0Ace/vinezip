@@ -10,7 +10,7 @@ import re
 import subprocess
 from pathlib import Path
 
-from .. import procs
+from .. import procs, tools
 
 OWNER_REPO = re.compile(r"^[A-Za-z0-9-]{1,39}/[A-Za-z0-9._-]{1,100}$")
 _REMOTE = re.compile(r"github\.com[:/]+(?:[^/@\s]+@)?([A-Za-z0-9-]{1,39})/([A-Za-z0-9._-]{1,100}?)(?:\.git)?/?$")
@@ -41,8 +41,11 @@ def _from_git() -> str | None:
     repo_root = Path(__file__).resolve().parents[3]
     if not (repo_root / ".git").exists():
         return None
+    git = tools.on_path("git")  # never a git.exe from the current folder
+    if git is None:
+        return None
     try:
-        out = subprocess.run(["git", "-C", str(repo_root), "remote", "get-url", "origin"], capture_output=True,
+        out = subprocess.run([git, "-C", str(repo_root), "remote", "get-url", "origin"], capture_output=True,
                              text=True, timeout=5, check=False, **procs.extra())
     except (OSError, subprocess.SubprocessError):
         return None
