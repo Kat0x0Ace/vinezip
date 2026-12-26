@@ -22,10 +22,10 @@ class EncryptFile(AgeTestCase, unittest.TestCase):
         src = make_zip(self.root / "backup.zip", realistic_entries())
         code, out = self.run_cli("encrypt", src, "--key", self.key, "--delete-after")
         self.assertEqual(code, 0, out)
-        self.assertIn("ENCRYPT + VERIFY - backup.zip.age", out)
+        self.assertIn("ENCRYPT + CHECK - backup.zip.age", out)
         self.assertIn("identical to the backup's contents", out)
         self.assertTrue((self.root / "backup.zip.age").is_file())
-        self.assertFalse(src.exists())  # verified plaintext deleted
+        self.assertFalse(src.exists())  # checked plaintext deleted
         self.assertFalse(self.key.exists())
         self.assertFalse((self.root / "backup.zip.age.partial").exists())
         self.assert_no_plaintext_left()

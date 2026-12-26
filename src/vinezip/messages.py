@@ -340,7 +340,7 @@ def files_not_in_zip(count: int) -> Problem:
                    "they're links, special files, or files vinezip wasn't allowed to read (they're listed with this result).",
                    ("If any of them matter, close programs that might be using them and zip again.",
                     "Links are never followed on purpose - they can point outside the folder."),
-                   "Everything else was zipped and verified.")
+                   "Everything else was zipped and checked.")
 
 
 def zip_differs(count: int) -> Problem:
@@ -356,7 +356,7 @@ def files_not_backed_up(count: int) -> Problem:
                    "they're links, special files, or files vinezip wasn't allowed to read (they're listed with this result).",
                    ("If any of them matter, close programs that might be using them and encrypt again.",
                     "Links are never followed on purpose - they can point outside the folder."),
-                   "Everything else was backed up and verified.")
+                   "Everything else was backed up and checked.")
 
 
 def restore_differs_from_original(count: int) -> Problem:

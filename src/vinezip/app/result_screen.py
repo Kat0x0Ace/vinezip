@@ -243,12 +243,12 @@ class ResultScreen(QWidget):
 
     def _fix_box(self, v: rv.ResultView) -> FingerprintHint:
         encrypted_now = v.saved is not None
-        verify = button("Verify the .age")
+        verify = button("Check the .age")
         verify.clicked.connect(lambda: self.verify_file.emit(v.fix_age))
         box = FingerprintHint(
-            "Check this download now - no need to encrypt again:" if encrypted_now else "Add it and verify again:",
+            "Check this download now - no need to encrypt again:" if encrypted_now else "Add it and check again:",
             f"1. Save the backup's checksum file next to the .age, as {v.fix_sidecar.name}.",
-            "2. Verify the .age - vinezip finds the checksum file and compares it. It needs your key, so do this "
+            "2. Check the .age - vinezip finds the checksum file and compares it. It needs your key, so do this "
             "before deleting your key file.", extra=[verify])
         box.open_settings.connect(self.open_settings.emit)
         self.fix_box = box

@@ -264,7 +264,7 @@ class MainWindow(QMainWindow):
         self.show_tab("start")
 
     def _verify_file(self, path) -> None:
-        """Open an .age on the Start screen, ready to verify ('Verify it now' in History, 'Verify the .age' on a
+        """Open an .age on the Start screen, ready to verify ('Check it now' in History, 'Check the .age' on a
         result)."""
         self.set_mode(sm.BACKUPS)
         self.start.pick_path(path)

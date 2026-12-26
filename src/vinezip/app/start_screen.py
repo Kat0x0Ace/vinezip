@@ -25,7 +25,7 @@ from .logo import LogoColors, VineLogo
 from .widgets import (ActionCard, DropZone, FileIcon, FlowRow, GlyphIcon, Row, Stepper, Tag, button, clear_layout,
                       label, section_label)
 
-ACTION_TITLE = {sm.ENCRYPT: "Encrypt + verify", sm.VERIFY: "Verify", sm.RESTORE: "Extract + verify"}
+ACTION_TITLE = {sm.ENCRYPT: "Encrypt + check", sm.VERIFY: "Check", sm.RESTORE: "Extract + check"}
 MODE_TEXT = {
     False: ("Full test-restore", "Extracts every file into a private temp folder and re-reads it. Catches Windows "
                                  "filename problems. Do this at least monthly."),
@@ -34,7 +34,7 @@ MODE_TEXT = {
 }
 HEADLINE = {
     sm.BACKUPS: ("Prove your backup restores.",
-                 "Pick a backup, choose what to do, and vinezip verifies every single file, offline."),
+                 "Pick a backup, choose what to do, and vinezip checks every single file, offline."),
     sm.FILES: ("Zip and unzip - and know it worked.",
                "Drop a zip to check it and unpack it safely, or a folder to zip it. No key, no server, offline."),
 }
@@ -254,7 +254,7 @@ class StartScreen(QWidget):
         self.render()
 
     def choose(self, action: str, quick: bool | None = None) -> None:
-        """Pre-select an action (used by History's "Verify it now")."""
+        """Pre-select an action (used by History's "Check it now")."""
         self.state = sm.choose_action(self.state, action)
         if quick is not None:
             self.state = replace(self.state, quick=quick)

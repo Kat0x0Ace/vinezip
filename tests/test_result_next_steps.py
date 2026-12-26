@@ -1,4 +1,4 @@
-"""Result after Encrypt + verify: the verdict says why it passed, the new .age is shown with where it is, and a
+"""Result after Encrypt + check: the verdict says why it passed, the new .age is shown with where it is, and a
 numbered "What to do now" list follows. When Settings say to warn about a missing checksum file, the fix (which
 file to add, Verify the .age, Turn off in Settings) sits under the reason, and the Start screen says so before the
 run. Model tests always run; app tests need PySide6."""
@@ -183,7 +183,7 @@ class InTheApp(AgeTestCase, unittest.TestCase):
         said = " ".join(lb.text() for lb in rs.fix_box.findChildren(QLabel))
         self.assertIn("as b.zip.sha256", said)
         self.assertEqual(rs.fix_box.settings_button.text(), "Turn off in Settings")
-        verify = next(b for b in rs.fix_box.findChildren(QPushButton) if b.text() == "Verify the .age")
+        verify = next(b for b in rs.fix_box.findChildren(QPushButton) if b.text() == "Check the .age")
         verify.click()
         self.spin()
         self.assertIs(self.win.stack.currentWidget(), self.win.start)

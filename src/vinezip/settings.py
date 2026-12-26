@@ -33,7 +33,7 @@ CHOICES = {
 LOG_DAYS = {"forever": None, "365": 365, "90": 90, "30": 30, "none": 0}
 EXPLAIN = {
     "log": "how long to keep the backup log (forever, 365, 90, 30 days, or none = don't keep a log)",
-    "after_pass": "after a pass: ask before deleting the verified decrypted copy, always delete it, or never delete",
+    "after_pass": "after a pass: ask before deleting the checked decrypted copy, always delete it, or never delete",
     "check": "default check for .age files: full test-restore, quick check, or ask each time",
     "key_file": "your age key file, any name (only its location is saved; empty = key.txt in key_dir)",
     "key_dir": "folder where vinezip looks for key.txt when no key_file is set and --key isn't given",

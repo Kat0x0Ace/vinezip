@@ -50,18 +50,18 @@ python -m vinezip.app
 The switch at the top picks the mode: **Backups** (encrypted backups, needs your key) or **Zip & Unzip** (everyday
 files, no key). Settings → "Open vinezip in" chooses which one it starts in.
 
-**Backups.** Drop or choose a backup or folder, pick what to do (Encrypt + verify, Verify, or Extract + verify - each card says
+**Backups.** Drop or choose a backup or folder, pick what to do (Encrypt + check, Check, or Extract + check - each card says
 exactly what it does for the file you picked), and the run shows each step live with a Cancel button
 (closing the window mid-run also cancels and cleans up first). The result screen shows the verdict, what to do
 next, and a clean-up offer that follows the `after_pass` setting. **History** shows every check and can tell you
-whether a downloaded backup is exactly the file you verified. **Settings** is the same `settings.json` the command
+whether a downloaded backup is exactly the file you checked. **Settings** is the same `settings.json` the command
 line uses. "Check for updates" opens the project's Releases page in your browser; the app never goes online itself.
 
 **Zip & Unzip.** Drop a file to unzip it, or a folder to zip it - vinezip tells them apart.
 - *Unzip* reads `.zip`, `.tar.gz` / `.tgz`, `.tar.xz`, `.tar.bz2` and plain `.tar` (recognised by their contents,
   not their name). "What's inside" lists the files before anything is written (skipped for very large `.tar.xz` /
   `.tar.bz2`, where listing alone takes seconds), and zip bombs are refused. After
-  unzipping, every file is verified, then a **Safety check** looks at what came out: programs, scripts, shortcuts
+  unzipping, every file is checked, then a **Safety check** looks at what came out: programs, scripts, shortcuts
   and macro documents, fake double extensions (`photo.jpg.exe`), "pictures" that are really programs, and data
   hidden after the end of a picture. On Windows, Defender scans the folder (report only - a finding is shown as
   THREAT FOUND). Files keep the "downloaded from the internet" mark, so Windows and macOS still warn before
@@ -85,13 +85,13 @@ Fonts are bundled (Bricolage Grotesque, Atkinson Hyperlegible, JetBrains Mono; S
 
 | Command | What it does |
 |---|---|
-| `python -m vinezip encrypt <backup.zip / backup.tar.gz / folder> --key key.txt` | Encrypt, then verify it restores. Your public key is derived from the key file. A folder is packed and encrypted in one stream (no unencrypted archive on disk) and the restore is compared with your original files, byte for byte. |
-| `python -m vinezip verify <backup.age> --key key.txt` | Prove an encrypted backup restores (full test-restore into a private temp folder). `vinezip <backup.age> --key …` does the same. |
+| `python -m vinezip encrypt <backup.zip / backup.tar.gz / folder> --key key.txt` | Encrypt, then check it restores. Your public key is derived from the key file. A folder is packed and encrypted in one stream (no unencrypted archive on disk) and the restore is compared with your original files, byte for byte. |
+| `python -m vinezip verify <backup.age> --key key.txt` | Prove an encrypted backup restores (full test-restore into a private temp folder). `vinezip <backup.age> --key …` does the same. (The app calls this **Check**; `vinezip check` is something else, below.) |
 | `python -m vinezip verify <backup.age> --key key.txt --quick` | Check every file's contents without extracting them. tar.gz is fully streamed — nothing unencrypted touches the disk; zip needs the decrypted archive briefly in a private temp folder. |
-| `python -m vinezip extract <file> --to <folder>` | Extract + verify into a new or empty folder. An `.age` backup is decrypted first (needs `--key`, or your key file from settings); an unencrypted `.zip` / `.tar.gz` / `.tar.xz` / `.tar.bz2` / `.tar` is just extracted, no key needed, and gets the Safety check. Then every file is re-read from disk and verified. Long paths, emoji names and names that differ only by capital letters are handled. `restore` is the older name and does the same. |
+| `python -m vinezip extract <file> --to <folder>` | Extract + check into a new or empty folder. An `.age` backup is decrypted first (needs `--key`, or your key file from settings); an unencrypted `.zip` / `.tar.gz` / `.tar.xz` / `.tar.bz2` / `.tar` is just extracted, no key needed, and gets the Safety check. Then every file is re-read from disk and checked. Long paths, emoji names and names that differ only by capital letters are handled. `restore` is the older name and does the same. |
 | `python -m vinezip zip <folder>` | Zip a folder into a standard `.zip` next to it (not encrypted; `--output` to choose the file), then read every file back and compare it with the original. Never overwrites. |
 | `python -m vinezip history` | Show the local backup log. |
-| `python -m vinezip check <backup.age>` | Is this exact file one you already verified? Use it after downloading a backup from cloud storage. |
+| `python -m vinezip check <backup.age>` | Is this exact file one you already checked? Use it after downloading a backup from cloud storage. |
 | `python -m vinezip settings` | Show settings; change one with e.g. `python -m vinezip settings log=30`, or `settings reset`. |
 
 Encrypting never overwrites: an existing `.age` is refused, and a failed or cancelled run never leaves a
@@ -107,7 +107,7 @@ An original *folder* is never offered for deletion.
 |---|---|
 | `--expect-sha256 HASH` | compare against this hash instead of a `.sha256` file |
 | `--output FILE` | `encrypt`: where to write the `.age` file |
-| `--delete-after` | after a pass, delete the verified plaintext (and the key, if `delete_key=offer`) without asking |
+| `--delete-after` | after a pass, delete the checked plaintext (and the key, if `delete_key=offer`) without asking |
 | `--no-delete` | never offer to delete anything |
 | `--no-log` | don't record this run in the local backup log |
 | `--full` | `verify`: full test-restore, overriding a `quick` / `ask` setting |
@@ -125,7 +125,7 @@ Exit codes: `0` pass, `1` fail, `2` couldn't start (setup problem).
 | Setting | Values | Default |
 |---|---|---|
 | `log` | `forever`, `365`, `90`, `30` (days), `none` (don't keep a log - also deletes the existing one) | `forever` |
-| `after_pass` | `ask`, `always` (delete the verified plaintext without asking), `never` | `ask` |
+| `after_pass` | `ask`, `always` (delete the checked plaintext without asking), `never` | `ask` |
 | `check` | `full`, `quick`, `ask` (asks in a terminal; runs full when nobody can answer) | `full` |
 | `key_file` | your age key file, any name - only its location is saved (empty = `key.txt` in `key_dir`) | empty |
 | `key_dir` | a folder: where to look for `key.txt` when no `key_file` is set | your Downloads folder |
@@ -154,5 +154,5 @@ Set the same version in `pyproject.toml` and `src/vinezip/__init__.py`, write it
 `docs/release-notes/vX.Y.Z.md` (a tag without it stops the build), push, then push a matching tag
 (`git tag v0.2.0 && git push origin v0.2.0`). The `release` workflow builds both zips with PyInstaller
 (`packaging/vinezip.spec`), bundles age at a pinned version whose download fingerprint must match, runs a real
-encrypt + verify inside each built app (`--self-test`), and publishes the Release. Running the workflow by hand
+encrypt + check inside each built app (`--self-test`), and publishes the Release. Running the workflow by hand
 from the Actions tab does the same without publishing (the zips are kept as workflow artifacts for 7 days).

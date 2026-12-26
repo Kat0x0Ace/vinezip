@@ -28,7 +28,7 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     keyed.add_argument("--no-log", action="store_true", help="don't record this run in the local backup log")
     cleanup = keyed.add_mutually_exclusive_group()
     cleanup.add_argument("--delete-after", action="store_true",
-                         help="after a pass, delete a verified plaintext archive (and the key file, if delete_key=offer) without asking")
+                         help="after a pass, delete a checked plaintext archive (and the key file, if delete_key=offer) without asking")
     cleanup.add_argument("--no-delete", action="store_true", help="never offer to delete anything")
 
     expect = argparse.ArgumentParser(add_help=False)
@@ -41,7 +41,7 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     sub = p.add_subparsers(dest="command", required=True, metavar="COMMAND")
 
     e = sub.add_parser("encrypt", parents=[common, keyed, expect],
-                       help="encrypt a .zip/.tar.gz backup or a folder, then verify it restores")
+                       help="encrypt a .zip/.tar.gz backup or a folder, then check it restores")
     e.add_argument("source", help="a .zip / .tar.gz backup, or a folder")
     e.add_argument("--output", metavar="FILE", help="where to write the .age file (default: next to the source)")
 
@@ -52,7 +52,7 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     thorough.add_argument("--full", action="store_true", help="full test-restore (overrides a 'quick' or 'ask' setting)")
     v.add_argument("--keep", metavar="FOLDER", help=argparse.SUPPRESS)  # old spelling of: restore --to
 
-    for name, help_text in (("extract", "extract into a folder, then verify every file: an .age backup is "
+    for name, help_text in (("extract", "extract into a folder, then check every file: an .age backup is "
                                         "decrypted first; a .zip / .tar(.gz/.xz/.bz2) is just extracted (no key needed)"),
                             ("restore", "same as extract (older name)")):
         r = sub.add_parser(name, parents=[common, keyed, expect], help=help_text)
@@ -70,7 +70,7 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     h.add_argument("--limit", type=int, default=20, help="how many entries to show (default 20)")
 
     c = sub.add_parser("check", parents=[common],
-                       help="is this .age file exactly one you already verified? (e.g. after downloading it)")
+                       help="is this .age file exactly one you already checked? (e.g. after downloading it)")
     c.add_argument("backup", help="the .age file to look up")
 
     st = sub.add_parser("settings", parents=[common], help="show or change settings, e.g.  vinezip settings log=30")

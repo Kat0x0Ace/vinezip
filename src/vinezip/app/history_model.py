@@ -43,11 +43,15 @@ def tone(verdict: str) -> str:
     return {PASS: "pass", WARN: "warn"}.get(verdict, "fail")
 
 
+ACTION_LABEL = {"verify": "check", "encrypt": "encrypt + check", "restore": "extract + check"}  # stored ids stay
+
+
 def rows(records: list[dict]) -> list[Row]:
     out = []
     for r in reversed(records):  # newest first
         files = r.get("files")
-        out.append(Row(history.local_time(r), str(r.get("action", "?")), str(r.get("verdict", "?")),
+        action = str(r.get("action", "?"))
+        out.append(Row(history.local_time(r), ACTION_LABEL.get(action, action), str(r.get("verdict", "?")),
                        tone(str(r.get("verdict", FAIL))), "—" if files is None else f"{files:,}",
                        str(r.get("backup", "?"))))
     return out

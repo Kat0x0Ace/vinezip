@@ -107,28 +107,28 @@ def allowed(action: str, p: Picked | None) -> tuple[bool, str]:
         return False, "Folders get encrypted first"
     if action == RESTORE:  # an unencrypted archive: extract it, no key needed
         return True, ""
-    return False, "Not needed here - Encrypt + verify already verifies the file it makes"
+    return False, "Not needed here - Encrypt + check already checks the file it makes"
 
 
 def card_text(action: str, p: Picked | None) -> tuple[str, str]:
     """(who it's for, what it does) for an action card, spelled out for the file that was picked."""
     if action == ENCRYPT:
         if p and p.kind == "folder":
-            return "For this folder:", ("pack and encrypt it in one go with your key, then verify every file comes "
+            return "For this folder:", ("pack and encrypt it in one go with your key, then check every file comes "
                                         "back identical to your folder.")
-        return "For .zip / .tar.gz:", ("encrypt it into an .age file with your key, then run Verify on the result. "
+        return "For .zip / .tar.gz:", ("encrypt it into an .age file with your key, then run Check on the result. "
                                        "Use before uploading.")
     if action == VERIFY:
-        return "For .age files:", ("decrypt and unpack into a private temp folder, verify every file, then delete "
+        return "For .age files:", ("decrypt and unpack into a private temp folder, check every file, then delete "
                                    "it all. Nothing is kept.")
     if p and p.kind == "plain":
         return f"For this {p.fmt or 'archive'}:", ("unpack it into a folder you choose - no key needed, nothing to "
-                                                    "decrypt. Then every file is re-read from disk and verified "
+                                                    "decrypt. Then every file is re-read from disk and checked "
                                                     "against the archive.")
     if p and p.kind == "age":
         return "For this .age file:", ("decrypt it with your key, unpack it into a folder you choose, then re-read "
-                                       "every file from disk and verify it against the backup.")
-    return "For .age, .zip or .tar.gz:", ("unpack into a folder you choose, then verify every file. An .age backup "
+                                       "every file from disk and check it against the backup.")
+    return "For .age, .zip or .tar.gz:", ("unpack into a folder you choose, then check every file. An .age backup "
                                           "is decrypted with your key first.")
 
 
@@ -187,7 +187,7 @@ def file_problem(p: Picked | None, action: str | None, mode: str = BACKUPS) -> F
     if action == ENCRYPT and p.output_exists and p.output:
         return FileProblem("An encrypted copy already exists.",
                            f"{p.output.name} is already there, and vinezip never overwrites files. Delete or rename "
-                           f"the old copy, or choose it instead and pick Verify.")
+                           f"the old copy, or choose it instead and pick Check.")
     return None
 
 
@@ -274,12 +274,12 @@ def with_key(state: StartState, key: Path | None) -> StartState:
 
 def action_label(state: StartState) -> str:
     if state.mode == FILES:
-        return "Zip + verify" if state.action == ZIP else "Unzip + check"
+        return "Zip + check" if state.action == ZIP else "Unzip + check"
     if state.action == ENCRYPT:
-        return "Encrypt folder + verify" if state.picked and state.picked.kind == "folder" else "Encrypt + verify"
+        return "Encrypt folder + check" if state.picked and state.picked.kind == "folder" else "Encrypt + check"
     if state.action == VERIFY:
-        return "Quick check" if state.quick else "Verify"
-    return "Extract + verify"
+        return "Quick check" if state.quick else "Check"
+    return "Extract + check"
 
 
 def go_button(state: StartState) -> tuple[str, bool]:
@@ -290,7 +290,7 @@ def go_button(state: StartState) -> tuple[str, bool]:
         if file_problem(state.picked, state.action, FILES):
             return "Choose a zip or a folder", False
         if state.action == ZIP:
-            return ("Zip + verify", True) if state.zip_to else ("Choose where to save", False)
+            return ("Zip + check", True) if state.zip_to else ("Choose where to save", False)
         if not state.restore_to:
             return "Choose a folder", False
         return action_label(state), True

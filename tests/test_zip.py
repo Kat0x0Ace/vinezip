@@ -60,7 +60,7 @@ class ZipAndVerify(AgeTestCase, unittest.TestCase):
             self.assertTrue(infos["trip photos/sub/fotó ñandú.txt"].flag_bits & 0x800)  # UTF-8 name flag
         self.assertFalse(list(self.root.glob("*.partial")))
         text = report.render(res.outcome)
-        self.assertIn("ZIP + VERIFY", text)
+        self.assertIn("ZIP + CHECK", text)
         self.assertIn("anyone who gets this zip can open it", text)
         text.encode("cp1252")
 
@@ -140,7 +140,7 @@ class ZipAndVerify(AgeTestCase, unittest.TestCase):
         folder = make_folder(self.root)
         code, text = self.run_cli("zip", str(folder))
         self.assertEqual(code, 0)
-        self.assertIn("ZIP + VERIFY - trip photos.zip   PASS", text)
+        self.assertIn("ZIP + CHECK - trip photos.zip   PASS", text)
         self.assertTrue((self.root / "trip photos.zip").is_file())
 
 
@@ -175,7 +175,7 @@ class ZipInTheApp(AgeTestCase, unittest.TestCase):
         start.pick_path(folder)
         s = start.state
         self.assertEqual((s.action, s.zip_to), (sm.ZIP, self.root / "trip photos.zip"))
-        self.assertEqual(sm.go_button(s), ("Zip + verify", True))
+        self.assertEqual(sm.go_button(s), ("Zip + check", True))
         self.assertEqual(sm.stepper(s), [("Folder", "done"), ("Where", "done"), ("Ready", "ready")])
         self.assertFalse(start.not_encrypted.isHidden())
         self.assertFalse(start.key_section.isVisible())

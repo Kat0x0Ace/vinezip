@@ -312,7 +312,7 @@ class Stepper(QWidget):
 
 
 class ActionCard(QPushButton):
-    """A big checkable choice (Encrypt + verify / Verify / Restore; Full / Quick)."""
+    """A big checkable choice (Encrypt + check / Check / Extract + check; Full / Quick)."""
 
     def __init__(self, title: str, body: str):
         super().__init__()

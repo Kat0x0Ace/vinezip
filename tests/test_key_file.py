@@ -85,14 +85,14 @@ class KeyInARun(AgeTestCase, unittest.TestCase):
         self.assertEqual(code, 0, out)
         self.assertTrue(self.key.exists(), "default: --delete-after never includes the key")
         self.assertIn("delete it only if you keep another copy", out)
-        self.assertFalse((self.root / "b.zip").exists(), "the verified plaintext is still deleted")
+        self.assertFalse((self.root / "b.zip").exists(), "the checked plaintext is still deleted")
         self.keep_a_key_copy()
         self.run_cli("verify", age, "--key", self.key, "--delete-after")
         self.assertFalse(self.key.exists())
 
 
 class KeyAskedSeparatelyInTheTerminal(unittest.TestCase):
-    """Interactive clean-up: Enter deletes the verified plaintext, but the key needs its own typed yes."""
+    """Interactive clean-up: Enter deletes the checked plaintext, but the key needs its own typed yes."""
 
     def setUp(self):
         self.dir = Path(tempfile.mkdtemp())

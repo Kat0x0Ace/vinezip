@@ -71,28 +71,28 @@ class Rules(Fixture):
     def test_actions_allowed_per_kind(self):
         zp, ag, fo = sm.inspect(self.zip), sm.inspect(self.age), sm.inspect(self.folder)
         self.assertEqual([sm.allowed(a, zp)[0] for a in sm.ACTIONS], [True, False, True])  # plain: extract ok
-        self.assertIn("Encrypt + verify already verifies", sm.allowed(sm.VERIFY, zp)[1])
+        self.assertIn("Encrypt + check already checks", sm.allowed(sm.VERIFY, zp)[1])
         self.assertEqual([sm.allowed(a, ag)[0] for a in sm.ACTIONS], [False, True, True])
         self.assertEqual(sm.allowed(sm.VERIFY, fo), (False, "Folders get encrypted first"))
         self.assertEqual(sm.choose_action(self.state(self.age), sm.ENCRYPT).action, None)  # refused
 
     def test_ready_paths(self):
         s = sm.choose_action(self.state(self.zip), sm.ENCRYPT)
-        self.assertEqual(sm.go_button(s), ("Encrypt + verify", True))
+        self.assertEqual(sm.go_button(s), ("Encrypt + check", True))
         s = sm.choose_action(self.state(self.folder), sm.ENCRYPT)
-        self.assertEqual(sm.go_button(s), ("Encrypt folder + verify", True))
+        self.assertEqual(sm.go_button(s), ("Encrypt folder + check", True))
         s = sm.choose_action(self.state(self.age, check="quick"), sm.VERIFY)
         self.assertEqual(sm.go_button(s), ("Quick check", True))
 
     def test_ask_each_time_requires_choosing_thoroughness(self):
         s = sm.choose_action(self.state(self.age, check="ask"), sm.VERIFY)
         self.assertEqual(sm.go_button(s), ("Choose how thorough", False))
-        self.assertEqual(sm.go_button(sm.replace(s, quick=False)), ("Verify", True))
+        self.assertEqual(sm.go_button(sm.replace(s, quick=False)), ("Check", True))
 
     def test_extract_suggests_a_new_folder_and_needs_it_empty(self):
         s = sm.choose_action(self.state(self.age), sm.RESTORE)
         self.assertEqual(s.restore_to, self.root / "backup")  # backup.tar.gz.age -> backup, next to it
-        self.assertEqual(sm.go_button(s), ("Extract + verify", True))
+        self.assertEqual(sm.go_button(s), ("Extract + check", True))
         (self.root / "backup").mkdir()
         (self.root / "backup" / "x").write_text("taken")
         self.assertEqual(sm.choose_action(self.state(self.age), sm.RESTORE).restore_to, self.root / "backup (2)")
@@ -101,17 +101,17 @@ class Rules(Fixture):
         self.assertIn("isn't empty", busy.restore_problem)
         empty = self.root / "out"
         empty.mkdir()
-        self.assertEqual(sm.go_button(sm.choose_restore_folder(s, empty)), ("Extract + verify", True))
+        self.assertEqual(sm.go_button(sm.choose_restore_folder(s, empty)), ("Extract + check", True))
 
     def test_extracting_a_plain_archive_needs_no_key(self):
         s = sm.with_key(sm.choose_action(self.state(self.zip), sm.RESTORE), self.root / "nope.txt")
         self.assertFalse(sm.needs_key(s))
-        self.assertEqual(sm.go_button(s), ("Extract + verify", True))  # no key.txt, still ready
+        self.assertEqual(sm.go_button(s), ("Extract + check", True))  # no key.txt, still ready
         self.assertEqual([n for n, _ in sm.stepper(s)], ["Backup", "What to do", "Folder", "Ready"])
         lead, body = sm.card_text(sm.RESTORE, s.picked)
         self.assertEqual(lead, "For this zip:")
         self.assertIn("no key needed", body)
-        self.assertIn("verified", body)
+        self.assertIn("checked against the archive", body)
         age_lead, age_body = sm.card_text(sm.RESTORE, sm.inspect(self.age))
         self.assertEqual(age_lead, "For this .age file:")
         self.assertIn("decrypt it with your key", age_body)
@@ -161,7 +161,7 @@ class WindowSmoke(Fixture):
             self.assertEqual(win.windowTitle(), "vinezip · backup.zip")
             start.action_cards[sm.ENCRYPT].click()
             self.assertTrue(start.go.isEnabled())
-            self.assertEqual(start.go.text(), "Encrypt + verify")
+            self.assertEqual(start.go.text(), "Encrypt + check")
             start.clear()
             self.assertFalse(start.go.isEnabled())
             win.show_tab("history")

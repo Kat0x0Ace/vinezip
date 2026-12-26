@@ -120,9 +120,9 @@ class HistoryScreen(QWidget):
         col = QVBoxLayout()
         col.setSpacing(2)
         good = hm.last_verified(records)
-        col.addWidget(label("Last verified backup", "Mute"))
+        col.addWidget(label("Last checked backup", "Mute"))
         col.addWidget(label(hm.ago(good), "Big"))
-        col.addWidget(label(f"{good.get('backup', '?')} · {good.get('verdict')}" if good else "Nothing verified yet",
+        col.addWidget(label(f"{good.get('backup', '?')} · {good.get('verdict')}" if good else "Nothing checked yet",
                             "Mute", path=bool(good)))
         h.addLayout(col, 1)
         return box
@@ -172,7 +172,7 @@ class HistoryScreen(QWidget):
     def _check_card(self) -> QFrame:
         card, v = _card("Check a downloaded backup")
         v.addWidget(label("Got a backup back from cloud storage? vinezip fingerprints it and tells you whether it's "
-                          "exactly the file you verified. No key needed.", None, wrap=True))
+                          "exactly the file you checked. No key needed.", None, wrap=True))
         b = button("Choose a backup file…")
         b.clicked.connect(self._choose_download)
         v.addWidget(b, 0, Qt.AlignmentFlag.AlignLeft)
@@ -233,9 +233,9 @@ class HistoryScreen(QWidget):
             v.addWidget(_word("✕  NOT IN YOUR LOG", "bad"))
             v.addWidget(label("This exact file was never checked on this computer. It may have changed in cloud "
                               "storage.", None, wrap=True))
-            v.addWidget(label("1. Run a full Verify on it before trusting it.\n"
+            v.addWidget(label("1. Run a full Check on it before trusting it.\n"
                               "2. If it fails, use another copy of the backup.", None, wrap=True))
-            verify = button("Verify it now")
+            verify = button("Check it now")
             verify.clicked.connect(lambda: self.verify_file.emit(path))
             v.addWidget(verify, 0, Qt.AlignmentFlag.AlignLeft)
         v.addWidget(label(f"sha256 {result.sha256}", "Mono", path=True))

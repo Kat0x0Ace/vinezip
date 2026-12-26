@@ -3,7 +3,7 @@
 **A backup you've never restored is a hope, not a backup.** vinezip proves your encrypted backups actually
 restore: one click, fully offline, a clear **PASS** or **FAIL**.
 
-<img src="docs/screenshots/demo.gif" alt="vinezip demo: an encrypted backup is verified and passes, then a downloaded zip is unzipped, checked and passes its safety check" width="100%">
+<img src="docs/screenshots/demo.gif" alt="vinezip demo: an encrypted backup is checked and passes, then a downloaded zip is unzipped, checked and passes its safety check" width="100%">
 
 ## Why I built it
 I back up a server every month: zip it, encrypt it with [age](https://github.com/FiloSottile/age), upload it to
@@ -15,14 +15,14 @@ everything, then remembering to delete the decrypted copy and the key. vinezip r
 
 ## What it does
 **Backups** (uses your age key)
-- **Encrypt + verify** a file or folder, then prove the result restores.
-- **Verify** a backup: decrypt into a private temp folder, extract every file, check every checksum (and the
+- **Encrypt + check** a file or folder, then prove the result restores.
+- **Check** a backup: decrypt into a private temp folder, extract every file, check every checksum (and the
   backup's `.sha256` checksum file if it's there), then delete everything decrypted.
-- **Extract + verify** into a folder, checked file by file.
-- **History**: is the file you just downloaded the exact one you verified?
+- **Extract + check** into a folder, checked file by file.
+- **History**: is the file you just downloaded the exact one you checked?
 
 **Zip & Unzip** (everyday files, no key)
-- **Unzip** `.zip` / `.tar.gz` / `.tar.xz` / `.tar.bz2` / `.tar`: see what's inside first, verify every file, then
+- **Unzip** `.zip` / `.tar.gz` / `.tar.xz` / `.tar.bz2` / `.tar`: see what's inside first, check every file, then
   a **safety check** for disguised programs, fake double extensions (`photo.jpg.exe`), data hidden in pictures and
   zip bombs, plus a Windows Defender scan.
 - **Zip** a folder, then read it back and compare it byte for byte.
@@ -33,7 +33,7 @@ case (Windows and macOS silently overwrite one with the other), and unsafe `../`
 **Private by design:** no network calls, no account. The key is handed to `age` by path; vinezip never reads it.
 
 <p>
-  <img src="docs/screenshots/result-pass.png" alt="Backup verified: PASS, all files match byte for byte, checksum file matches" width="49%">
+  <img src="docs/screenshots/result-pass.png" alt="Backup checked: PASS, all files match byte for byte, checksum file matches" width="49%">
   <img src="docs/screenshots/unzip-pass.png" alt="Unzip: PASS, with the safety check open showing every check passed" width="49%">
 </p>
 
@@ -73,11 +73,11 @@ set `vinezip settings delete_key=offer`.
 ## Command line
 | Command | What it does |
 |---|---|
-| `vinezip encrypt <file or folder> --key key.txt` | Encrypt, then verify it restores |
+| `vinezip encrypt <file or folder> --key key.txt` | Encrypt, then check it restores |
 | `vinezip verify <backup.age> --key key.txt` | Prove a backup restores (`--quick` checks without extracting) |
-| `vinezip extract <file> --to <folder>` | Extract + verify |
+| `vinezip extract <file> --to <folder>` | Extract + check |
 | `vinezip zip <folder>` | Zip, then read it back and compare |
-| `vinezip check <backup.age>` | Is this the exact file you verified? |
+| `vinezip check <backup.age>` | Is this the exact file you checked? |
 
 Exit codes: `0` pass, `1` fail, `2` setup problem. All flags, settings and details:
 [docs/USAGE.md](docs/USAGE.md).

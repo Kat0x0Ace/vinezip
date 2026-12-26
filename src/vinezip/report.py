@@ -13,8 +13,8 @@ MAX_LISTED = 10
 PASS, WARN, FAIL = "PASS", "PASS WITH WARNINGS", "FAIL"
 THREAT = "THREAT FOUND"  # Windows Defender recognised malware in an unzipped archive: a failure, said plainly
 FAILED = (FAIL, THREAT)
-TITLES = {"verify": "RESTORE DRILL", "encrypt": "ENCRYPT + VERIFY", "restore": "EXTRACT + VERIFY",
-          "extract": "EXTRACT + VERIFY", "zip": "ZIP + VERIFY"}
+TITLES = {"verify": "RESTORE DRILL", "encrypt": "ENCRYPT + CHECK", "restore": "EXTRACT + CHECK",
+          "extract": "EXTRACT + CHECK", "zip": "ZIP + CHECK"}
 KEEPS_FILES = ("restore", "extract")  # actions that leave the files in a folder the user chose
 
 
@@ -134,7 +134,7 @@ def _summary(o: DrillOutcome) -> list[str]:
     if o.extract:
         e = o.extract
         how = ("read back out of the zip" if o.action == "zip" else
-               "checked in place (quick verify - nothing extracted)" if e.in_place else "verified")
+               "checked in place (quick check - nothing extracted)" if e.in_place else "checked")
         lines.append(f"  entries ........ {e.files_verified}/{e.files_expected} files {how} ({e.bytes_written:,} bytes)")
         if e.long_paths:
             lines.append(f"  long paths ..... {e.long_paths} over 260 chars (handled)")
@@ -193,13 +193,13 @@ def _next_step(o: DrillOutcome) -> str:
     if o.action == "zip":
         return f"  - Your zip is ready: {o.kept_at}. It isn't encrypted - for private files, use an .age backup."
     if o.action in KEEPS_FILES:
-        return f"  - Your files are extracted and verified in {o.kept_at}."
+        return f"  - Your files are extracted and checked in {o.kept_at}."
     if o.action == "encrypt":  # just made: it can't be in cloud storage yet
-        return (f"  - Backup verified - safe to upload. Upload {o.backup_name}"
+        return (f"  - Backup checked - safe to upload. Upload {o.backup_name}"
                 + ("" if o.source_folder else " (and its .sha256, if you have one)") + " to your cloud storage.")
     if o.source_folder:
-        return f"  - Backup verified - safe to upload. If {o.backup_name} isn't in your cloud storage yet, upload it."
-    return (f"  - Backup verified - safe to upload. If {o.backup_name} isn't in your cloud storage yet, upload it "
+        return f"  - Backup checked - safe to upload. If {o.backup_name} isn't in your cloud storage yet, upload it."
+    return (f"  - Backup checked - safe to upload. If {o.backup_name} isn't in your cloud storage yet, upload it "
             "(with its .sha256, if you have one).")
 
 

@@ -46,7 +46,7 @@ def plan_rows(s: sm.StartState) -> list[Row]:
                else "no checksum file (optional)")
         rows.append(Row(pg.READ, "Checksum and check every name", f"{ref} · unsafe paths · case collisions"))
         rows.append(Row(pg.EXTRACT, f"Extract into {s.restore_to}" if s.action == sm.RESTORE else "Extract every file"))
-        rows.append(Row(pg.VERIFY, "Re-read every file from disk", "verify each one"))
+        rows.append(Row(pg.VERIFY, "Re-read every file from disk", "check each one"))
         if plain:
             rows.append(Row(pg.SAFETY, "Safety check", "programs in disguise · hidden data · downloaded mark"))
             if defender_path():

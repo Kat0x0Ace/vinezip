@@ -133,13 +133,13 @@ class SettingsInAction(AgeTestCase, unittest.TestCase):
         code, out = self.run_cli("verify", self.backup(), "--key", self.key, "--no-delete")
         self.assertIn("checked in place", out)
         code, out = self.run_cli("verify", self.root / "b.zip.age", "--key", self.key, "--no-delete", "--full")
-        self.assertIn("files verified", out)
+        self.assertIn("files checked (", out)
 
     def test_check_ask_runs_full_when_nobody_can_answer(self):
         self.run_cli("settings", "check=ask")
         code, out = self.run_cli("verify", self.backup(), "--key", self.key, "--no-delete")
         self.assertEqual(code, 0, out)
-        self.assertIn("files verified", out)
+        self.assertIn("files checked (", out)
 
     def test_key_found_in_key_folder_without_flag(self):
         keys = self.root / "keys"

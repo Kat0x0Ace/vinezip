@@ -424,7 +424,7 @@ def cleanup_items(res: RunResult, offer_key: bool = False) -> list[CleanupItem]:
         items.append(CleanupItem(res.key, "you said you keep another copy of this key") if offer_key
                      else CleanupItem(res.key, KEY_OPT_IN_WHY, opt_in=True))
     if res.passed and res.plaintext and res.plaintext.exists():
-        items.append(CleanupItem(res.plaintext, "plaintext - the verified .age backup contains it"))
+        items.append(CleanupItem(res.plaintext, "plaintext - the checked .age backup contains it"))
     return sorted(items, key=lambda i: i.opt_in)  # an opt_in key comes last, below what the main button deletes
 
 

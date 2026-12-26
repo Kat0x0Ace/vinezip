@@ -97,7 +97,7 @@ class StartModelInto(AgeTestCase, unittest.TestCase):
     def test_one_folder_goes_next_to_the_zip_as_one_new_folder(self):
         s = self.extract_state(make_zip(self.dl / "test folder.zip", IN_FOLDER))
         self.assertEqual((s.restore_to, s.into_top), (self.dl / "test folder", True))
-        self.assertEqual(self.sm.go_button(s), ("Extract + verify", True))
+        self.assertEqual(self.sm.go_button(s), ("Extract + check", True))
 
     def test_a_taken_name_falls_back_to_a_numbered_folder(self):
         (self.dl / "test folder").mkdir()  # even empty: "into" always makes a new folder

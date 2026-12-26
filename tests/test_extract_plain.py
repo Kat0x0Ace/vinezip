@@ -1,4 +1,4 @@
-"""Extract + verify: an unencrypted .zip / .tar.gz is unpacked into a folder (no key, nothing decrypted) and every
+"""Extract + check: an unencrypted .zip / .tar.gz is unpacked into a folder (no key, nothing decrypted) and every
 file is re-read and verified; an .age file goes through the same path as restore. Command line and app."""
 import hashlib
 import importlib.util
@@ -90,7 +90,7 @@ class ExtractPlain(AgeTestCase, unittest.TestCase):
         src = make_zip(self.root / "b.zip", [("a.txt", b"a")])
         code, out = self.run_cli("extract", src, "--to", self.root / "one", "--no-delete")
         self.assertEqual(code, 0, out)
-        self.assertIn("EXTRACT + VERIFY", out)
+        self.assertIn("EXTRACT + CHECK", out)
         self.assertEqual((self.root / "one" / "a.txt").read_bytes(), b"a")
         code, out = self.run_cli("restore", src, "--to", self.root / "two", "--no-delete")
         self.assertEqual(code, 0, out)
@@ -137,7 +137,7 @@ class ExtractInTheApp(AgeTestCase, unittest.TestCase):
         self.assertTrue(card.isEnabled())
         self.assertIn("For this tar.gz:", card.body.text())
         self.assertTrue(self.win.start.go.isEnabled(), self.win.start.go.text())
-        self.assertEqual(self.win.start.go.text(), "Extract + verify")
+        self.assertEqual(self.win.start.go.text(), "Extract + check")
         self.win._start_requested(self.win.start.state)
         deadline = time.monotonic() + 30
         while self.win.stack.currentWidget() is not self.win.result_screen and time.monotonic() < deadline:

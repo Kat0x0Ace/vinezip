@@ -80,7 +80,7 @@ class RestoreDrill(unittest.TestCase):
         code, out = self.run_cli(age_path, "--key", self.key, "--expect-sha256", digest, "--no-delete")
         self.assertEqual(code, 0, out)
         self.assertIn("   PASS\n", out)
-        self.assertIn("2/2 files verified", out)
+        self.assertIn("2/2 files checked (", out)
         self.assertIn("safe to upload. If backup.zip.age isn't in your cloud storage yet, upload it", out)
         self.assert_no_plaintext_left()
 
@@ -218,7 +218,7 @@ class RestoreDrill(unittest.TestCase):
         self.assertEqual(code, 0, out)
         self.assertIn("   PASS\n", out)
         self.assertIn("format ......... tar.gz", out)
-        self.assertIn("2/2 files verified", out)
+        self.assertIn("2/2 files checked (", out)
         self.assertFalse(tpath.exists())
         self.assertFalse(self.key.exists())
         self.assert_no_plaintext_left()
@@ -227,7 +227,7 @@ class RestoreDrill(unittest.TestCase):
         age_path, _, _ = self.encrypt_tar(realistic_entries())
         code, out = self.run_cli(age_path, "--key", self.key, "--no-delete")
         self.assertEqual(code, 0, out)
-        self.assertIn(f"{len(realistic_entries())}/{len(realistic_entries())} files verified", out)
+        self.assertIn(f"{len(realistic_entries())}/{len(realistic_entries())} files checked (", out)
         self.assertIn("case-collision", out)
 
     def test_tar_gz_symlink_is_a_warning(self):
