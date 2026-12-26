@@ -134,5 +134,34 @@ class EncryptFolder(AgeTestCase, unittest.TestCase):
         self.assertIn("Nothing to encrypt there", out)
 
 
+class DiscardLockedPartial(unittest.TestCase):
+    """Right after age is stopped, Windows can still say the .partial is in use (error 32): retry, don't leave it."""
+
+    def test_a_briefly_locked_partial_is_still_deleted(self):
+        import tempfile
+        from vinezip import encrypt
+        part = Path(tempfile.mkdtemp()) / "x.age.partial"
+        part.write_bytes(b"half")
+        real_unlink, calls = Path.unlink, []
+
+        def locked_twice(self, *a, **kw):
+            calls.append(1)
+            if len(calls) <= 2:
+                raise PermissionError(13, "The process cannot access the file because it is being used")
+            return real_unlink(self, *a, **kw)
+
+        with mock.patch.object(Path, "unlink", locked_twice), mock.patch.object(encrypt, "DISCARD_WAIT", 0):
+            encrypt._discard(part)
+        self.assertFalse(part.exists())
+        self.assertEqual(len(calls), 3)
+
+    def test_a_file_that_stays_locked_gives_up_without_raising(self):
+        from vinezip import encrypt
+        with mock.patch.object(Path, "unlink", side_effect=PermissionError(13, "locked")) as unlink, \
+                mock.patch.object(encrypt, "DISCARD_WAIT", 0):
+            encrypt._discard(Path("never-deleted.partial"))
+        self.assertEqual(unlink.call_count, encrypt.DISCARD_TRIES)
+
+
 if __name__ == "__main__":
     unittest.main()

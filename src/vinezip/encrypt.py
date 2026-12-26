@@ -13,6 +13,7 @@ import os
 import stat
 import subprocess
 import tarfile
+import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -57,13 +58,24 @@ def _age_cmd(age_bin: str, recipients: list[str], out: Path) -> list[str]:
     return cmd + ["--output", tools.arg(out)]
 
 
+DISCARD_TRIES, DISCARD_WAIT = 20, 0.1  # up to ~2 s
+
+
 def _discard(path: Path) -> None:
-    try:
-        path.unlink()
-    except FileNotFoundError:
-        pass
-    except OSError:
-        pass  # reported by the caller's cleanup check if it matters
+    """Delete a half-written .age. Right after age is stopped, Windows can still report the file "in use by another
+    process" (error 32) for a moment - usually Defender scanning the new file - so a locked file is retried for up
+    to ~2 seconds instead of being left behind."""
+    for attempt in range(DISCARD_TRIES):
+        try:
+            path.unlink()
+            return
+        except FileNotFoundError:
+            return
+        except PermissionError:
+            if attempt + 1 < DISCARD_TRIES:
+                time.sleep(DISCARD_WAIT)
+        except OSError:
+            return  # reported by the caller's cleanup check if it matters
 
 
 def _finalize(part: Path, dest: Path) -> None:
