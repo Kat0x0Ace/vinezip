@@ -28,7 +28,7 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     keyed.add_argument("--no-log", action="store_true", help="don't record this run in the local backup log")
     cleanup = keyed.add_mutually_exclusive_group()
     cleanup.add_argument("--delete-after", action="store_true",
-                         help="after a pass, delete the key file (and a verified plaintext archive) without asking")
+                         help="after a pass, delete a verified plaintext archive (and the key file, if delete_key=offer) without asking")
     cleanup.add_argument("--no-delete", action="store_true", help="never offer to delete anything")
 
     expect = argparse.ArgumentParser(add_help=False)

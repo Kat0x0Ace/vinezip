@@ -406,19 +406,26 @@ def log_run(res: RunResult, st: Settings) -> str | None:
 class CleanupItem:
     path: Path
     why: str
+    opt_in: bool = False  # the key, when you haven't said you keep another copy: shown, never ticked or bulk-deleted
 
 
-def cleanup_items(res: RunResult) -> list[CleanupItem]:
-    """What can be deleted now: the key file (the password manager keeps the master copy) and, after a pass,
-    the original archive - but only when it's proven identical to what the backup holds."""
+KEY_OPT_IN_WHY = "only if you keep another copy - without it, every backup made with this key can't be opened"
+
+
+def cleanup_items(res: RunResult, offer_key: bool = False) -> list[CleanupItem]:
+    """What can be deleted now: after a pass, the original archive - but only when it's proven identical to what the
+    backup holds - and the key file. The key is always listed, but unless `offer_key` (the delete_key setting says
+    you keep another copy) it's opt_in: never ticked, never part of a bulk or automatic delete, because deleting the
+    only key loses every backup made with it."""
     items = []
     if res.action in ("extract", "zip"):  # no key was used and nothing was decrypted: nothing to clean up
         return items
     if res.key and res.key.exists():
-        items.append(CleanupItem(res.key, "your password manager keeps the master copy"))
+        items.append(CleanupItem(res.key, "you said you keep another copy of this key") if offer_key
+                     else CleanupItem(res.key, KEY_OPT_IN_WHY, opt_in=True))
     if res.passed and res.plaintext and res.plaintext.exists():
         items.append(CleanupItem(res.plaintext, "plaintext - the verified .age backup contains it"))
-    return items
+    return sorted(items, key=lambda i: i.opt_in)  # an opt_in key comes last, below what the main button deletes
 
 
 def delete_items(items: list[CleanupItem]) -> list[tuple[CleanupItem, str | None]]:

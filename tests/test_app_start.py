@@ -117,11 +117,11 @@ class Rules(Fixture):
         self.assertIn("decrypt it with your key", age_body)
         # an .age file still needs the key
         s2 = sm.with_key(sm.choose_action(self.state(self.age), sm.RESTORE), self.root / "nope.txt")
-        self.assertEqual(sm.go_button(s2), ("Add key.txt to continue", False))
+        self.assertEqual(sm.go_button(s2), ("Add your key file to continue", False))
 
     def test_missing_key_blocks_start(self):
         s = sm.with_key(sm.choose_action(self.state(self.zip), sm.ENCRYPT), self.root / "nope.txt")
-        self.assertEqual(sm.go_button(s), ("Add key.txt to continue", False))
+        self.assertEqual(sm.go_button(s), ("Add your key file to continue", False))
         self.assertEqual([st for _, st in sm.stepper(s)], ["done", "done", "cur", "todo"])
 
     def test_existing_encrypted_copy_blocks_encrypt(self):

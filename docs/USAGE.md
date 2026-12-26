@@ -88,7 +88,7 @@ Fonts are bundled (Bricolage Grotesque, Atkinson Hyperlegible, JetBrains Mono; S
 | `python -m vinezip encrypt <backup.zip / backup.tar.gz / folder> --key key.txt` | Encrypt, then verify it restores. Your public key is derived from the key file. A folder is packed and encrypted in one stream (no unencrypted archive on disk) and the restore is compared with your original files, byte for byte. |
 | `python -m vinezip verify <backup.age> --key key.txt` | Prove an encrypted backup restores (full test-restore into a private temp folder). `vinezip <backup.age> --key …` does the same. |
 | `python -m vinezip verify <backup.age> --key key.txt --quick` | Check every file's contents without extracting them. tar.gz is fully streamed — nothing unencrypted touches the disk; zip needs the decrypted archive briefly in a private temp folder. |
-| `python -m vinezip extract <file> --to <folder>` | Extract + verify into a new or empty folder. An `.age` backup is decrypted first (needs `--key`, or key.txt in your key folder); an unencrypted `.zip` / `.tar.gz` / `.tar.xz` / `.tar.bz2` / `.tar` is just extracted, no key needed, and gets the Safety check. Then every file is re-read from disk and verified. Long paths, emoji names and names that differ only by capital letters are handled. `restore` is the older name and does the same. |
+| `python -m vinezip extract <file> --to <folder>` | Extract + verify into a new or empty folder. An `.age` backup is decrypted first (needs `--key`, or your key file from settings); an unencrypted `.zip` / `.tar.gz` / `.tar.xz` / `.tar.bz2` / `.tar` is just extracted, no key needed, and gets the Safety check. Then every file is re-read from disk and verified. Long paths, emoji names and names that differ only by capital letters are handled. `restore` is the older name and does the same. |
 | `python -m vinezip zip <folder>` | Zip a folder into a standard `.zip` next to it (not encrypted; `--output` to choose the file), then read every file back and compare it with the original. Never overwrites. |
 | `python -m vinezip history` | Show the local backup log. |
 | `python -m vinezip check <backup.age>` | Is this exact file one you already verified? Use it after downloading a backup from cloud storage. |
@@ -99,13 +99,15 @@ half-written file behind.
 
 If `backup-<date>.zip.sha256` (output of `sha256sum` on the server) sits next to the backup, it is checked
 automatically. If the original `backup-<date>.zip` is there too, vinezip confirms it's identical and, after a
-pass, offers to delete it together with the key file. An original *folder* is never offered for deletion.
+pass, offers to delete it. The key file is listed too, but only deleted when you pick it on its own (its own
+button, or a typed `y` in the terminal - Enter keeps it), unless you've set `delete_key=offer` (you keep another copy).
+An original *folder* is never offered for deletion.
 
 | Flag | Meaning |
 |---|---|
 | `--expect-sha256 HASH` | compare against this hash instead of a `.sha256` file |
 | `--output FILE` | `encrypt`: where to write the `.age` file |
-| `--delete-after` | after a pass, delete key + verified plaintext without asking |
+| `--delete-after` | after a pass, delete the verified plaintext (and the key, if `delete_key=offer`) without asking |
 | `--no-delete` | never offer to delete anything |
 | `--no-log` | don't record this run in the local backup log |
 | `--full` | `verify`: full test-restore, overriding a `quick` / `ask` setting |
@@ -113,7 +115,8 @@ pass, offers to delete it together with the key file. An original *folder* is ne
 
 Exit codes: `0` pass, `1` fail, `2` couldn't start (setup problem).
 
-`--key` is optional: without it, vinezip uses `key.txt` in your key folder (Downloads unless changed in settings).
+`--key` is optional: without it, vinezip uses the key file you chose (`key_file` setting, any name), or else
+`key.txt` in your key folder (Downloads unless changed in settings).
 
 ## Settings
 `python -m vinezip settings` shows them; `python -m vinezip settings name=value` changes them. Stored as
@@ -122,9 +125,11 @@ Exit codes: `0` pass, `1` fail, `2` couldn't start (setup problem).
 | Setting | Values | Default |
 |---|---|---|
 | `log` | `forever`, `365`, `90`, `30` (days), `none` (don't keep a log - also deletes the existing one) | `forever` |
-| `after_pass` | `ask`, `always` (delete key + verified plaintext without asking), `never` | `ask` |
+| `after_pass` | `ask`, `always` (delete the verified plaintext without asking), `never` | `ask` |
 | `check` | `full`, `quick`, `ask` (asks in a terminal; runs full when nobody can answer) | `full` |
-| `key_dir` | a folder | your Downloads folder |
+| `key_file` | your age key file, any name - only its location is saved (empty = `key.txt` in `key_dir`) | empty |
+| `key_dir` | a folder: where to look for `key.txt` when no `key_file` is set | your Downloads folder |
+| `delete_key` | `never` (the key is listed, but only deleted when you pick it on its own), `offer` (you keep another copy: the key goes with the rest, including `always` / `--delete-after`) | `never` |
 | `theme` | `system`, `light`, `dark` (desktop app) | `system` |
 | `fingerprint` | `warn` (a backup without its `.sha256` gets PASS WITH WARNINGS), `off` (you don't use server fingerprints: no warning, the report notes it wasn't checked; a `.sha256` that is there is still checked) | `warn` |
 | `start_mode` | `last` (the mode you used last), `backups`, `files` (Zip & Unzip) - the desktop app's mode when it opens | `last` |

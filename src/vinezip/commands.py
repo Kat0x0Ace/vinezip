@@ -43,8 +43,8 @@ def _terminal_progress() -> Progress:
 
 
 def _key_path(args: argparse.Namespace) -> Path:
-    """--key wins; otherwise key.txt in the key folder from settings (Downloads by default)."""
-    return Path(args.key).expanduser() if args.key else args.settings.key_file()
+    """--key wins; otherwise the key file from settings (or key.txt in the key folder, Downloads by default)."""
+    return Path(args.key).expanduser() if args.key else args.settings.key_path()
 
 
 def _cleanup_mode(args: argparse.Namespace) -> tuple[bool, bool]:
@@ -87,7 +87,7 @@ def _finish(args: argparse.Namespace, res: RunResult) -> int:
         if err := api.log_run(res, args.settings):
             print(f"(note: {err} - the check itself is unaffected)", file=sys.stderr)
     delete_after, no_delete = _cleanup_mode(args)
-    offer_cleanup(api.cleanup_items(res), delete_after, no_delete, passed=res.passed)
+    offer_cleanup(api.cleanup_items(res, args.settings.offer_key_deletion), delete_after, no_delete, passed=res.passed)
     return res.exit_code
 
 

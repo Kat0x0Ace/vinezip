@@ -182,6 +182,7 @@ class InTheApp(AgeTestCase, unittest.TestCase):
         return self.win.result_screen
 
     def test_delete_the_zip_keep_the_key_then_the_step_ticks(self):
+        self.keep_a_key_copy()
         from PySide6.QtWidgets import QPushButton
         src = make_zip(self.root / "b.zip", IN_FOLDER)
         rs = self.encrypt_to_result(src)
@@ -201,6 +202,36 @@ class InTheApp(AgeTestCase, unittest.TestCase):
         self.assertTrue(self.key.exists())
         self.assertEqual([n.property("state") for n in rs.steps[:2]], ["done", "now"])
         self.assertIn("kept - delete it when you've finished your other backups", self.texts(offer))
+
+    def test_by_default_the_key_is_shown_but_only_goes_with_its_own_button(self):
+        from PySide6.QtWidgets import QPushButton
+        src = make_zip(self.root / "b.zip", IN_FOLDER)
+        rs = self.encrypt_to_result(src)
+        offer = rs.cleanup_offer
+        self.assertTrue(any("only if you keep another copy" in t for t in self.texts(offer)), self.texts(offer))
+        self.assertEqual(offer.delete_button.text(), "Delete b.zip")  # the main button: never the key
+        offer.delete_button.click()
+        self.spin(0.05)
+        self.assertFalse(src.exists())
+        self.assertTrue(self.key.exists())
+        self.assertEqual(rs.steps[0].property("state"), "done")  # leaving the key alone keeps it
+        own = [b for b in offer.findChildren(QPushButton) if b.accessibleName() == "Delete key.txt"]
+        self.assertEqual(len(own), 1)
+        own[0].click()
+        self.spin(0.05)
+        self.assertFalse(self.key.exists())
+
+    def test_always_delete_skips_the_key_unless_you_keep_another_copy(self):
+        from vinezip import settings
+        s = settings.load()
+        s.after_pass = "always"
+        settings.save(s)
+        src = make_zip(self.root / "b.zip", IN_FOLDER)
+        rs = self.encrypt_to_result(src)
+        self.assertFalse(src.exists())
+        self.assertTrue(self.key.exists())
+        self.assertEqual(rs.steps[0].property("state"), "done")
+        self.assertIsNotNone(rs.cleanup_offer)  # still offered, with its own button
 
     def test_keep_them_also_settles_the_step(self):
         rs = self.encrypt_to_result(make_zip(self.root / "b.zip", IN_FOLDER))

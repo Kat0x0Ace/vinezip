@@ -22,6 +22,13 @@ REQUIRE_AGE = os.environ.get("VINEZIP_REQUIRE_AGE") == "1"
 
 @unittest.skipUnless(HAVE_AGE or REQUIRE_AGE, "age / age-keygen not installed")
 class RestoreDrill(unittest.TestCase):
+    def keep_a_key_copy(self) -> None:
+        """Opt in to being offered the key for deletion (Settings: "I keep another copy"). Off by default."""
+        from vinezip import settings
+        s = settings.load()
+        s.delete_key = "offer"
+        settings.save(s)
+
     def setUp(self):
         if not HAVE_AGE:
             self.fail("VINEZIP_REQUIRE_AGE=1 but age / age-keygen are not on PATH")
@@ -127,6 +134,7 @@ class RestoreDrill(unittest.TestCase):
     # ---- deleting key + plaintext zip ----
 
     def test_pass_deletes_key_and_verified_zip(self):
+        self.keep_a_key_copy()
         age_path, _ = self.encrypt([("a.txt", b"a")], keep_zip=True)
         code, out = self.run_cli(age_path, "--key", self.key, "--delete-after")
         self.assertEqual(code, 0, out)
@@ -150,6 +158,7 @@ class RestoreDrill(unittest.TestCase):
         self.assertTrue((self.root / "backup.zip").exists())
 
     def test_no_delete_prints_reminder(self):
+        self.keep_a_key_copy()
         age_path, _ = self.encrypt([("a.txt", b"a")])
         code, out = self.run_cli(age_path, "--key", self.key, "--no-delete")
         self.assertIn("Reminder:", out)
@@ -201,6 +210,7 @@ class RestoreDrill(unittest.TestCase):
         return age_path, tpath, hashlib.sha256(tpath.read_bytes()).hexdigest()
 
     def test_tar_gz_backup_passes_and_deletes_plaintext(self):
+        self.keep_a_key_copy()
         age_path, tpath, digest = self.encrypt_tar([("📚 Reading/x.md", b"x"), ("b.md", b"b")])
         (self.root / "notes.tar.gz.sha256").write_text(f"{digest}  notes.tar.gz\n")
         code, out = self.run_cli(age_path, "--key", self.key, "--delete-after")

@@ -305,7 +305,7 @@ def go_button(state: StartState) -> tuple[str, bool]:
     if state.action == RESTORE and not state.restore_to:
         return "Choose a folder", False
     if needs_key(state) and not state.key_found:
-        return "Add key.txt to continue", False
+        return "Add your key file to continue", False
     return action_label(state), True
 
 

@@ -18,6 +18,7 @@ def write(root: Path, rel: str, data: bytes) -> None:
 
 class EncryptFile(AgeTestCase, unittest.TestCase):
     def test_encrypt_zip_then_verify_passes_and_offers_plaintext(self):
+        self.keep_a_key_copy()
         src = make_zip(self.root / "backup.zip", realistic_entries())
         code, out = self.run_cli("encrypt", src, "--key", self.key, "--delete-after")
         self.assertEqual(code, 0, out)

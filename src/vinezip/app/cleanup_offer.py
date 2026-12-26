@@ -1,6 +1,8 @@
 """The clean-up offer after a run: the key and (after a pass) the plaintext archive. Each file has its own
 Delete while more than one is waiting, plus one button for all of them - so you can delete the zip and keep the
-key for another backup. Every file ends up deleted or kept; `settled` fires once none is left undecided."""
+key for another backup. An opt_in item (the key, unless Settings say you keep another copy) is never part of the
+all-at-once button: it only goes with its own Delete, and leaving it alone keeps it. `settled` fires once every
+other file is deleted or kept (or, when only opt_in files are offered, once those are)."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -17,11 +19,13 @@ DELETED, KEPT = "deleted", "kept"
 class CleanupOffer(QWidget):
     settled = Signal()
 
-    def __init__(self, items: list[api.CleanupItem], key: Path | None, primary: bool = True):
+    def __init__(self, items: list[api.CleanupItem], key: Path | None, primary: bool = True, ask_keep: bool = True):
         super().__init__()
         self.items, self.key, self.primary = items, key, primary
+        self.ask_keep = ask_keep  # False: nothing has to be decided, a file left alone is simply kept
         self.state: dict[int, str | None] = {i: None for i in range(len(items))}  # None / DELETED / KEPT
         self.errors: dict[int, str] = {}
+        self._settled = False
         self.box = QVBoxLayout(self)
         self.box.setContentsMargins(0, 0, 0, 0)
         self.box.setSpacing(6)
@@ -31,6 +35,15 @@ class CleanupOffer(QWidget):
 
     def pending(self) -> list[int]:
         return [i for i, st in self.state.items() if st is None]
+
+    def bulk(self) -> list[int]:
+        """Undecided files the all-at-once button covers: never an opt_in one."""
+        return [i for i in self.pending() if not self.items[i].opt_in]
+
+    def is_settled(self) -> bool:
+        if any(not item.opt_in for item in self.items):
+            return not self.bulk()
+        return not self.pending()
 
     def _is_key(self, i: int) -> bool:
         return self.key is not None and self.items[i].path == self.key
@@ -52,18 +65,22 @@ class CleanupOffer(QWidget):
 
     def _changed(self) -> None:
         self._render()
-        if not self.pending():
+        if self.is_settled() and not self._settled:
+            self._settled = True
             self.settled.emit()
 
     # ----- drawing -----
 
     def _render(self) -> None:
         clear_layout(self.box)
-        pending = self.pending()
+        pending, bulk = self.pending(), self.bulk()
         for i, item in enumerate(self.items):
-            self.box.addLayout(self._row(i, item, own_button=len(pending) > 1 and i in pending))
-        if pending:
-            self.box.addLayout(self._actions(pending))
+            own = i in pending and (item.opt_in or len(bulk) > 1)
+            self.box.addLayout(self._row(i, item, own_button=own))
+        if bulk:
+            self.box.addLayout(self._actions(bulk, pending))
+        elif pending and self.ask_keep and not self.is_settled():  # only opt_in files offered: a way to say "keep it"
+            self.box.addLayout(self._actions([], pending))
 
     def _row(self, i: int, item: api.CleanupItem, own_button: bool) -> QHBoxLayout:
         line = QHBoxLayout()
@@ -95,17 +112,22 @@ class CleanupOffer(QWidget):
             line.addWidget(b)
         return line
 
-    def _actions(self, pending: list[int]) -> QHBoxLayout:
-        both = len(pending) > 1
-        one = self.items[pending[0]].path.name
-        delete = button("Delete both" if both else f"Delete {one}", "primary-small" if self.primary else None)
-        keep = button("Keep them" if both else "Keep the key" if self._is_key(pending[0]) else "Keep it", "quiet")
-        delete.clicked.connect(lambda: self.delete(pending))
-        keep.clicked.connect(lambda: self.keep(pending))
-        self.delete_button, self.keep_button = delete, keep
+    def _actions(self, bulk: list[int], pending: list[int]) -> QHBoxLayout:
+        """The all-at-once Delete (only `bulk`, never an opt_in file) and Keep (every undecided file)."""
         row = QHBoxLayout()
         row.setSpacing(10)
-        row.addWidget(delete)
+        self.delete_button = None
+        if bulk:
+            one = self.items[bulk[0]].path.name
+            delete = button("Delete both" if len(bulk) > 1 else f"Delete {one}",
+                            "primary-small" if self.primary else None)
+            delete.clicked.connect(lambda: self.delete(bulk))
+            self.delete_button = delete
+            row.addWidget(delete)
+        keep = button("Keep them" if len(pending) > 1 else "Keep the key" if self._is_key(pending[0])
+                      else "Keep it", "quiet")
+        keep.clicked.connect(lambda: self.keep(pending))
+        self.keep_button = keep
         row.addWidget(keep)
         row.addStretch(1)
         return row

@@ -231,6 +231,7 @@ class WindowRuns(Base):
         self.assert_no_plaintext_left()
 
     def test_after_pass_always_deletes_the_key(self):
+        self.keep_a_key_copy()
         from vinezip import settings
         st = settings.load()
         settings.set_value(st, "after_pass", "always")

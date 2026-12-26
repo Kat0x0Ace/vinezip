@@ -149,6 +149,7 @@ class InTheApp(AgeTestCase, unittest.TestCase):
         self.assertIsNone(start.fingerprint_hint)
 
     def test_result_shows_the_saved_file_and_steps_that_tick_off(self):
+        self.keep_a_key_copy()
         from PySide6.QtWidgets import QLabel, QPushButton
         src = make_zip(self.root / "b.zip", ENTRIES)
         (self.root / "b.zip.sha256").write_text(hashlib.sha256(src.read_bytes()).hexdigest() + "  b.zip\n")

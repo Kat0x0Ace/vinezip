@@ -17,7 +17,7 @@ from .widgets import GlyphIcon, Row, Segmented, button, clear_layout, label
 
 LOG_OPTIONS = [("forever", "Forever"), ("365", "1 year"), ("90", "90 days"), ("30", "30 days"),
                ("none", "Don't keep a log")]
-AFTER_OPTIONS = [("ask", "Ask me"), ("always", "Always delete key + verified plaintext"), ("never", "Never delete")]
+AFTER_OPTIONS = [("ask", "Ask me"), ("always", "Always delete verified plaintext"), ("never", "Never delete")]
 CHECK_OPTIONS = [("full", "Full test-restore"), ("quick", "Quick check"), ("ask", "Ask each time")]
 FINGERPRINT_OPTIONS = [("warn", "Warn if missing"), ("off", "I don't use one")]
 FINGERPRINT_HELP = {
@@ -44,8 +44,8 @@ MENU_MISSING = "It isn't in the menu right now. Switch it Off and On to add it a
 
 AFTER_HELP = {
     "ask": "After every pass, vinezip asks before deleting anything.",
-    "always": "Deletes key.txt and verified plaintext without asking after every pass. Never after a fail, and "
-              "never your original folders.",
+    "always": "Deletes the verified plaintext without asking after every pass. Never after a fail, and never your "
+              "original folders. The key file is only included if you've said you keep another copy.",
     "never": "Never deletes anything. You'll get a reminder instead.",
 }
 CHECK_HELP = {

@@ -65,8 +65,10 @@ only thing that can decrypt them.** Lose it and every backup is gone for good; a
 So keep a copy somewhere safe and separate from the backups (a password manager, or an offline USB stick), and
 never upload it alongside them.
 
-vinezip only needs `key.txt` while a check runs. By default it looks in your Downloads folder, and after a PASS it
-offers to delete it again.
+Your key file can have any name: choose it once in vinezip and it remembers where it is (never what's in it).
+After a check vinezip lists your key with its own Delete button, but nothing deletes it unless you press that
+button - not "Delete" for the rest, not automatic clean-up. If you keep another copy and want it included,
+set `vinezip settings delete_key=offer`.
 
 ## Command line
 | Command | What it does |

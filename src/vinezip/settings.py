@@ -1,7 +1,8 @@
 """User settings, shared by the command line and (later) the desktop app.
 
 Stored as settings.json next to the backup log, on this computer only. Security rules:
-- Settings never hold secrets: the key *folder* is stored, never a key or its contents.
+- Settings never hold secrets: only *where* the key file is (key_file, or the key_dir fallback), never a key or
+  its contents.
 - Every value is checked against an allow-list; anything unknown or invalid is ignored (with a warning) and the
   default is used instead. A broken file never blocks a backup check.
 - Writes are atomic (temp file + rename), so a crash can't leave a half-written file behind.
@@ -27,13 +28,15 @@ CHOICES = {
     "start_mode": ("last", "backups", "files"),
     "last_mode": ("backups", "files"),
     "right_click": ("on", "off"),
+    "delete_key": ("never", "offer"),
 }
 LOG_DAYS = {"forever": None, "365": 365, "90": 90, "30": 30, "none": 0}
 EXPLAIN = {
     "log": "how long to keep the backup log (forever, 365, 90, 30 days, or none = don't keep a log)",
-    "after_pass": "after a pass: ask before deleting the key + verified plaintext, always delete, or never delete",
+    "after_pass": "after a pass: ask before deleting the verified decrypted copy, always delete it, or never delete",
     "check": "default check for .age files: full test-restore, quick check, or ask each time",
-    "key_dir": "folder where vinezip looks for key.txt when --key isn't given",
+    "key_file": "your age key file, any name (only its location is saved; empty = key.txt in key_dir)",
+    "key_dir": "folder where vinezip looks for key.txt when no key_file is set and --key isn't given",
     "theme": "desktop app theme: system, light or dark",
     "fingerprint": "a backup without its server fingerprint (.sha256): warn, or off = I don't use one "
                    "(a .sha256 that is there is still checked)",
@@ -41,8 +44,11 @@ EXPLAIN = {
     "last_mode": "desktop app: the mode used last (set by the app)",
     "right_click": "Windows: \"Zip with vinezip\" / \"Unzip with vinezip\" in Explorer's right-click menu, on or off "
                    "(applied the next time the desktop app opens)",
+    "delete_key": "the key file: never = only deleted when you pick it on its own, offer = I keep another copy, "
+                  "delete it with the rest (without the key, every backup made with it can't be opened)",
 }
-ALIASES = {"after-pass": "after_pass", "key-dir": "key_dir"}
+ALIASES = {"after-pass": "after_pass", "key-dir": "key_dir",
+           "key-file": "key_file", "delete-key": "delete_key"}
 MAX_PATH_LEN = 1024
 
 
@@ -55,12 +61,14 @@ class Settings:
     log: str = "forever"
     after_pass: str = "ask"
     check: str = "full"
+    key_file: str = ""
     key_dir: str = field(default_factory=default_key_dir)
     theme: str = "system"
     fingerprint: str = "warn"
     start_mode: str = "last"
     last_mode: str = "backups"
     right_click: str = "on"
+    delete_key: str = "never"
     warnings: list[str] = field(default_factory=list, compare=False, repr=False)
 
     def to_dict(self) -> dict:
@@ -83,8 +91,16 @@ class Settings:
         """The desktop app's mode at launch: "backups" or "files" (Zip & Unzip)."""
         return self.last_mode if self.start_mode == "last" else self.start_mode
 
-    def key_file(self) -> Path:
+    def key_path(self) -> Path:
+        """The key file to use when --key isn't given: the one you chose (any name), else key.txt in key_dir."""
+        if self.key_file:
+            return Path(self.key_file).expanduser()
         return Path(self.key_dir).expanduser() / "key.txt"
+
+    @property
+    def offer_key_deletion(self) -> bool:
+        """Only when you've said you keep another copy: deleting the only key loses every backup made with it."""
+        return self.delete_key == "offer"
 
 
 def settings_path() -> Path:
@@ -96,6 +112,8 @@ def _valid(key: str, value) -> bool:
         return isinstance(value, str) and value in CHOICES[key]
     if key == "key_dir":
         return isinstance(value, str) and 0 < len(value) <= MAX_PATH_LEN and "\x00" not in value
+    if key == "key_file":  # "" = not chosen
+        return isinstance(value, str) and len(value) <= MAX_PATH_LEN and "\x00" not in value
     return False
 
 
@@ -157,8 +175,11 @@ def set_value(s: Settings, key: str, value: str) -> str | None:
         return f"unknown setting '{key}'. Settings: {', '.join(Settings().to_dict())}"
     if key == "key_dir":
         value = str(Path(value).expanduser())
+    if key == "key_file" and value:
+        value = os.path.abspath(Path(value).expanduser())
     if not _valid(key, value):
-        allowed = ", ".join(CHOICES[key]) if key in CHOICES else "a folder path"
+        allowed = (", ".join(CHOICES[key]) if key in CHOICES else "a file path (or nothing, to clear it)"
+                   if key == "key_file" else "a folder path")
         return f"'{value}' isn't allowed for {key}. Use: {allowed}"
     setattr(s, key, value)
     return None

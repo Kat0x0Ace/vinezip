@@ -71,6 +71,13 @@ class AgeTestCase:
         tempfile.tempdir = self._old_tempdir
         shutil.rmtree(os_path(self.tmp), ignore_errors=True)
 
+    def keep_a_key_copy(self) -> None:
+        """Opt in to being offered the key for deletion (Settings: "I keep another copy"). Off by default."""
+        from vinezip import settings
+        s = settings.load()
+        s.delete_key = "offer"
+        settings.save(s)
+
     def run_cli(self, *args):
         import contextlib
         from vinezip.cli import main

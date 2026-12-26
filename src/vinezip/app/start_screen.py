@@ -14,6 +14,8 @@ from PySide6.QtWidgets import (QApplication, QFileDialog, QFrame, QGridLayout, Q
                                QWidget)
 
 from ..settings import Settings
+from ..settings import load as load_settings
+from ..settings import save as save_settings
 from . import a11y, fingerprint
 from . import start_model as sm
 from . import theme as th
@@ -67,9 +69,9 @@ class StartScreen(QWidget):
         super().__init__()
         self.setObjectName("Screen")
         self.settings = settings
-        self.state = sm.with_key(sm.StartState(mode=settings.opening_mode), settings.key_file())
+        self.state = sm.with_key(sm.StartState(mode=settings.opening_mode), settings.key_path())
         self._inside_open: dict[Path, bool] = {}  # "What's inside" opened / closed by the user, per file
-        self._key_is_custom = False
+        self._key_is_custom = bool(settings.key_file)  # a key you chose before is remembered in Settings
         self._scans: list[_FolderScan] = []
         # Watch the key's folder so key.txt is noticed the moment it's downloaded (or deleted), even while
         # this window is in the background. Only the folder listing is watched; the key is never opened.
@@ -284,8 +286,19 @@ class StartScreen(QWidget):
         if path:  # only the path is kept: vinezip never opens the key itself
             self._key_is_custom = True
             self.state = sm.with_key(self.state, Path(path))
+            self._remember_key(Path(path))
             self._watch_key_folder()
             self.render()
+
+    def _remember_key(self, key: Path) -> None:
+        """Save where the chosen key is (any name), so it's there next time. Only the location, never the key."""
+        self.settings.key_file = str(key)
+        fresh = load_settings()  # save on top of what's on disk, so nothing else is overwritten
+        fresh.key_file = str(key)
+        try:
+            save_settings(fresh)
+        except OSError:
+            pass  # only the memory is lost: the key still works for this run
 
     def _watch_key_folder(self) -> None:
         if old := self._key_watcher.directories():
@@ -324,7 +337,7 @@ class StartScreen(QWidget):
     def apply_settings(self, settings: Settings) -> None:
         self.settings = settings
         if not self._key_is_custom:
-            self.state = sm.with_key(self.state, settings.key_file())
+            self.state = sm.with_key(self.state, settings.key_path())
             self._watch_key_folder()
         self.render()
 
@@ -563,7 +576,7 @@ class StartScreen(QWidget):
             b = button("Change…")
             b.setAccessibleName("Choose a different key file")
         else:
-            key = s.key or self.settings.key_file()
+            key = s.key or self.settings.key_path()
             row = Row(GlyphIcon("key"), bad=True)
             row.meta.addWidget(label(f"{key.name} not found", "ProblemTitle"))
             row.meta.addWidget(label(f"1. Download {key.name} from your password manager into "

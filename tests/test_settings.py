@@ -25,7 +25,7 @@ class SettingsFile(unittest.TestCase):
     def test_defaults_when_no_file(self):
         s = settings.load()
         self.assertEqual((s.log, s.after_pass, s.check, s.theme), ("forever", "ask", "full", "system"))
-        self.assertEqual(s.key_file(), Path.home() / "Downloads" / "key.txt")
+        self.assertEqual(s.key_path(), Path.home() / "Downloads" / "key.txt")
         self.assertEqual(s.warnings, [])
 
     def test_save_and_load_round_trip_is_atomic(self):
@@ -104,6 +104,7 @@ class SettingsInAction(AgeTestCase, unittest.TestCase):
         self.assertFalse(history.log_path().exists())
 
     def test_after_pass_always_deletes_key_without_asking(self):
+        self.keep_a_key_copy()
         self.run_cli("settings", "after_pass=always")
         code, out = self.run_cli("verify", self.backup(), "--key", self.key)
         self.assertEqual(code, 0, out)
@@ -122,6 +123,7 @@ class SettingsInAction(AgeTestCase, unittest.TestCase):
         self.assertIn("Reminder:", out)
 
     def test_delete_after_flag_beats_never_setting(self):
+        self.keep_a_key_copy()
         self.run_cli("settings", "after_pass=never")
         self.run_cli("verify", self.backup(), "--key", self.key, "--delete-after")
         self.assertFalse(self.key.exists())

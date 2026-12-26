@@ -25,6 +25,23 @@ BADGES = {rv.PASS_KIND: "✓", rv.WARN_KIND: "!", rv.FAIL_KIND: "✕", rv.CANCEL
 ANOTHER = {"extract": "Unzip another", "zip": "Zip another"}  # after a run, the footer's "do it again" button
 
 
+def _what(items: list[api.CleanupItem], key: Path | None) -> str:
+    """What the clean-up offer is about, in words. An opt_in key (Settings don't say you keep another copy) is
+    left out while there's anything else: it's shown, but only deleted with its own button."""
+    shown = [i for i in items if not i.opt_in] or items
+    has_key = any(i.path == key for i in shown)
+    has_zip = any(i.path != key for i in shown)
+    return ("the key and the unencrypted backup" if has_key and has_zip else "the key" if has_key
+            else "the unencrypted backup")
+
+
+def _only_opt_in(items: list[api.CleanupItem]) -> bool:
+    return bool(items) and all(i.opt_in for i in items)
+
+
+ONLY_IF_COPY = "Delete the key only if you keep another copy"
+
+
 def show_in_folder(path: Path) -> None:
     """Open the file manager with the file selected (falls back to opening its folder)."""
     try:
@@ -232,7 +249,7 @@ class ResultScreen(QWidget):
             "Check this download now - no need to encrypt again:" if encrypted_now else "Add it and verify again:",
             f"1. Save the server's fingerprint next to the .age, as {v.fix_sidecar.name}:",
             "2. Verify the .age - vinezip finds the fingerprint and compares it. It needs your key, so do this "
-            "before deleting key.txt.", extra=[verify])
+            "before deleting your key file.", extra=[verify])
         self.fix_box = box
         return box
 
@@ -337,15 +354,14 @@ class ResultScreen(QWidget):
         card, cv = _card("What to do now")
         cv.setSpacing(0)
         self.steps: list[PillDot] = []
-        items = api.cleanup_items(res)
+        items = api.cleanup_items(res, settings.offer_key_deletion)
         if items and settings.after_pass != "never":
-            zip_too = any(i.path != res.key for i in items)
-            num, body = self._step(cv, "Delete the key and the unencrypted backup" if zip_too else "Delete the key")
+            num, body = self._step(cv, ONLY_IF_COPY if _only_opt_in(items) else f"Delete {_what(items, res.key)}")
             first = num  # bound now: `num` is reused for the later steps
             if self._cleanup_body(body, res, settings, items, on_done=lambda: self._tick(first)):
                 self._tick(first)
         elif items:  # settings say never delete: still worth saying, as a step
-            num, body = self._step(cv, "Delete the key when you're done")
+            num, body = self._step(cv, f"Delete {_what(items, res.key)} when you're done")
             names = " and ".join(i.path.name for i in items)
             body.addWidget(label(f"Kept {names}. Settings say never delete.", "Kept", wrap=True))
         sidecar = len(v.upload) > 1
@@ -402,7 +418,7 @@ class ResultScreen(QWidget):
     # ----- clean-up -----
 
     def _cleanup_card(self, res: api.RunResult, settings: Settings) -> QFrame | None:
-        items = api.cleanup_items(res)
+        items = api.cleanup_items(res, settings.offer_key_deletion)
         if not items:
             return None
         card, v = _card("Clean up")
@@ -419,13 +435,24 @@ class ResultScreen(QWidget):
             v.addWidget(label(f"Kept {names}. Settings say never delete; delete "
                               f"{'them' if len(items) > 1 else 'it'} when you're done.", "Kept", wrap=True))
             return False
-        if settings.after_pass == "always" and passed:
-            self._list_items(v, items, gone=True)
-            v.addWidget(self._deleted_line(api.delete_items(items), automatic=True))
+        usual = [i for i in items if not i.opt_in]
+        if settings.after_pass == "always" and passed and usual:  # never an opt_in key: nobody chose it
+            self._list_items(v, usual, gone=True)
+            v.addWidget(self._deleted_line(api.delete_items(usual), automatic=True))
+            items = [i for i in items if i.opt_in]
+            if not items:
+                return True
+            self.cleanup_offer = CleanupOffer(items, res.key, primary=False, ask_keep=False)
+            v.addWidget(self.cleanup_offer)
             return True
         if not on_done:  # as a step in "What to do now", its title already asks and each file says why
-            v.addWidget(label("Delete these now?" if passed and len(items) > 1 else "Delete the key now?" if passed
-                              else "Delete the key? Anything else is kept: you need it to retry.", None, wrap=True))
+            if _only_opt_in(items):
+                ask = ONLY_IF_COPY + "." + ("" if passed else " Anything else is kept: you need it to retry.")
+            elif passed:
+                ask = "Delete these now?" if len(usual) > 1 else f"Delete {_what(items, res.key)} now?"
+            else:
+                ask = "Delete the key? Anything else is kept: you need it to retry."
+            v.addWidget(label(ask, None, wrap=True))
         offer = CleanupOffer(items, res.key, primary=passed)
         self.cleanup_offer = offer
         v.addWidget(offer)
