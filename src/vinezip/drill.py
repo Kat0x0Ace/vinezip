@@ -3,18 +3,21 @@ decrypt -> fingerprint -> plan names -> extract (or check in place) -> verify ->
 from __future__ import annotations
 
 import os
+import shutil
 from pathlib import Path
 
 from . import mark
 from . import messages as m
 from . import safety
+from . import single
 from .archive import ArchiveError, open_archive
 from .decrypt import DecryptError, decrypt, find_reference_hash, sha256_file
-from .extract import check_free_space, extract_and_verify
+from .archive import Entry
+from .extract import check_free_space, extract_and_verify, os_path
 from .names import plan_names, strip_top_folder
 from .peek import is_bomb
 from .safety import human_size
-from .progress import CLEANUP, DECRYPT, QUICK, READ, SAFETY, Cancelled, Progress
+from .progress import CLEANUP, DECRYPT, EXTRACT, QUICK, READ, SAFETY, VERIFY, Cancelled, Progress
 from .quick import quick_verify
 from .report import DrillOutcome
 from .tempfiles import make_private_dir, remove_tree
@@ -61,6 +64,8 @@ def run(outcome: DrillOutcome, age_file: Path, key: Path | None, keep: str | Non
             mark_cancelled(outcome)
         elif isinstance(e, DecryptError):
             outcome.fatal = m.decrypt_failed(age_file.name, key.name)
+        elif isinstance(e, single.SingleFileError):
+            outcome.fatal = m.single_file_damaged(single.restored_name(age_file.name), str(e))
         elif isinstance(e, ArchiveError):
             outcome.fatal = (m.unreadable_archive(age_file.name, str(e)) if plain
                              else m.not_an_archive(str(e)))
@@ -86,6 +91,9 @@ def _run_full(outcome: DrillOutcome, age_file: Path, key: Path | None, work: str
         decrypt(outcome.age_bin, age_file, key, decrypted, progress)
     progress.step(READ, "Hashing and checking the archive")
     outcome.sha256 = sha256_file(decrypted)
+    if not plain and (compression := single.kind_of_file(decrypted, age_file.name)) is not None:
+        _single_full(outcome, age_file, decrypted, compression, keep, progress)
+        return
     archive = open_archive(decrypted)
     try:
         outcome.archive_format = archive.format
@@ -120,10 +128,33 @@ def _run_full(outcome: DrillOutcome, age_file: Path, key: Path | None, work: str
         archive.close()  # must close before the temp folder can be deleted on Windows
 
 
+def _single_full(outcome: DrillOutcome, age_file: Path, decrypted: Path, compression: str, keep: str | None,
+                 progress: Progress) -> None:
+    """One plain file, not an archive: it decrypted in full (age's proof), a compressed one is read to its end,
+    and a restore copies it into `keep` and re-reads it from disk."""
+    outcome.single = single.SingleFile(single.restored_name(age_file.name), decrypted.stat().st_size, compression)
+    with open(decrypted, "rb") as f:
+        single.check_compressed(f, compression, progress, outcome.single.size)
+    if not keep:
+        return
+    os.makedirs(keep, exist_ok=True)
+    if short := check_free_space([Entry(outcome.single.name, "file", outcome.single.size, None, True)], keep):
+        outcome.fatal = m.not_enough_space(*short, keep)
+        return
+    target = os.path.join(os.path.abspath(keep), outcome.single.name)
+    progress.step(EXTRACT, f"Writing {outcome.single.name}")
+    outcome.kept_at = os.path.abspath(keep)
+    shutil.copyfile(os_path(str(decrypted)), os_path(target))
+    progress.step(VERIFY, f"Re-reading {outcome.single.name} from disk")
+    if sha256_file(Path(os_path(target))) != outcome.sha256:
+        outcome.fatal = m.single_restore_differs(target)
+
+
 def _run_quick(outcome: DrillOutcome, age_file: Path, key: Path, work: str, progress: Progress) -> None:
     progress.step(QUICK, f"Decrypting {age_file.name} and checking every file in place")
     q = quick_verify(outcome.age_bin, age_file, key, work, progress)
     outcome.sha256, outcome.archive_format, outcome.plan, outcome.extract = q.sha256, q.format, q.plan, q.result
+    outcome.single = q.single
 
 
 def check_plaintext(age_file: Path, outcome: DrillOutcome) -> Path | None:

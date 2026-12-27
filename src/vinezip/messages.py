@@ -111,6 +111,22 @@ def not_an_archive(detail: str) -> Problem:
                     "Encrypt the new copy and check it again."))
 
 
+def single_file_damaged(name: str, detail: str) -> Problem:
+    """An .age holding one compressed file (not an archive): it decrypted, but the file inside is damaged."""
+    return Problem("The file inside the backup is damaged",
+                   f"it decrypted, but {name} is damaged ({detail}).",
+                   ("Get the file again from where it was made - it was likely damaged before it was encrypted.",
+                    "Encrypt the new copy and check it again."))
+
+
+def single_restore_differs(path: str) -> Problem:
+    return Problem("The restored file doesn't match the backup",
+                   f"{path} was written, but reading it back gave different contents.",
+                   ("Check the drive you restored to (it may be failing or full).",
+                    "Delete that file and restore again, ideally to another drive."),
+                   "The backup itself wasn't changed.")
+
+
 def unreadable_archive(name: str, detail: str) -> Problem:
     """A plain .zip / .tar you're unzipping (not a backup): it failed before anything was written."""
     return Problem("This archive can't be read",

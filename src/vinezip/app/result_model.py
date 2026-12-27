@@ -136,6 +136,8 @@ def build(res: RunResult) -> ResultView:
 
     if res.action == "zip":
         message = "Every file comes back out of the zip identical to your folder."
+    elif o.single:
+        message = "Your file is restored and checked." if restore else "This backup decrypts in full. Safe to upload."
     elif restore:
         message = "Every file extracted and checked." if res.action == "extract" else "Every file restored and checked."
     elif verdict == PASS:
@@ -233,6 +235,19 @@ def _zip_reasons(o) -> list[Reason]:
     return out
 
 
+def _single_reasons(o, restored: bool) -> list[Reason]:
+    """An .age holding one plain file: say what was proven, and what can't be."""
+    one = o.single
+    out = [Reason(f"{one.name} ({fmt_bytes(one.size)}) decrypted in full and was written to your folder, then read "
+                  "back to make sure it matches" if restored else
+                  f"It decrypts in full ({fmt_bytes(one.size)}) - age refuses a backup that was cut short or changed")]
+    if one.compression:
+        out.append(Reason(f"The file inside is {one.compression}-compressed, and its own checksum checks out too"))
+    out.append(Reason("It's one file, not an archive, so there's no list of files to check - open it once to be "
+                      "sure it's the file you expect", "quiet"))
+    return out
+
+
 def _reasons(res: RunResult) -> list[Reason]:
     """Why it passed, in plain words - what the number tiles used to say, as sentences."""
     o, e = res.outcome, res.outcome.extract
@@ -254,6 +269,8 @@ def _reasons(res: RunResult) -> list[Reason]:
         else:
             text = f"{files}{size} {were} restored from the encrypted backup and match, byte for byte"
         out.append(Reason(text))
+    if o.single:
+        out += _single_reasons(o, res.action in ("restore", "extract"))
     if not folder:
         if o.reference_status in ("found", "flag"):
             out.append(Reason("It matches its checksum file (.sha256) - exactly the file that was made"

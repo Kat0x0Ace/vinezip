@@ -151,7 +151,7 @@ class ResultScreen(QWidget):
         for c in ([] if threat else v.cards):
             self.body.addWidget(self._info_card(c))
         if v.restored_to:
-            card, cv = _card("Extracted to")
+            card, cv = _card("Extracted to" if self._action == "extract" else "Restored to")
             cv.addWidget(label(str(v.restored_to), "MonoInk", path=True))
             if v.restored_note:
                 cv.addWidget(label(v.restored_note, "Mute", wrap=True))
