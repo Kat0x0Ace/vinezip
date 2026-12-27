@@ -108,9 +108,12 @@ def cmd_verify(args: argparse.Namespace) -> int:
 def cmd_restore(args: argparse.Namespace) -> int:
     """`extract` (and its older name `restore`): an .age backup is decrypted first, a plain archive isn't."""
     source, key, to = Path(args.backup).expanduser(), _key_path(args), Path(args.to).expanduser()
-    print(f"Extracting {source.name} into {to}", flush=True)
+    unpack = not getattr(args, "no_unpack", False)  # verify --keep (old spelling) comes here too
+    print(f"{'Extracting' if unpack else 'Restoring'} {source.name} into {to}"
+          + ("" if unpack else " without unpacking"), flush=True)
     return _finish(args, api.extract(source, to, key, expect_sha256=args.expect_sha256,
-                                     progress=_terminal_progress(), fingerprint_off=args.settings.fingerprint_off))
+                                     progress=_terminal_progress(), fingerprint_off=args.settings.fingerprint_off,
+                                     unpack=unpack))
 
 
 def cmd_zip(args: argparse.Namespace) -> int:

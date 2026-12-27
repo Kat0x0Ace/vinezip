@@ -268,6 +268,12 @@ def nothing_to_extract(path: str) -> Problem:
                     "Run the command again."), NOTHING_CHANGED)
 
 
+def no_unpack_needs_age(path: str) -> Problem:
+    return Problem("--no-unpack is for encrypted backups",
+                   f"{path} isn't encrypted, so it already is the archive - there's nothing to save.",
+                   ("To unpack it, run the same command without --no-unpack.",), NOTHING_CHANGED)
+
+
 def not_extractable(path: str) -> Problem:
     return Problem("vinezip can't extract this",
                    f"{path} isn't a .zip, .tar (.gz / .xz / .bz2) or .age file.",

@@ -17,8 +17,8 @@ from pathlib import Path
 
 from . import drill, history
 from . import messages as m
-from .archive import ArchiveError, detect_format, listing_is_cheap, open_archive
-from .single import named_as_archive
+from .archive import SUFFIXES, ArchiveError, detect_format, listing_is_cheap, open_archive
+from .single import named_as_archive, restored_name
 from .decrypt import SHA256_RE, find_age, looks_like_age_file, sha256_file
 from .encrypt import EncryptError, KeyFileError, derive_recipients, encrypt_file, encrypt_folder, find_age_keygen
 from .names import TopLevel, plan_names, top_level
@@ -153,11 +153,26 @@ def verify(age_file: Path, key: Path, *, quick: bool = False, expect_sha256: str
     return res
 
 
+def saved_name(age_file: Path, folder: Path) -> Path:
+    """Where a restore without unpacking saves the archive: the .age name without ".age", in `folder`, and never
+    a name that's taken - "backup (2).zip" instead (the archive suffix stays at the end)."""
+    name = restored_name(age_file.name)
+    suffix = next((s for s in SUFFIXES if name.lower().endswith(s)), Path(name).suffix)
+    stem = name[: len(name) - len(suffix)] if suffix else name
+    candidate, n = folder / name, 2
+    while candidate.exists():
+        candidate, n = folder / f"{stem} ({n}){suffix}", n + 1
+    return candidate
+
+
 def restore(age_file: Path, key: Path, to: Path, *, expect_sha256: str | None = None,
-            progress: Progress | None = None, fingerprint_off: bool = False) -> RunResult:
-    """Decrypt and extract into a new or empty folder, verified."""
+            progress: Progress | None = None, fingerprint_off: bool = False, unpack: bool = True) -> RunResult:
+    """Decrypt and extract into a new or empty folder, verified. `unpack=False`: check every file inside without
+    unpacking, then save the archive itself into `to` (any folder - one new file, nothing overwritten)."""
     res = RunResult("restore", key, age_file=age_file)
-    res.problem = (check_backup(age_file) or check_key(key) or check_empty_folder(str(to))
+    folder_problem = (check_empty_folder(str(to)) if unpack else
+                      m.os_error(f"{to} is a file, not a folder") if to.exists() and not to.is_dir() else None)
+    res.problem = (check_backup(age_file) or check_key(key) or folder_problem
                    or check_expected_hash(expect_sha256)
                    or check_space(age_file.stat().st_size, tempfile.gettempdir()))
     if res.problem:
@@ -165,8 +180,9 @@ def restore(age_file: Path, key: Path, to: Path, *, expect_sha256: str | None = 
     res.outcome = _new_outcome(age_file.name, "restore")
     res.outcome.reference_off = fingerprint_off
     drill.set_reference(res.outcome, age_file, expect_sha256)
-    drill.run(res.outcome, age_file, key, keep=str(to), progress=progress)
-    if res.outcome.fatal:
+    save_to = None if unpack else str(saved_name(age_file, to))
+    drill.run(res.outcome, age_file, key, keep=str(to), progress=progress, save_to=save_to)
+    if res.outcome.fatal and unpack:
         res.outcome.notes.append(f"restore didn't finish - {to} may hold a partial restore")
     return res
 
@@ -188,7 +204,8 @@ def archive_top(source: Path) -> TopLevel | None:
 
 
 def extract(source: Path, to: Path, key: Path, *, expect_sha256: str | None = None,
-            progress: Progress | None = None, fingerprint_off: bool = False, into_top: bool = False) -> RunResult:
+            progress: Progress | None = None, fingerprint_off: bool = False, into_top: bool = False,
+            unpack: bool = True) -> RunResult:
     """Extract + verify into a new or empty folder. An .age backup is decrypted with `key` first (same as
     restore()); an unencrypted .zip / .tar.gz is read as-is and `key` is ignored. Either way every file is re-read
     from disk and verified, and a server fingerprint is compared when one sits next to the file.
@@ -196,10 +213,13 @@ def extract(source: Path, to: Path, key: Path, *, expect_sha256: str | None = No
     folder's contents go straight into it - the same layout as extracting the archive where `to` sits."""
     if source.is_file() and looks_like_age_file(source):
         return restore(source, key, to, expect_sha256=expect_sha256, progress=progress,
-                       fingerprint_off=fingerprint_off)
+                       fingerprint_off=fingerprint_off, unpack=unpack)
     res = RunResult("extract", None)
     if not source.is_file():
         res.problem = m.nothing_to_extract(str(source))
+        return res
+    if not unpack:  # an unencrypted archive already is the archive: there's nothing to save
+        res.problem = m.no_unpack_needs_age(str(source))
         return res
     res.problem = ((None if detect_format(source) else m.not_extractable(str(source)))
                    or check_empty_folder(str(to)) or check_expected_hash(expect_sha256))

@@ -58,7 +58,11 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
                             ("restore", "same as extract (older name)")):
         r = sub.add_parser(name, parents=[common, keyed, expect], help=help_text)
         r.add_argument("backup", metavar="FILE", help="an .age backup, or an unencrypted .zip / .tar(.gz/.xz/.bz2)")
-        r.add_argument("--to", required=True, metavar="FOLDER", help="a new or empty folder to extract into")
+        r.add_argument("--to", required=True, metavar="FOLDER",
+                       help="a new or empty folder to extract into (with --no-unpack: any folder)")
+        r.add_argument("--no-unpack", action="store_true",
+                       help=".age backups: check every file inside, then save the archive itself (e.g. backup.zip) "
+                            "into --to instead of unpacking it - never over an existing file")
 
     z = sub.add_parser("zip", parents=[common],
                        help="zip a folder into a standard .zip next to it (not encrypted), then read every file back "

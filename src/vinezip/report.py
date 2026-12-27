@@ -2,7 +2,6 @@
 and a "what to do next" section."""
 from __future__ import annotations
 
-import os
 from dataclasses import dataclass, field
 
 from . import messages as m
@@ -45,6 +44,7 @@ class DrillOutcome:
     source_problems: list[tuple[str, str]] = field(default_factory=list)
     skipped_sources: list[tuple[str, str]] = field(default_factory=list)
     kept_at: str | None = None
+    saved_file: str | None = None          # restore without unpacking (or a single file): the one file written
     stripped_top: str | None = None        # extract: the archive's one top folder, extracted as `kept_at`
     safety: SafetyReport | None = None     # extract (plain archive): the Safety check on what was written
     single: SingleFile | None = None       # the .age holds one plain file, not an archive
@@ -144,6 +144,7 @@ def _summary(o: DrillOutcome) -> list[str]:
     if o.extract:
         e = o.extract
         how = ("read back out of the zip" if o.action == "zip" else
+               "checked inside the archive - nothing unpacked" if e.in_place and o.action == "restore" else
                "checked in place (quick check - nothing extracted)" if e.in_place else "checked")
         lines.append(f"  entries ........ {e.files_verified}/{e.files_expected} files {how} ({e.bytes_written:,} bytes)")
         if e.long_paths:
@@ -181,8 +182,10 @@ def _summary(o: DrillOutcome) -> list[str]:
         lines.append(f"  note ........... {note}")
     if o.action == "zip":
         pass  # the zip's path is on the "zipped" line; nothing temporary was made
-    elif o.kept_at and o.single:
-        lines.append(f"  restored to .... {o.kept_at}")
+    elif o.saved_file:
+        lines.append(f"  restored to .... {o.saved_file}" + ("" if o.single else " (not encrypted)"))
+    elif o.kept_at and (o.single or (o.extract and o.extract.in_place)):
+        pass  # nothing was kept: it failed before the file was saved
     elif o.kept_at:
         lines.append(f"  extracted to ... {o.kept_at}")
     elif not o.cleanup_problem:
@@ -204,8 +207,11 @@ def _safety_lines(s: SafetyReport) -> list[str]:
 def _next_step(o: DrillOutcome) -> str:
     if o.action == "zip":
         return f"  - Your zip is ready: {o.kept_at}. It isn't encrypted - for private files, use an .age backup."
-    if o.action in KEEPS_FILES and o.single:
-        return f"  - Your file is restored and checked: {os.path.join(o.kept_at or '', o.single.name)}."
+    if o.action in KEEPS_FILES and o.saved_file:
+        if o.single:
+            return f"  - Your file is restored and checked: {o.saved_file}."
+        return (f"  - Your archive is restored and checked: {o.saved_file}. It isn't encrypted - keep it somewhere "
+                "private, or delete it when you're done.")
     if o.action in KEEPS_FILES:
         done = "extracted" if o.action == "extract" else "restored"
         return f"  - Your files are {done} and checked in {o.kept_at}."

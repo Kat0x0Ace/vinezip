@@ -112,6 +112,7 @@ An original *folder* is never offered for deletion.
 |---|---|
 | `--expect-sha256 HASH` | compare against this hash instead of a `.sha256` file |
 | `--output FILE` | `encrypt`: where to write the `.age` file |
+| `--no-unpack` | `extract` an `.age`: check every file inside without unpacking, then save the archive itself (e.g. `backup.zip`, not encrypted) into `--to` - any folder, never over an existing file (`backup (2).zip` instead) |
 | `--delete-after` | after a pass, delete the checked plaintext (and the key, if `delete_key=offer`) without asking |
 | `--no-delete` | never offer to delete anything |
 | `--no-log` | don't record this run in the local backup log |
