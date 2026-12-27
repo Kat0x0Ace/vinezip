@@ -21,7 +21,7 @@ from . import start_rows as rows
 from . import theme as th
 from .hint import FingerprintHint
 from .inside_card import InsideCard
-from .start_parts import AgeNote, BackupsEmpty, FilesEmpty, QuickLink, StepHeading, SwapLine
+from .start_parts import AgeNote, BackupsEmpty, FilesEmpty, QuickLink, StepHeading, SwapLine, UnpackLink
 from .widgets import ActionCard, MoreBelow, button, clear_layout, label, section_label
 
 ACTION_TITLE = {sm.VERIFY: "Check", sm.RESTORE: "Restore"}
@@ -160,6 +160,10 @@ class StartScreen(QWidget):
         self.quick_link.clicked.connect(self._toggle_quick)
         check = self.action_cards[sm.VERIFY].layout()
         check.insertWidget(check.count() - 1, self.quick_link)  # above the card's closing stretch
+        self.unpack_link = UnpackLink()
+        self.unpack_link.clicked.connect(self._toggle_unpack)
+        restore = self.action_cards[sm.RESTORE].layout()
+        restore.insertWidget(restore.count() - 1, self.unpack_link)
         a.addLayout(grid)
         v.addWidget(self.action_section)
 
@@ -327,8 +331,16 @@ class StartScreen(QWidget):
         self.render()
         a11y.focus_soon(self.quick_link.link)  # the link is still there, with its new text
 
+    def _toggle_unpack(self) -> None:
+        """The link inside the Restore card: unpack the files <-> save the archive itself (choosing Restore)."""
+        unpack = not self.state.unpack if self.state.action == sm.RESTORE else False
+        self.state = sm.set_unpack(sm.choose_action(self.state, sm.RESTORE), unpack)
+        self.render()
+        a11y.focus_soon(self.unpack_link.link)  # the link is still there, with its new text
+
     def _browse_restore_folder(self) -> None:
-        title = "Unzip into" if self.state.mode == sm.FILES else "Restore into (a new or empty folder)"
+        title = ("Unzip into" if self.state.mode == sm.FILES else
+                 "Save into" if not self.state.unpack else "Restore into (a new or empty folder)")
         path = QFileDialog.getExistingDirectory(self, title, str(self._start_dir()))
         if path:
             self.state = sm.choose_restore_folder(self.state, Path(path))
@@ -440,6 +452,15 @@ class StartScreen(QWidget):
             card.body.setText(f"<b>{html.escape(lead)}</b> {html.escape(body)}" if lead else html.escape(body))
             card.setAccessibleDescription(f"{lead} {body}".strip())
         self.quick_link.set_quick(s.action == sm.VERIFY and s.quick)
+        saving = s.action == sm.RESTORE and not s.unpack
+        self.folder_label.setText("Save into" if saving else "Restore into")
+        self.unpack_link.set_unpack(not saving, sm.archive_word(s.picked))
+        if saving:  # the Restore card says what it does now, like Quick check does for Check
+            what = sm.archive_word(s.picked)
+            lead, body = f"Saves the {what} itself in a folder you choose.", "Checks every file inside first."
+            card = self.action_cards[sm.RESTORE]
+            card.body.setText(f"<b>{html.escape(lead)}</b> {html.escape(body)}")
+            card.setAccessibleDescription(f"{lead} {body}")
         plan = sm.plan(s)
         self.plan_section.setVisible(usable and not files and bool(plan))  # a zip's plan sits in its own step
         self.plan_text.setText(rows.numbered(plan))

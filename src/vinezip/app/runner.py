@@ -25,7 +25,7 @@ def call_for(s: sm.StartState, progress: Progress, fingerprint_off: bool = False
         return api.encrypt(path, s.key, progress=progress, fingerprint_off=fingerprint_off)
     if s.action == sm.RESTORE:  # "Extract + check": an .age file is decrypted first, a plain archive isn't
         return api.extract(path, s.restore_to, s.key or Path("key.txt"), progress=progress,
-                           fingerprint_off=fingerprint_off, into_top=s.into_top)
+                           fingerprint_off=fingerprint_off, into_top=s.into_top, unpack=s.unpack)
     return api.verify(path, s.key, quick=bool(s.quick), progress=progress, fingerprint_off=fingerprint_off)
 
 

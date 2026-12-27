@@ -150,6 +150,15 @@ class ResultScreen(QWidget):
             self.body.addWidget(self.safety_card)
         for c in ([] if threat else v.cards):
             self.body.addWidget(self._info_card(c))
+        if v.restored_file:
+            card, cv = _card("Restored to")
+            cv.addWidget(label(str(v.restored_file), "MonoInk", path=True))
+            cv.addWidget(label("Not encrypted - anyone who gets this file can open it. Keep it somewhere private, "
+                               "or delete it when you're done.", "Mute", wrap=True))
+            b = button("Show in folder")
+            b.clicked.connect(lambda: show_in_folder(v.restored_file))
+            cv.addLayout(self._row([b]))
+            self.body.addWidget(card)
         if v.restored_to:
             card, cv = _card("Extracted to" if self._action == "extract" else "Restored to")
             cv.addWidget(label(str(v.restored_to), "MonoInk", path=True))

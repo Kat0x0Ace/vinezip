@@ -143,6 +143,26 @@ class Rules(Fixture):
         self.assertEqual(sm.file_problem(files.picked, files.action, sm.FILES).title,
                          "This isn't a zip, so there's nothing to unzip.")
 
+    def test_saving_the_archive_itself(self):
+        s = sm.choose_action(self.state(self.age), sm.RESTORE)
+        self.assertTrue(s.unpack and sm.can_keep_archive(s))
+        saving = sm.set_unpack(s, False)
+        self.assertEqual(saving.restore_to, self.age.parent)  # next to the backup, which isn't empty: fine
+        self.assertEqual(sm.saved_file(saving), self.age.parent / "backup.tar.gz")
+        (self.age.parent / "backup.tar.gz").write_bytes(b"older")
+        self.assertEqual(sm.saved_file(saving).name, "backup (2).tar.gz")  # never over a file
+        busy = self.root / "busy"
+        busy.mkdir()
+        (busy / "x.txt").write_text("x")
+        self.assertEqual(sm.choose_restore_folder(saving, busy).restore_to, busy)  # any folder works
+        self.assertIsNotNone(sm.choose_restore_folder(s, busy).restore_problem)  # unpacking still needs empty
+        self.assertEqual(sm.go_button(saving), ("Restore backup", True))
+        back = sm.set_unpack(saving, True)
+        self.assertTrue(back.unpack)
+        self.assertNotEqual(back.restore_to, self.age.parent)  # a new folder again
+        self.assertTrue(sm.pick(saving, sm.inspect(self.age), "full").unpack)  # a new pick starts unpacking
+        self.assertFalse(sm.can_keep_archive(self.state(self.zip)))  # Encrypt: nothing to save
+
     def test_unknown_file_has_a_problem_and_no_actions(self):
         fake = self.root / "fake.tar.gz"
         fake.write_bytes(b"%PDF-1.4 not a tar")
@@ -200,6 +220,16 @@ class WindowSmoke(Fixture):
             start.action_cards[sm.RESTORE].click()
             self.assertEqual(start.go.text(), "Restore backup")
             self.assertFalse(start.folder_section.isHidden())
+            self.assertEqual(start.unpack_link.link.text(), "Save the .tar.gz instead")
+            start.unpack_link.link.click()  # save the archive itself, next to the backup
+            self.assertFalse(start.state.unpack)
+            self.assertEqual(start.state.restore_to, self.age.parent)
+            self.assertEqual(start.folder_label.text(), "Save into")
+            self.assertIn("then saves backup.tar.gz in", start.summary.text())
+            self.assertEqual(start.unpack_link.link.text(), "Unpack the files instead")
+            start.unpack_link.link.click()
+            self.assertTrue(start.state.unpack)
+            self.assertEqual(start.folder_label.text(), "Restore into")
             start.clear()
             self.assertTrue(start.go.isHidden())  # the empty screen's tiles have their own buttons
             self.assertFalse(start.empty_section.isHidden())

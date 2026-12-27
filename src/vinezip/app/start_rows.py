@@ -113,6 +113,8 @@ def checksum_hint(p: sm.Picked) -> FingerprintHint:
 
 def restore_row(s: sm.StartState) -> tuple[Row, QPushButton]:
     """The folder a restore / unzip goes into, what happens there, and Choose folder…."""
+    if saved := sm.saved_file(s):
+        return saved_file_row(s, saved)
     row = Row(GlyphIcon("folder"), bad=bool(s.restore_problem))
     shown, note, tree = folder_text(s)
     row.meta.addWidget(label(shown, "FileName", path=True))
@@ -120,6 +122,19 @@ def restore_row(s: sm.StartState) -> tuple[Row, QPushButton]:
                              path=bool(s.restore_problem)))
     if tree:
         row.meta.addWidget(label(tree, "Mono", wrap=True))
+    b = button("Choose folder…")
+    row.add_button(b)
+    return row, b
+
+
+def saved_file_row(s: sm.StartState, saved) -> tuple[Row, QPushButton]:
+    """Restore without unpacking: the one file it will save, and where."""
+    ext = FORMAT_LABELS.get(s.picked.fmt or "", "FILE") if s.picked else "FILE"
+    row = Row(FileIcon(ext))
+    row.meta.addWidget(label(saved.name, "FileName", path=True))
+    folder = s.restore_to.name or str(s.restore_to)
+    row.meta.addWidget(label(f"Saved in {folder} after every file inside is checked. One new file - nothing else "
+                             f"there is touched. It won't be encrypted.", "Mute", wrap=True))
     b = button("Choose folder…")
     row.add_button(b)
     return row, b

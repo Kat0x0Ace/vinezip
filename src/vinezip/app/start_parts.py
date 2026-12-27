@@ -178,3 +178,13 @@ class QuickLink(QWidget):
         self.link.setText("Full test-restore instead" if quick else "Quick check")
         self.link.setAccessibleName("Switch to the full test-restore" if quick else
                                     "Switch to Quick check: reads every file without unpacking")
+
+
+class UnpackLink(QuickLink):
+    """Inside the Restore card: "Just want the .zip back? Save the .zip instead", or the way back."""
+
+    def set_unpack(self, unpack: bool, what: str) -> None:
+        self.lead.setText(f"Just want the {what} back?" if unpack else "Rather have the files?")
+        self.link.setText(f"Save the {what} instead" if unpack else "Unpack the files instead")
+        self.link.setAccessibleName(f"Switch to saving the {what} itself, without unpacking it" if unpack else
+                                    "Switch to unpacking the files into a folder")

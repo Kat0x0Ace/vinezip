@@ -52,7 +52,8 @@ files, no key). Settings → "Open vinezip in" chooses which one it starts in.
 
 **Backups.** Drop or choose an `.age` backup, a file or a folder, then follow the numbered steps. An `.age` offers
 **Check** (proves it restores, keeps nothing - with a "Quick check" link that reads every file without unpacking)
-or **Restore** (puts the files in a folder you choose). A zip, a folder or any other file gets **Encrypt + check**, with the plan
+or **Restore** (puts the files in a folder you choose - or, with "Save the .zip instead", saves the checked
+archive itself as one new file). A zip, a folder or any other file gets **Encrypt + check**, with the plan
 spelled out. An `.age` that holds one plain file instead of an archive (a database dump, a PDF) works too: Check
 proves it decrypts in full (and that a `.gz` / `.xz` / `.bz2` file's own checksum is right), and Restore puts that
 one file in your folder. A file named like an archive (`x.zip.age`) must really be one, or the check fails. The last step is your key; if it's missing, the big button picks it. The run shows each step live with a Cancel button

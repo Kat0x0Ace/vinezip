@@ -42,6 +42,7 @@ class ResultView:
     reasons: list[Reason] = field(default_factory=list)  # why it passed, one line each
     cards: list[Card] = field(default_factory=list)
     restored_to: Path | None = None
+    restored_file: Path | None = None  # a restore that saved one file (the archive itself, or a single file)
     restored_note: str = ""          # e.g. "One new folder in Downloads - nothing else there was touched."
     saved: Path | None = None        # the .age this run wrote (encrypt): shown big, with where it is
     upload: list[tuple[Path, str]] = field(default_factory=list)  # (file, why) to upload next
@@ -136,6 +137,8 @@ def build(res: RunResult) -> ResultView:
 
     if res.action == "zip":
         message = "Every file comes back out of the zip identical to your folder."
+    elif restore and o.saved_file and not o.single:
+        message = f"Your {Path(o.saved_file).name} is restored and checked."
     elif o.single:
         message = ("Your file is restored and checked." if restore else
                    f"It comes back identical to {o.plaintext_zip}. Safe to upload." if o.plaintext_zip_status == "matches"
@@ -192,6 +195,8 @@ def build(res: RunResult) -> ResultView:
                              "paths and case collisions."]))
     if res.action == "zip":
         v.zipped = Path(o.kept_at) if o.kept_at else None
+    elif restore and o.saved_file:
+        v.restored_file = Path(o.saved_file)
     elif restore and o.kept_at:
         v.restored_to = Path(o.kept_at)
         if o.stripped_top:
@@ -265,7 +270,9 @@ def _reasons(res: RunResult) -> list[Reason]:
                  else f"{e.files_verified:,} of {e.files_expected:,} files")
         size = f" ({fmt_bytes(e.bytes_written)})" if e.bytes_written and not e.in_place else ""
         were = "was" if e.files_verified == 1 else "were"
-        if e.in_place:
+        if e.in_place and o.saved_file:
+            text = f"{files} {were} checked inside the archive, contents and all - nothing was unpacked"
+        elif e.in_place:
             text = f"{files} {were} checked inside the backup, contents and all - nothing was extracted"
         elif res.action in ("restore", "extract"):
             text = f"{files}{size} {were} {'extracted' if plain else 'restored'} and checked against the {'archive' if plain else 'backup'}"
@@ -276,6 +283,8 @@ def _reasons(res: RunResult) -> list[Reason]:
         out.append(Reason(text))
     if o.single:
         out += _single_reasons(o, res.action in ("restore", "extract"))
+    elif o.saved_file:
+        out.append(Reason(f"Saved as {Path(o.saved_file).name} and read back to make sure it matches the backup"))
     if not folder:
         if o.reference_status in ("found", "flag"):
             out.append(Reason("It matches its checksum file (.sha256) - exactly the file that was made"

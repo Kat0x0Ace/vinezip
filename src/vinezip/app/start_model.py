@@ -150,6 +150,8 @@ def summary(state: StartState) -> str:
     if s.action == VERIFY:
         return ("Reads every file inside without unpacking it. Nothing is kept." if s.quick
                 else "Unlocks into a private temp folder, checks every file, deletes it all.")
+    if s.action == RESTORE and (saved := saved_file(s)):
+        return f"Checks every file inside, then saves {saved.name} in {s.restore_to.name or s.restore_to}."
     if s.action == RESTORE and s.restore_to:
         return f"Restores into {_where(s)} and checks every file. Nothing is overwritten."
     if s.action == ENCRYPT and p.output:
@@ -256,6 +258,7 @@ class StartState:
     key: Path | None = None
     key_found: bool = False
     mode: str = BACKUPS
+    unpack: bool = True                # Restore of an .age: False = save the checked archive itself in restore_to
 
     @property
     def usable(self) -> bool:
@@ -267,7 +270,7 @@ def pick(state: StartState, p: Picked | None, default_check: str) -> StartState:
     for a zip or folder in Backups (its only job there). The Check setting "ask" means a full check here, with
     the Quick check link one click away."""
     state = replace(state, picked=p, action=None, quick=default_check == "quick", restore_to=None,
-                    restore_problem=None, into_top=False, zip_to=None, zip_problem=None)
+                    restore_problem=None, into_top=False, zip_to=None, zip_problem=None, unpack=True)
     if state.mode == BACKUPS and p and p.kind == "age":
         state = replace(state, action=VERIFY)
     elif state.mode == BACKUPS and p and p.kind in ("plain", "single", "folder"):
@@ -315,9 +318,37 @@ def needs_key(state: StartState) -> bool:
     return not (state.action == RESTORE and state.picked is not None and state.picked.kind == "plain")
 
 
+def can_keep_archive(state: StartState) -> bool:
+    """Restore of an .age in Backups: it can save the checked archive itself instead of unpacking it."""
+    return state.mode == BACKUPS and state.action == RESTORE and bool(state.picked) and state.picked.kind == "age"
+
+
+def set_unpack(state: StartState, unpack: bool) -> StartState:
+    """Unpack the files (a new folder next to the backup) <-> save the archive itself (next to the backup)."""
+    if not can_keep_archive(state) or unpack == state.unpack:
+        return state
+    if unpack:
+        return choose_action(replace(state, unpack=True, restore_to=None, restore_problem=None), RESTORE)
+    return replace(state, unpack=False, restore_to=state.picked.path.parent, into_top=False, restore_problem=None)
+
+
+def saved_file(state: StartState) -> Path | None:
+    """Where a restore without unpacking will save the archive (never a name that's taken)."""
+    if state.unpack or not state.restore_to or not state.picked:
+        return None
+    return api.saved_name(state.picked.path, state.restore_to)
+
+
+def archive_word(p: Picked | None) -> str:
+    """".zip" / ".tar.gz" when the .age's name says what's inside, else "file" - for "Save the .zip instead"."""
+    return f".{p.fmt}" if p and p.fmt else "file"
+
+
 def choose_restore_folder(state: StartState, folder: Path | None) -> StartState:
     """A new or empty folder is used as it is. A folder with things in it (like Downloads) works only for an
     archive with one top folder: that adds one new folder there and touches nothing else."""
+    if not state.unpack and folder:  # saving one new file: any folder, nothing in it is touched
+        return replace(state, restore_to=folder, into_top=False, restore_problem=None)
     problem = api.check_empty_folder(str(folder)) if folder else None
     if problem and state.picked and (into := into_folder(state.picked, folder)):
         return replace(state, restore_to=into, into_top=True, restore_problem=None)

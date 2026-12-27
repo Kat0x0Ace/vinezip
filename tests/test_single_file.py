@@ -138,7 +138,7 @@ class SingleFileBackups(AgeTestCase, unittest.TestCase):
         self.assertTrue(any("one file, not an archive" in t for t in texts), texts)
         view = result_model.build(api.extract(age, self.root / "out", self.key, fingerprint_off=True))
         self.assertEqual(view.message, "Your file is restored and checked.")
-        self.assertEqual(view.restored_to, self.root / "out")
+        self.assertEqual(view.restored_file, (self.root / "out" / "db-dump.sql").resolve())
 
 
 if __name__ == "__main__":

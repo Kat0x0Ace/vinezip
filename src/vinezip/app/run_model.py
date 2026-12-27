@@ -37,6 +37,12 @@ def plan_rows(s: sm.StartState) -> list[Row]:
     plain = s.action == sm.RESTORE and p.kind == "plain"  # extracting an unencrypted archive: nothing to decrypt
     if s.action == sm.VERIFY and s.quick:
         rows.append(Row(pg.QUICK, "Decrypt as a stream and check every file in place", "nothing extracted"))
+    elif (saved := sm.saved_file(s)) is not None:  # restore without unpacking
+        rows.append(Row(pg.DECRYPT, f"Decrypt with {s.key.name if s.key else 'your key'}", "into a private temp folder"))
+        rows.append(Row(pg.READ, "Checksum and check every name", "unsafe paths · case collisions"))
+        rows.append(Row(pg.VERIFY, "Check every file inside", "contents and all - nothing unpacked"))
+        rows.append(Row(pg.EXTRACT, f"Save {saved.name} in {s.restore_to.name or s.restore_to}",
+                        "read back to make sure it matches · never over another file"))
     else:
         if not plain:
             rows.append(Row(pg.DECRYPT, f"Decrypt with {s.key.name if s.key else 'your key'}",
@@ -169,6 +175,8 @@ def run_title(s: sm.StartState) -> str:
     if s.action == sm.ZIP:
         return "Zipping and checking…"
     if s.action == sm.RESTORE:
+        if not s.unpack:
+            return "Restoring your backup…"
         return "Restoring your files…" if s.picked and s.picked.kind == "age" else "Extracting your files…"
     if s.action == sm.VERIFY and s.quick:
         return "Checking every file…"
