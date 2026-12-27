@@ -8,6 +8,7 @@ from pathlib import Path
 
 from .. import api
 from ..archive import DESCRIBED, SUFFIXES, detect_format
+from ..single import named_as_archive
 from ..decrypt import find_reference_hash, looks_like_age_file
 from ..names import TopLevel
 from ..peek import Peek, peek
@@ -25,7 +26,8 @@ INNER_FORMATS = {".tar.gz": "tar.gz", ".tgz": "tar.gz", ".tar.xz": "tar.xz", ".t
 @dataclass(frozen=True)
 class Picked:
     path: Path
-    kind: str                     # "age" / "plain" (unencrypted .zip or tar) / "folder" / "unknown"
+    kind: str                     # "age" / "plain" (unencrypted .zip or tar) / "single" (any other file) /
+    #                               "folder" / "unknown" (unreadable, or named like an archive but isn't one)
     fmt: str | None = None        # "zip" / "tar.gz" / "tar.xz" / "tar.bz2" / "tar" (.age: from the name) / None
     size: int | None = None       # bytes; a folder's total arrives later from scan_folder()
     files: int | None = None      # folders only
@@ -65,10 +67,12 @@ def inspect(path: Path) -> Picked:
         fmt = detect_format(path)
     except OSError:
         return Picked(path, "unknown")
-    if not fmt:
+    if not fmt and (named_as_archive(path.name) or not path.is_file()):
         return Picked(path, "unknown", size=size)
     out = path.with_name(path.name + ".age")
     ref = find_reference_hash(out)  # the sidecar is named after the archive: backup.zip.sha256
+    if not fmt:  # one plain file (a database dump, a PDF): Backups encrypts it as it is
+        return Picked(path, "single", None, size, sidecar=ref.status, output=out, output_exists=out.exists())
     inside = peek(path)  # one read of the listing gives both what's inside and what's at the top
     return Picked(path, "plain", fmt, size, sidecar=ref.status, output=out, output_exists=out.exists(),
                   top=inside.top if inside else None, peek=inside)
@@ -92,7 +96,7 @@ def scan_folder(picked: Picked, limit: int = 1_000_000) -> Picked:
 def suggested(p: Picked | None) -> str | None:
     if not p:
         return None
-    return {"plain": ENCRYPT, "folder": ENCRYPT, "age": VERIFY}.get(p.kind)
+    return {"plain": ENCRYPT, "single": ENCRYPT, "folder": ENCRYPT, "age": VERIFY}.get(p.kind)
 
 
 def allowed(action: str, p: Picked | None) -> tuple[bool, str]:
@@ -100,9 +104,11 @@ def allowed(action: str, p: Picked | None) -> tuple[bool, str]:
     if not p or p.kind == "unknown":
         return False, ""
     if action == ENCRYPT:
-        return (True, "") if p.kind in ("plain", "folder") else (False, "Already encrypted")
+        return (True, "") if p.kind in ("plain", "single", "folder") else (False, "Already encrypted")
     if p.kind == "age":
         return True, ""
+    if p.kind == "single":
+        return False, "Encrypt it first"
     if p.kind == "folder":
         return False, "Folders get encrypted first"
     if action == RESTORE:  # an unencrypted archive: extract it, no key needed
@@ -167,7 +173,8 @@ def plan(state: StartState) -> list[str]:
                 "your folder.",
                 "Deletes the temp files. Your folder isn't changed."]
     return [f"Encrypts {p.name} into {p.output.name} with your key.",
-            "Unlocks the new copy in a private temp folder and checks every file inside.",
+            f"Unlocks the new copy in a private temp folder and checks it comes back identical to {p.name}."
+            if p.kind == "single" else "Unlocks the new copy in a private temp folder and checks every file inside.",
             f"Deletes the temp files. {p.name} isn't changed unless you choose to delete it afterwards."]
 
 
@@ -218,13 +225,17 @@ def file_problem(p: Picked | None, action: str | None, mode: str = BACKUPS) -> F
             return FileProblem("This is an encrypted backup - it belongs in Backups.",
                                "It's locked with age, so opening it needs your key file. In Backups you can Check "
                                "it (prove it restores) or Restore it (put your files back). Your file comes with you.")
+        if p.kind == "single":
+            return FileProblem("This isn't a zip, so there's nothing to unzip.",
+                               f"vinezip unzips {DESCRIBED} files. Nothing was changed.")
         if p.kind == "unknown":
             return FileProblem("vinezip can't unzip this file.",
                                f"Choose a {DESCRIBED} to unzip, or a folder to zip. Nothing was read or changed.")
         return None
     if p.kind == "unknown":
         return FileProblem("vinezip can't use this file.",
-                           "Choose a .zip / .tar.gz backup, an .age file, or a folder. Nothing was read or changed.")
+                           "It can't be read, or it's named like an archive but isn't one (it may be damaged). "
+                           "Nothing was changed.")
     if action == ENCRYPT and p.output_exists and p.output:
         return FileProblem("An encrypted copy already exists.",
                            f"{p.output.name} is already there, and vinezip never overwrites files. Delete or rename "
@@ -259,7 +270,7 @@ def pick(state: StartState, p: Picked | None, default_check: str) -> StartState:
                     restore_problem=None, into_top=False, zip_to=None, zip_problem=None)
     if state.mode == BACKUPS and p and p.kind == "age":
         state = replace(state, action=VERIFY)
-    elif state.mode == BACKUPS and p and p.kind in ("plain", "folder"):
+    elif state.mode == BACKUPS and p and p.kind in ("plain", "single", "folder"):
         state = replace(state, action=ENCRYPT)
     elif state.mode == FILES and p and p.kind == "plain":  # one job in this mode for an archive: unzipping it
         state = choose_action(state, RESTORE)

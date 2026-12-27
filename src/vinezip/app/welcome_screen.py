@@ -12,7 +12,7 @@ from .widgets import FileIcon, GlyphIcon, label
 
 BACKUPS_JOBS = (("check", "Check", "Prove a backup restores. Keeps nothing.", "AGE"),
                 ("extract", "Restore", "Put a backup's files back in a folder.", "AGE"),
-                ("encrypt", "Encrypt", "Lock a zip or folder with your key, then check it.", "key"))
+                ("encrypt", "Encrypt", "Lock a file or folder with your key, then check it.", "key"))
 FILES_JOBS = (("unzip", "Unzip", "See what's inside, unzip, check every file.", "ZIP"),
               ("zip", "Zip", "Zip a folder, then check every file.", "folder"))
 BACKUP_JOBS = {job for job, *_ in BACKUPS_JOBS}  # these open Backups mode; the rest open Zip & Unzip

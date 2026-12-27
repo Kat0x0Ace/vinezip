@@ -48,17 +48,30 @@ class EncryptFile(AgeTestCase, unittest.TestCase):
         self.assertIn("never overwrites", out)
         self.assertEqual(existing.read_bytes(), b"precious")
 
-    def test_refuses_already_encrypted_and_non_archives(self):
+    def test_refuses_already_encrypted_and_fake_archives(self):
         src = make_zip(self.root / "backup.zip", [("a", b"a")])
         age_file = self.age_encrypt(src)
         code, out = self.run_cli("encrypt", age_file, "--key", self.key)
         self.assertEqual(code, 2)
         self.assertIn("already encrypted", out)
-        junk = self.root / "notes.txt"
+        junk = self.root / "notes.zip"  # named like an archive but isn't one: encrypting it would hide the damage
         junk.write_text("hi")
         code, out = self.run_cli("encrypt", junk, "--key", self.key)
         self.assertEqual(code, 2)
         self.assertIn("can't encrypt this file", out)
+        self.assertIn("named like an archive", out)
+        self.assertFalse((self.root / "notes.zip.age").exists())
+
+    def test_any_single_file_encrypts_and_comes_back_identical(self):
+        dump = self.root / "db-dump.sql"
+        dump.write_bytes(b"insert into notes values (1);\n" * 500)
+        code, out = self.run_cli("encrypt", dump, "--key", self.key, "--no-delete", "--no-log")
+        self.assertEqual(code, 0, out)
+        self.assertIn("one file, not an archive: db-dump.sql", out)
+        self.assertIn("db-dump.sql is identical to the backup's contents", out)
+        self.assertNotIn("not checked", out)  # the original was compared byte for byte instead
+        self.assertTrue((self.root / "db-dump.sql.age").is_file())
+        self.assertTrue(dump.is_file())  # --no-delete: the original stays
 
     def test_bad_key_file(self):
         src = make_zip(self.root / "backup.zip", [("a", b"a")])

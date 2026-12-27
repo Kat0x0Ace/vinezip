@@ -137,7 +137,9 @@ def build(res: RunResult) -> ResultView:
     if res.action == "zip":
         message = "Every file comes back out of the zip identical to your folder."
     elif o.single:
-        message = "Your file is restored and checked." if restore else "This backup decrypts in full. Safe to upload."
+        message = ("Your file is restored and checked." if restore else
+                   f"It comes back identical to {o.plaintext_zip}. Safe to upload." if o.plaintext_zip_status == "matches"
+                   else "This backup decrypts in full. Safe to upload.")
     elif restore:
         message = "Every file extracted and checked." if res.action == "extract" else "Every file restored and checked."
     elif verdict == PASS:
@@ -243,8 +245,11 @@ def _single_reasons(o, restored: bool) -> list[Reason]:
                   f"It decrypts in full ({fmt_bytes(one.size)}) - age refuses a backup that was cut short or changed")]
     if one.compression:
         out.append(Reason(f"The file inside is {one.compression}-compressed, and its own checksum checks out too"))
-    out.append(Reason("It's one file, not an archive, so there's no list of files to check - open it once to be "
-                      "sure it's the file you expect", "quiet"))
+    if o.plaintext_zip_status == "matches":  # the original is right there: compared byte for byte
+        out.append(Reason(f"It comes back identical to {o.plaintext_zip}, byte for byte"))
+    else:
+        out.append(Reason("It's one file, not an archive, so there's no list of files to check - open it once to be "
+                          "sure it's the file you expect", "quiet"))
     return out
 
 

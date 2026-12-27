@@ -96,18 +96,19 @@ class TileArea(DropTarget):
 
 
 class BackupsEmpty(TileArea):
-    """Backups before anything is picked: an .age to check or restore, or a zip / folder to encrypt."""
+    """Backups before anything is picked: an .age to check or restore, or a file / folder to encrypt."""
 
     browse_age = Signal()
     browse_zip = Signal()
     browse_folder = Signal()
 
     def __init__(self):
-        age, zp, folder = button("Choose .age file…", "primary-small"), button("Choose zip…"), button("Choose folder…")
-        super().__init__("Drop an .age backup, a zip or a folder here", [
+        age, zp, folder = button("Choose .age file…", "primary-small"), button("Choose file…"), button("Choose folder…")
+        super().__init__("Drop an .age backup, a file or a folder here", [
             Tile("Check or restore a backup",
                  "An encrypted .age file. Check proves it restores; Restore puts the files back.", [age]),
-            Tile("Encrypt a zip or folder", "Locks it into an .age file with your key, then checks the copy restores.",
+            Tile("Encrypt a file or folder", "A zip, a database dump, any file. Locks it into an .age file with "
+                 "your key, then checks the copy restores.",
                  [zp, folder])])
         self.age_button, self.zip_button, self.folder_button = age, zp, folder
         self.age_button.clicked.connect(self.browse_age)

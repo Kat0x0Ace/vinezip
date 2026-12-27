@@ -18,6 +18,7 @@ from pathlib import Path
 from . import drill, history
 from . import messages as m
 from .archive import ArchiveError, detect_format, listing_is_cheap, open_archive
+from .single import named_as_archive
 from .decrypt import SHA256_RE, find_age, looks_like_age_file, sha256_file
 from .encrypt import EncryptError, KeyFileError, derive_recipients, encrypt_file, encrypt_folder, find_age_keygen
 from .names import TopLevel, plan_names, top_level
@@ -219,7 +220,7 @@ def extract(source: Path, to: Path, key: Path, *, expect_sha256: str | None = No
 
 def encrypt(source: Path, key: Path, *, output: Path | None = None, expect_sha256: str | None = None,
             progress: Progress | None = None, fingerprint_off: bool = False) -> RunResult:
-    """Encrypt a .zip / .tar.gz backup or a folder, then prove the result restores."""
+    """Encrypt a file (a .zip / .tar.gz backup, or any single file) or a folder, then prove the result restores."""
     progress = progress or Progress()
     res = RunResult("encrypt", key)
     if not source.exists():
@@ -233,7 +234,7 @@ def encrypt(source: Path, key: Path, *, output: Path | None = None, expect_sha25
 
     if looks_like_age_file(source):
         res.problem = m.already_encrypted(str(source))
-    elif not detect_format(source):
+    elif not detect_format(source) and named_as_archive(source.name):  # any other single file is fine
         res.problem = m.not_a_backup_source(str(source))
     if res.problem:
         return res

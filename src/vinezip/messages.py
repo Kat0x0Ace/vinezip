@@ -303,9 +303,10 @@ def safety_flags(headline: str) -> Problem:
 
 def not_a_backup_source(path: str) -> Problem:
     return Problem("vinezip can't encrypt this file",
-                   f"{path} isn't a .zip or .tar.gz backup.",
-                   ("Choose the .zip / .tar.gz backup you downloaded, or a folder to back up.",
-                    "Run the command again."), NOTHING_CHANGED)
+                   f"{path} is named like an archive, but it isn't one - it may be damaged or incomplete.",
+                   ("Download or make the archive again, then encrypt the new copy.",
+                    "If it really isn't an archive, rename it so its name doesn't end in .zip or .tar."),
+                   NOTHING_CHANGED)
 
 
 def empty_folder(path: str, verb: str = "back up") -> Problem:

@@ -50,9 +50,9 @@ python -m vinezip.app
 The switch at the top picks the mode: **Backups** (encrypted backups, needs your key) or **Zip & Unzip** (everyday
 files, no key). Settings → "Open vinezip in" chooses which one it starts in.
 
-**Backups.** Drop or choose an `.age` backup, a zip or a folder, then follow the numbered steps. An `.age` offers
+**Backups.** Drop or choose an `.age` backup, a file or a folder, then follow the numbered steps. An `.age` offers
 **Check** (proves it restores, keeps nothing - with a "Quick check" link that reads every file without unpacking)
-or **Restore** (puts the files in a folder you choose). A zip or folder gets **Encrypt + check**, with the plan
+or **Restore** (puts the files in a folder you choose). A zip, a folder or any other file gets **Encrypt + check**, with the plan
 spelled out. An `.age` that holds one plain file instead of an archive (a database dump, a PDF) works too: Check
 proves it decrypts in full (and that a `.gz` / `.xz` / `.bz2` file's own checksum is right), and Restore puts that
 one file in your folder. A file named like an archive (`x.zip.age`) must really be one, or the check fails. The last step is your key; if it's missing, the big button picks it. The run shows each step live with a Cancel button
@@ -90,7 +90,7 @@ Fonts are bundled (Bricolage Grotesque, Atkinson Hyperlegible, JetBrains Mono; S
 
 | Command | What it does |
 |---|---|
-| `python -m vinezip encrypt <backup.zip / backup.tar.gz / folder> --key key.txt` | Encrypt, then check it restores. Your public key is derived from the key file. A folder is packed and encrypted in one stream (no unencrypted archive on disk) and the restore is compared with your original files, byte for byte. |
+| `python -m vinezip encrypt <backup.zip / backup.tar.gz / any file / folder> --key key.txt` | Encrypt, then check it restores. A single file that isn't an archive (a database dump, a PDF) is encrypted as it is and must come back identical; a file named like an archive that isn't one is refused. Your public key is derived from the key file. A folder is packed and encrypted in one stream (no unencrypted archive on disk) and the restore is compared with your original files, byte for byte. |
 | `python -m vinezip verify <backup.age> --key key.txt` | Prove an encrypted backup restores (full test-restore into a private temp folder). `vinezip <backup.age> --key …` does the same. (The app calls this **Check**; `vinezip check` is something else, below.) |
 | `python -m vinezip verify <backup.age> --key key.txt --quick` | Check every file's contents without extracting them. tar.gz is fully streamed — nothing unencrypted touches the disk; zip needs the decrypted archive briefly in a private temp folder. |
 | `python -m vinezip extract <file> --to <folder>` | Extract + check into a new or empty folder. An `.age` backup is decrypted first (needs `--key`, or your key file from settings); an unencrypted `.zip` / `.tar.gz` / `.tar.xz` / `.tar.bz2` / `.tar` is just extracted, no key needed, and gets the Safety check. Then every file is re-read from disk and checked. Long paths, emoji names and names that differ only by capital letters are handled. `restore` is the older name and does the same. |

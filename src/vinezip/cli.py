@@ -41,12 +41,13 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     sub = p.add_subparsers(dest="command", required=True, metavar="COMMAND")
 
     e = sub.add_parser("encrypt", parents=[common, keyed, expect],
-                       help="encrypt a .zip/.tar.gz backup or a folder, then check it restores")
-    e.add_argument("source", help="a .zip / .tar.gz backup, or a folder")
+                       help="encrypt a file or folder (a .zip/.tar.gz backup, a database dump, anything), "
+                            "then check it restores")
+    e.add_argument("source", help="a file (a .zip / .tar.gz backup or any single file), or a folder")
     e.add_argument("--output", metavar="FILE", help="where to write the .age file (default: next to the source)")
 
     v = sub.add_parser("verify", parents=[common, keyed, expect], help="prove an .age backup restores (default)")
-    v.add_argument("backup", help="the .zip.age / .tar.gz.age backup")
+    v.add_argument("backup", help="the .age backup (a .zip.age / .tar.gz.age, or any single file)")
     thorough = v.add_mutually_exclusive_group()
     thorough.add_argument("--quick", action="store_true", help="check every file's contents without extracting them")
     thorough.add_argument("--full", action="store_true", help="full test-restore (overrides a 'quick' or 'ask' setting)")

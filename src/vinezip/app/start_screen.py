@@ -273,7 +273,7 @@ class StartScreen(QWidget):
         elif kind == "age":
             title, types = "Choose an .age backup", "Backups (*.age);;All files (*)"
         elif kind == "zip":
-            title, types = "Choose a zip to encrypt", f"Archives ({ARCHIVE_TYPES});;All files (*)"
+            title, types = "Choose a file to encrypt", f"All files (*);;Archives ({ARCHIVE_TYPES})"
         else:
             title, types = "Choose a backup", f"Backups (*.age {ARCHIVE_TYPES});;All files (*)"
         path, _ = QFileDialog.getOpenFileName(self, title, str(self._start_dir()), types)
@@ -297,9 +297,10 @@ class StartScreen(QWidget):
         title, types, action = {
             "check": ("Choose an .age backup to check", "Backups (*.age)", sm.VERIFY),
             "extract": ("Choose an .age backup to restore", "Backups (*.age)", sm.RESTORE),
-            "encrypt": ("Choose a zip to encrypt", f"Archives ({ARCHIVE_TYPES})", sm.ENCRYPT),
+            "encrypt": ("Choose a file to encrypt", None, sm.ENCRYPT),
         }[job]
-        path, _ = QFileDialog.getOpenFileName(self, title, str(self._start_dir()), f"{types};;All files (*)")
+        types = "All files (*)" if types is None else f"{types};;All files (*)"
+        path, _ = QFileDialog.getOpenFileName(self, title, str(self._start_dir()), types)
         if path:
             self.pick_path(Path(path))
             self.choose(action)
@@ -379,7 +380,7 @@ class StartScreen(QWidget):
 
     def _watch_backup_folder(self) -> None:
         p = self.state.picked
-        folder = str(p.path.parent) if p and p.kind in ("age", "plain") and p.path.parent.is_dir() else None
+        folder = str(p.path.parent) if p and p.kind in ("age", "plain", "single") and p.path.parent.is_dir() else None
         if self._file_watcher.directories() != ([folder] if folder else []):
             if old := self._file_watcher.directories():
                 self._file_watcher.removePaths(old)
@@ -389,7 +390,7 @@ class StartScreen(QWidget):
     def recheck_fingerprint(self) -> None:
         """Something changed in the backup's folder: look for its .sha256 again (only the small sidecar is read)."""
         p = self.state.picked
-        if not p or p.kind not in ("age", "plain") or not p.path.is_file():
+        if not p or p.kind not in ("age", "plain", "single") or not p.path.is_file():
             return
         fresh = sm.inspect(p.path)
         if (fresh.sidecar, fresh.output_exists) != (p.sidecar, p.output_exists):
@@ -481,6 +482,11 @@ class StartScreen(QWidget):
             swap.clicked.connect(lambda: self.mode_requested.emit(sm.FILES))
             self.to_files_from_zip = swap
             self._add(self.file_slot, swap, 8)
+        if files and p.kind == "single":  # not a zip: encrypting it is a hop to Backups
+            swap = SwapLine("Want to lock it with your key?", "Encrypt it in Backups →")
+            swap.clicked.connect(lambda: self.mode_requested.emit(sm.BACKUPS))
+            self.to_backups_from_file = swap
+            self._add(self.file_slot, swap, 8)
         if files and not problem and p.kind == "plain":
             card = InsideCard(p.peek, self._inside_open.get(p.path))
             if card.toggle:
@@ -508,7 +514,7 @@ class StartScreen(QWidget):
             self._browse_file("age" if p and p.kind == "age" and self.state.mode == sm.BACKUPS else "")
 
     def _wants_hint(self, p: sm.Picked) -> bool:
-        if p.kind not in ("age", "plain") or p.sidecar != "none" or p.path in self._hint_dismissed:
+        if p.kind not in ("age", "plain", "single") or p.sidecar != "none" or p.path in self._hint_dismissed:
             return False
         if self.settings.fingerprint_off:  # Settings: "I don't use one"
             return False

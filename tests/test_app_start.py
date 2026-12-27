@@ -39,7 +39,7 @@ class Inspect(Fixture):
     def test_kinds_are_judged_by_content(self):
         self.assertEqual(sm.inspect(self.zip).kind, "plain")
         self.assertEqual((sm.inspect(self.age).kind, sm.inspect(self.age).fmt), ("age", "tar.gz"))
-        self.assertEqual(sm.inspect(self.pdf).kind, "unknown")
+        self.assertEqual(sm.inspect(self.pdf).kind, "single")  # any plain file: Backups encrypts it as it is
         renamed = self.root / "sneaky.zip"
         renamed.write_bytes(b"%PDF-1.4")
         self.assertEqual(sm.inspect(renamed).kind, "unknown")  # a name alone doesn't make a backup
@@ -67,7 +67,7 @@ class Rules(Fixture):
         self.assertEqual(self.state(self.age).action, sm.VERIFY)
         self.assertEqual(self.state(self.zip).action, sm.ENCRYPT)
         self.assertEqual(self.state(self.folder).action, sm.ENCRYPT)
-        self.assertIsNone(self.state(self.pdf).action)
+        self.assertEqual(self.state(self.pdf).action, sm.ENCRYPT)  # any single file gets encrypted too
         self.assertEqual(sm.go_button(self.state(self.age)), ("Check backup", True))
 
     def test_actions_allowed_per_kind(self):
@@ -132,8 +132,21 @@ class Rules(Fixture):
         self.assertEqual(sm.file_problem(s.picked, s.action).title, "An encrypted copy already exists.")
         self.assertEqual(sm.go_button(s), ("Already encrypted", False))
 
-    def test_unknown_file_has_a_problem_and_no_actions(self):
+    def test_single_file_gets_encrypt_and_a_plan(self):
         s = self.state(self.pdf)
+        self.assertIsNone(sm.file_problem(s.picked, s.action))
+        self.assertEqual([sm.allowed(a, s.picked)[0] for a in sm.ACTIONS][0], True)
+        self.assertEqual(sm.steps(s)[0], ("What to encrypt", "done"))
+        self.assertIn("comes back identical to", sm.plan(s)[1])
+        self.assertEqual(sm.go_button(s), ("Encrypt + check", True))
+        files = sm.set_mode(s, sm.FILES, "full")  # nothing to unzip: a problem, with a hop back to Backups
+        self.assertEqual(sm.file_problem(files.picked, files.action, sm.FILES).title,
+                         "This isn't a zip, so there's nothing to unzip.")
+
+    def test_unknown_file_has_a_problem_and_no_actions(self):
+        fake = self.root / "fake.tar.gz"
+        fake.write_bytes(b"%PDF-1.4 not a tar")
+        s = self.state(fake)
         self.assertIsNotNone(sm.file_problem(s.picked, None))
         self.assertFalse(any(sm.allowed(a, s.picked)[0] for a in sm.ACTIONS))
         self.assertEqual(sm.steps(s)[0], ("Your backup", "now"))

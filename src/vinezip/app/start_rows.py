@@ -24,11 +24,17 @@ def numbered(lines: list[str]) -> str:
 
 # ----- the picked file -----
 
+def _ext_label(p: sm.Picked) -> str:
+    """The file icon's label for a plain file: its extension (SQL, PDF), or "?" when it has none."""
+    ext = p.path.suffix[1:].upper() if p.kind == "single" else ""
+    return ext if 0 < len(ext) <= 4 and ext.isalnum() else "?"
+
+
 def file_row(p: sm.Picked, problem: sm.FileProblem | None, hop: bool, files: bool,
              tags: list[Tag]) -> tuple[Row, QPushButton]:
     """The picked file or folder: name, where it is, size, tags (or what's wrong with it). Returns the row and its
     Change… / ← Back button (Change… opens the picker again; ← Back, for a file vinezip can't use, clears)."""
-    ext = {"age": "AGE", "folder": "DIR"}.get(p.kind) or FORMAT_LABELS.get(p.fmt or "", "?")
+    ext = {"age": "AGE", "folder": "DIR"}.get(p.kind) or FORMAT_LABELS.get(p.fmt or "") or _ext_label(p)
     row = Row(FileIcon(ext, accent=p.kind == "age"), bad=bool(problem) and not hop)
     name_line = QHBoxLayout()
     name_line.setSpacing(8)
@@ -68,7 +74,7 @@ def file_tags(p: sm.Picked, files: bool, extracting: bool = False, fingerprint_o
         return [Tag(f"folder · becomes {p.output.name if p.output else 'an .age file'}"),
                 Tag("checksum taken while encrypting", "good")]
     tags = [Tag(f"encrypted · {p.fmt}" if p.fmt else "encrypted", "lock") if p.kind == "age"
-            else Tag(f"not encrypted · {p.fmt}")]
+            else Tag(f"not encrypted · {p.fmt or 'file'}")]
     if extracting and p.kind == "plain" and p.sidecar == "none":  # optional here: nothing worth saying
         return tags
     if p.sidecar == "none" and fingerprint_off:  # optional (the default): a missing one isn't worth a tag

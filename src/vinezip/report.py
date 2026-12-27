@@ -136,7 +136,8 @@ def _summary(o: DrillOutcome) -> list[str]:
         lines.append("  checked ........ decrypted in full - age refuses a file that was cut short or changed")
         if o.single.compression:
             lines.append(f"  {o.single.compression + ' ':.<16} its own checksum checked too")
-        lines.append("  not checked .... what's in it - open it to be sure it's the file you expect")
+        if o.plaintext_zip_status != "matches":  # an original next to it was compared byte for byte instead
+            lines.append("  not checked .... what's in it - open it to be sure it's the file you expect")
     if o.archive_format:
         bare = " (no checksum of its own - files unpacked exactly as stored)" if o.archive_format == "tar" else ""
         lines.append(f"  format ......... {o.archive_format}{bare}")
