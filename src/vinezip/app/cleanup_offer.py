@@ -8,12 +8,26 @@ from __future__ import annotations
 from pathlib import Path
 
 from PySide6.QtCore import Signal
-from PySide6.QtWidgets import QHBoxLayout, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QHBoxLayout, QMessageBox, QVBoxLayout, QWidget
 
 from .. import api
 from .widgets import button, clear_layout, label
 
 DELETED, KEPT = "deleted", "kept"
+
+
+def confirm_key_delete(parent: QWidget, name: str) -> bool:
+    """Deleting a key can't be undone, and without it every backup made with it is lost: ask once."""
+    box = QMessageBox(QMessageBox.Icon.Warning, f"Delete {name}?",
+                      f"Delete {name}?\n\nOnly do this if you keep another copy, like in your password manager. "
+                      "Without the key, every backup made with it can never be opened.",
+                      QMessageBox.StandardButton.NoButton, parent)
+    delete = box.addButton("Delete the key", QMessageBox.ButtonRole.DestructiveRole)
+    keep = box.addButton("Keep it", QMessageBox.ButtonRole.RejectRole)
+    box.setDefaultButton(keep)  # Enter keeps it; Esc too
+    box.setEscapeButton(keep)
+    box.exec()
+    return box.clickedButton() is delete
 
 
 class CleanupOffer(QWidget):
@@ -56,6 +70,13 @@ class CleanupOffer(QWidget):
                 self.errors.pop(i, None)
                 self.state[i] = DELETED
         self._changed()
+
+    def _delete_own(self, i: int) -> None:
+        """A file's own Delete. A key nobody said has another copy (opt_in) is confirmed first."""
+        item = self.items[i]
+        if item.opt_in and self._is_key(i) and not confirm_key_delete(self, item.path.name):
+            return
+        self.delete([i])
 
     def keep(self, indexes: list[int]) -> None:
         for i in indexes:
@@ -108,7 +129,7 @@ class CleanupOffer(QWidget):
         elif own_button:
             b = button("Delete", "small")
             b.setAccessibleName(f"Delete {item.path.name}")
-            b.clicked.connect(lambda _=False, i=i: self.delete([i]))
+            b.clicked.connect(lambda _=False, i=i: self._delete_own(i))
             line.addWidget(b)
         return line
 

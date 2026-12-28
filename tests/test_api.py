@@ -98,8 +98,8 @@ class Cancelling(AgeTestCase, unittest.TestCase):
         src = make_zip(self.root / "b.zip", MANY)
         age = self.age_encrypt(src)
         res = api.verify(age, self.key, progress=Recorder(cancel_after_files=5).progress)
-        # only the key - and unless you keep another copy, only as something you have to pick yourself
-        self.assertEqual([(i.path, i.opt_in) for i in api.cleanup_items(res)], [(self.key, True)])
+        # only the key, and only when you said you keep another copy (you may need this one to retry)
+        self.assertEqual(api.cleanup_items(res), [])
         self.assertEqual([(i.path, i.opt_in) for i in api.cleanup_items(res, offer_key=True)], [(self.key, False)])
         self.assertTrue(src.exists())
 

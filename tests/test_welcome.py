@@ -91,7 +91,6 @@ class InTheApp(AgeTestCase, unittest.TestCase):
     def test_each_job_opens_its_mode_and_picker(self):
         age = self.age_encrypt(make_zip(self.root / "b.zip", [("a.txt", b"a")]))
         cases = {"check": ("backups", age, "verify"), "extract": ("backups", age, "restore"),
-                 "encrypt": ("backups", self.root / "b.zip", "encrypt"),
                  "unzip": ("files", self.root / "b.zip", "restore")}
         for job, (mode, path, action) in cases.items():
             with self.subTest(job):
@@ -104,6 +103,18 @@ class InTheApp(AgeTestCase, unittest.TestCase):
                 self.assertEqual((win.start.state.mode, win.start.state.picked.path, win.start.state.action),
                                  (mode, path, action))
                 self.assertEqual(settings.load().welcome, "done")
+
+    def test_encrypt_job_lands_on_the_tile_with_file_and_folder_buttons(self):
+        """One picker can't offer a file or a folder, so Encrypt opens none: the Encrypt tile has a button each."""
+        win = self.launch()
+        with mock.patch("vinezip.app.start_screen.QFileDialog.getOpenFileName") as pick:
+            win.welcome.jobs["encrypt"].click()
+            self.spin()
+        pick.assert_not_called()
+        self.assertIs(win.stack.currentWidget(), win.start)
+        self.assertEqual(win.start.state.mode, "backups")
+        self.assertIsNone(win.start.state.picked)
+        self.assertFalse(win.start.empty_section.isHidden())
 
     def test_zip_job_opens_the_folder_picker(self):
         folder = self.root / "photos"

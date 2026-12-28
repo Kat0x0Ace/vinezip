@@ -5,6 +5,7 @@ import importlib.util
 import os
 import time
 import unittest
+from unittest import mock
 
 from helpers import AgeTestCase, dispose_window, make_tar_gz, make_zip
 from vinezip import api, procs, settings
@@ -217,8 +218,14 @@ class InTheApp(AgeTestCase, unittest.TestCase):
         self.assertEqual(rs.steps[0].property("state"), "done")  # leaving the key alone keeps it
         own = [b for b in offer.findChildren(QPushButton) if b.accessibleName() == "Delete key.txt"]
         self.assertEqual(len(own), 1)
-        own[0].click()
-        self.spin(0.05)
+        with mock.patch("vinezip.app.cleanup_offer.confirm_key_delete", return_value=False) as ask:
+            own[0].click()  # "Keep it" in the confirmation: nothing happens
+            self.spin(0.05)
+        ask.assert_called_once()
+        self.assertTrue(self.key.exists())
+        with mock.patch("vinezip.app.cleanup_offer.confirm_key_delete", return_value=True):
+            own[0].click()
+            self.spin(0.05)
         self.assertFalse(self.key.exists())
 
     def test_always_delete_skips_the_key_unless_you_keep_another_copy(self):

@@ -309,12 +309,14 @@ class StartScreen(QWidget):
         if job == "unzip":
             self._browse_file()
             return
+        if job == "encrypt":  # a file OR a folder: one picker can't offer both, the Encrypt tile has a button each
+            self.empty.zip_button.setFocus()
+            return
         title, types, action = {
             "check": ("Choose an .age backup to check", "Backups (*.age)", sm.VERIFY),
             "extract": ("Choose an .age backup to restore", "Backups (*.age)", sm.RESTORE),
-            "encrypt": ("Choose a file to encrypt", None, sm.ENCRYPT),
         }[job]
-        types = "All files (*)" if types is None else f"{types};;All files (*)"
+        types = f"{types};;All files (*)"
         path, _ = QFileDialog.getOpenFileName(self, title, str(self._start_dir()), types)
         if path:
             self.pick_path(Path(path))

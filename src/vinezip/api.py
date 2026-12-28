@@ -435,13 +435,15 @@ KEY_OPT_IN_WHY = "only if you keep another copy - without it, every backup made 
 
 def cleanup_items(res: RunResult, offer_key: bool = False) -> list[CleanupItem]:
     """What can be deleted now: after a pass, the original archive - but only when it's proven identical to what the
-    backup holds - and the key file. The key is always listed, but unless `offer_key` (the delete_key setting says
+    backup holds - and the key file (after a failed run, only when `offer_key`). The key is always listed, but unless `offer_key` (the delete_key setting says
     you keep another copy) it's opt_in: never ticked, never part of a bulk or automatic delete, because deleting the
     only key loses every backup made with it."""
     items = []
     if res.action in ("extract", "zip"):  # no key was used and nothing was decrypted: nothing to clean up
         return items
-    if res.key and res.key.exists():
+    # After a failed or cancelled run the key is only offered when you said you keep another copy: you may need
+    # this one to retry, and a wrong-key failure must never end with the only key deleted.
+    if res.key and res.key.exists() and (res.passed or offer_key):
         items.append(CleanupItem(res.key, "you said you keep another copy of this key") if offer_key
                      else CleanupItem(res.key, KEY_OPT_IN_WHY, opt_in=True))
     if res.passed and res.plaintext and res.plaintext.exists():
