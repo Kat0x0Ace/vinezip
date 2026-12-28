@@ -80,7 +80,7 @@ class MainWindow(QMainWindow):
         th_row.setContentsMargins(0, 0, 0, 0)
         th_row.setSpacing(4)
         self.mode_switch = Segmented(MODES, settings.opening_mode, "Mode", MODE_SUBTITLES)
-        self.mode_switch.changed.connect(self.set_mode)
+        self.mode_switch.changed.connect(lambda mode: self.set_mode(mode, back_to_result=True))
         th_row.addWidget(self.mode_switch, 0, Qt.AlignmentFlag.AlignVCenter)
         self.back_button = BackLink()
         self.back_button.clicked.connect(self._go_back)
@@ -119,6 +119,8 @@ class MainWindow(QMainWindow):
         self.start.mode_requested.connect(self.set_mode)
         self.start.open_settings.connect(lambda: self.show_tab("settings"))
         self._before_settings = "start"
+        self._page_from = "start"  # where History's Back returns to: "start", or "result" when opened from one
+        self._result_mode: str | None = None  # the mode the result on screen belongs to, until something new starts
         self.screens = {"start": self.start, "history": self.history_screen, "settings": self.settings_screen}
         for key, w in self.screens.items():
             self.stack.addWidget(w)
@@ -137,6 +139,8 @@ class MainWindow(QMainWindow):
         self.result_screen.full_check.connect(  # after a Quick check: same file and key, the full Check
             lambda: self._start_requested(sm.replace(self._last_state, quick=False)))
         self.result_screen.start_another.connect(self._start_another)
+        self.result_screen.choose_key.connect(self._choose_different_key)
+        self.result_screen.change_backup.connect(self._change_backup)
         self.result_screen.open_history.connect(lambda: self.show_tab("history"))
         self.result_screen.open_settings.connect(lambda: self.show_tab("settings"))
         self.result_screen.verify_file.connect(self._verify_file)  # "Verify the .age" after adding a fingerprint
@@ -203,12 +207,16 @@ class MainWindow(QMainWindow):
         self.set_mode(mode_for_drop(path))
         self.start.pick_path(path)
 
-    def set_mode(self, mode: str) -> None:
-        """The Backups | Zip & Unzip switch (or "Switch to Backups" on the Start screen). Remembered for next time."""
+    def set_mode(self, mode: str, back_to_result: bool = False) -> None:
+        """The Backups | Zip & Unzip switch (or "Switch to Backups" on the Start screen). Remembered for next time.
+        `back_to_result` (the switch itself): switching back to the mode of the last result shows that result
+        again, until something new is started."""
         self._leave_welcome()
         self.mode_switch.buttons[mode].setChecked(True)
         self.start.set_mode(mode)
-        if self.stack.currentWidget() is not self.start:
+        if back_to_result and mode == self._result_mode:
+            self.show_tab("result")
+        elif self.stack.currentWidget() is not self.start:
             self.show_tab("start")
         if self.settings.last_mode != mode:
             self.settings.last_mode = mode
@@ -222,6 +230,7 @@ class MainWindow(QMainWindow):
     def open_path(self, path: Path) -> None:
         """Opened from Explorer's right-click menu: Zip & Unzip with that folder or archive picked. Nothing runs
         until the user presses the button."""
+        self._result_mode = None  # something new
         self.set_mode("files")
         self.start.pick_path(path)
 
@@ -231,22 +240,32 @@ class MainWindow(QMainWindow):
         self.mode_step.setVisible(self.stack.currentWidget() is self.start and not self.start.state.picked)
 
     def _go_back(self) -> None:
-        self.show_tab(self._before_settings if self.stack.currentWidget() is self.settings_screen else "start")
+        to = self._before_settings if self.stack.currentWidget() is self.settings_screen else self._page_from
+        self.show_tab("start" if to == "result" and not self._result_mode else to)
 
     def show_tab(self, key: str) -> None:
+        """"start" / "history" / "settings", or "result" (the last result, still on its screen)."""
         self._leave_welcome()
+        here = self.stack.currentWidget()
+        page = key in ("history", "settings")
+        if page and here not in (self.history_screen, self.settings_screen):  # entering the pages: remember from where
+            self._page_from = "result" if here is self.result_screen and self._result_mode else "start"
+            self._before_settings = self._page_from
         if key != "settings":
             self._before_settings = key  # where Settings' "← Back" returns to
         for k, b in self.tabs.items():
             b.setChecked(k == key)
-        page = key != "start"
         self.mode_switch.setVisible(not page)  # a page has Back instead, so it's never unclear where you'll land
         self.back_button.setVisible(page)
+        back = "Back to the result" if (self._before_settings if key == "settings" else self._page_from) == "result" \
+            else "Back"
+        self.back_button.setText(back)
+        self.back_button.setAccessibleName(back)
         if key == "history":
             self.history_screen.refresh(self.settings)
         elif key == "settings":
             self.settings_screen.refresh(load_settings())  # may have been changed from the command line
-        self.stack.setCurrentWidget(self.screens[key])
+        self.stack.setCurrentWidget(self.result_screen if key == "result" else self.screens[key])
         self._refresh_history_count()
 
     def _title(self, name: str) -> None:
@@ -267,6 +286,7 @@ class MainWindow(QMainWindow):
             return
         self.settings = load_settings()  # pick up changes made from the command line meanwhile
         self._last_state = state
+        self._result_mode = None  # a new run: the old result is gone
         self.thread = t = RunThread(state, self, fingerprint_off=self.settings.fingerprint_off)
         t.step.connect(self.run_screen.on_step)
         t.files.connect(self.run_screen.on_files)
@@ -305,6 +325,7 @@ class MainWindow(QMainWindow):
             self.close()
             return
         self.result_screen.show_result(res, self.settings, logged, age_messages)
+        self._result_mode = self._last_state.mode if self._last_state else None
         self.stack.setCurrentWidget(self.result_screen)
         for b in self.tabs.values():
             b.setChecked(False)
@@ -312,16 +333,31 @@ class MainWindow(QMainWindow):
         self._refresh_history_count()
 
     def _back_to_start(self) -> None:
+        self._result_mode = None  # you left the result
         self.start.refresh_picked()  # keeps the file loaded, so a different action can be tried
         self.show_tab("start")
 
     def _start_another(self) -> None:
+        self._result_mode = None
         self.start.clear()
         self.show_tab("start")
+
+    def _choose_different_key(self) -> None:
+        """The key couldn't unlock the backup: pick another key, then the same run again with it."""
+        if self._last_state is None or self.running:
+            return
+        if key := self.start._browse_key():  # also remembered, as when it's chosen on the Start screen
+            self._start_requested(sm.with_key(self._last_state, key))
+
+    def _change_backup(self) -> None:
+        """...or another backup: back to Start (the key is kept), with the backup picker open."""
+        self._back_to_start()
+        QTimer.singleShot(0, self, lambda: self.start._browse_file("age"))
 
     def _verify_file(self, path) -> None:
         """Open an .age on the Start screen, ready to verify ('Check it now' in History, 'Check the .age' on a
         result)."""
+        self._result_mode = None
         self.set_mode(sm.BACKUPS)
         self.start.pick_path(path)
         self.start.choose("verify", quick=False)

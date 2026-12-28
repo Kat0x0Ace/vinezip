@@ -99,6 +99,8 @@ class ResultScreen(QWidget):
     open_settings = Signal()  # "Turn off in Settings" on the missing-checksum box
     verify_file = Signal(object)  # Path of an .age to open on the Start screen, ready to verify
     full_check = Signal()  # after a Quick check: run the full Check, same file and key
+    choose_key = Signal()  # the key couldn't unlock it: pick another key, then run again
+    change_backup = Signal()  # ...or pick another backup
 
     def __init__(self):
         super().__init__()
@@ -227,6 +229,14 @@ class ResultScreen(QWidget):
         if v.kind in (rv.PASS_KIND, rv.WARN_KIND) and (main := self._main_action(v)):
             col.addSpacing(10)
             col.addLayout(main)
+        elif v.wrong_key:  # the fix is a button, not "try again" with the same key
+            key = button("Choose a different key…", "primary-small")
+            key.clicked.connect(self.choose_key.emit)
+            other = button("Change backup", "small")
+            other.clicked.connect(self.change_backup.emit)
+            self.main_button = key
+            col.addSpacing(10)
+            col.addLayout(self._row([key, other]))
         if v.fix_sidecar and v.fix_age:
             col.addSpacing(8)
             col.addWidget(self._fix_box(v))
@@ -567,10 +577,11 @@ class ResultScreen(QWidget):
         elif bad:
             back = button("Back to start", "quiet")
             back.clicked.connect(self.back_to_start)
-            again = button("Try again" if v.kind == rv.FAIL_KIND else "Run again", "primary")
-            again.clicked.connect(self.run_again)
             self.foot.addWidget(back)
-            self.foot.addWidget(again)
+            if not v.wrong_key:  # the same key again won't help; anything else (a full disk...) may
+                again = button("Try again" if v.kind == rv.FAIL_KIND else "Run again", "primary")
+                again.clicked.connect(self.run_again)
+                self.foot.addWidget(again)
         else:  # quiet: leaving isn't the main thing to do after a pass
             another = button(ANOTHER.get(self._action, "Check another backup"))
             another.clicked.connect(self.start_another)

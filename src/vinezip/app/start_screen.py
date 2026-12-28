@@ -350,16 +350,20 @@ class StartScreen(QWidget):
             self.state = sm.choose_zip_target(self.state, Path(path))
             self.render()
 
-    def _browse_key(self) -> None:
+    def _browse_key(self) -> Path | None:
+        """Returns the key chosen (None if the picker was closed)."""
         start = self.state.key.parent if self.state.key else self._start_dir()
         path, _ = QFileDialog.getOpenFileName(self, "Choose your age key file", str(start),
                                               "Key files (*.txt *.key);;All files (*)")
-        if path:  # only the path is kept: vinezip never opens the key itself
-            self._key_is_custom = True
-            self.state = sm.with_key(self.state, Path(path))
-            self._remember_key(Path(path))
-            self._watch_key_folder()
-            self.render()
+        if not path:
+            return None
+        # only the path is kept: vinezip never opens the key itself
+        self._key_is_custom = True
+        self.state = sm.with_key(self.state, Path(path))
+        self._remember_key(Path(path))
+        self._watch_key_folder()
+        self.render()
+        return Path(path)
 
     def _remember_key(self, key: Path) -> None:
         """Save where the chosen key is (any name), so it's there next time. Only the location, never the key."""

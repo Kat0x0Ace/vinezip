@@ -3,7 +3,7 @@
 No Qt here."""
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from .. import messages as m
@@ -52,6 +52,7 @@ class ResultView:
     safety: SafetyReport | None = None  # unzipping a plain archive: the Safety check card
     zipped: Path | None = None          # zipping a folder: the new .zip ("Saved as")
     full_check: bool = False            # a Quick check passed: offer the full Check, same file and key
+    wrong_key: bool = False             # the key couldn't unlock it: offer a different key, or another backup
     report: str = ""
 
 
@@ -62,7 +63,57 @@ def _sentence(what: str) -> str:
     return what if what.startswith("age ") else what[:1].upper() + what[1:]
 
 
+# The engine's messages are shared with the command line, so some steps say "run the command again" or name a
+# flag. In the window those become what you'd do here; None drops a step the result's own buttons already do.
+# The CLI's wording, and the full report, stay as they are.
+_RUN_AGAIN = "Then try again."
+_COPY = "click Copy details and keep the text: it shows what went wrong."
+APP_TITLES = {
+    "--keep folder isn't empty": "That folder isn't empty",
+    "--no-unpack is for encrypted backups": "Saving the archive is for encrypted backups",
+}
+APP_STEPS: dict[str, str | None] = {
+    "Run the same command again.": _RUN_AGAIN,
+    "Run the command again.": _RUN_AGAIN,
+    "Run vinezip again.": None,
+    "Open a new terminal and run the same command again.": "Then open vinezip again.",
+    "Close and reopen the terminal so it's found.": "Close vinezip and open it again so it finds age.",
+    "Check the file name and folder in your command.": "Check the file is still where you picked it.",
+    "Run the command again with the right path.": "Choose the file again.",
+    "Make sure you pointed vinezip at the .age file.": "Make sure you picked the .age file.",
+    "Encrypt it: vinezip encrypt <file> --key <your key file>": "Encrypt it: pick it in Backups and choose Encrypt.",
+    "Run vinezip on the new .age file.": "Then check the new .age file.",
+    "Copy your key file there, or give its location with --key.":
+        "Choose your key file again - it may have been moved or renamed.",
+    "Choose a new folder name for --keep, or empty that folder.": "Choose a new or empty folder.",
+    "Make a new backup, then run vinezip again.": "Make a new backup, then check it again.",
+    "Run vinezip again in case it was a one-off disk problem.": "Try again in case it was a one-off disk problem.",
+    f"If it still fails, keep the full report: {m.KEEP_REPORT}": f"If it still fails, {_COPY}",
+    f"If it keeps happening, keep the full report: {m.KEEP_REPORT}": f"If it keeps happening, {_COPY}",
+    "Run the same command again with --debug added at the end.": _COPY[:1].upper() + _COPY[1:],
+    "If you re-downloaded it after encrypting, encrypt the new one and run vinezip again.":
+        "If you re-downloaded it after encrypting, encrypt the new one and check it again.",
+    "Check the path in your command (drag the file into the terminal to paste its exact path).":
+        "Check the file is still where you picked it.",
+    "To check it restores, use:  vinezip verify <file> --key <key.txt>":
+        "To check it restores, pick it in Backups and choose Check.",
+    "To unpack it, run the same command without --no-unpack.": "To unpack it, choose Restore instead.",
+    "If it's the one you want, check it instead:  vinezip verify <that file> --key <key.txt>":
+        "If it's the one you want, check it instead: pick it in Backups and choose Check.",
+    "Don't use checksum files? Turn this warning off in Settings > Checksum file "
+    "(command line: vinezip settings checksum=optional).":
+        "Don't use checksum files? Turn this warning off in Settings > Checksum file.",
+}
+
+
+def app_wording(p: m.Problem) -> m.Problem:
+    """The same problem, in the window's words (see APP_STEPS)."""
+    steps = tuple(s for s in (APP_STEPS.get(step, step) for step in p.steps) if s is not None)
+    return replace(p, title=APP_TITLES.get(p.title, p.title), steps=steps)
+
+
 def _problem_card(p: m.Problem, tone: str) -> Card:
+    p = app_wording(p)
     return Card(p.title, tone, [_sentence(p.what)], list(p.steps), note=p.note)
 
 
@@ -134,6 +185,11 @@ def build(res: RunResult) -> ResultView:
                        else "Don't upload this backup yet.")
         v.cards += [_failure_card(p, o) for p in failures(o)]
         v.report = render(o)
+        if any(p.title == m.decrypt_failed("", "").title for p in failures(o)):  # the fix is another key
+            v.wrong_key = True
+            v.message = "This key couldn't unlock it - most likely it's the wrong key. Nothing was changed."
+            if res.age_file:
+                v.title = f"{res.age_file.name} couldn't be unlocked"
         v.safety = o.safety  # an unzip that failed part-way still shows what the Safety check found in what came out
         return v
 
