@@ -89,17 +89,18 @@ class AppFeedback(AgeTestCase, unittest.TestCase):
         self.spin(0.3)
         return self.win.result_screen
 
-    def test_done_steps_draw_a_check_instead_of_their_number(self):
-        from vinezip.app.start_parts import StepHeading
+    def test_only_the_missing_part_is_marked_and_nothing_is_numbered(self):
+        """No step numbers or ticks (a part you never touched isn't "done"): only what's missing says so."""
+        from vinezip.app.start_parts import SectionTitle
         self.win.start.pick_path(self.backup())
         self.win.start.choose("verify", quick=False)
-        heads = [h for h in self.win.start.findChildren(StepHeading) if h.isVisibleTo(self.win.start)]
-        self.assertEqual([h.title.text() for h in heads], ["Your backup", "What to do", "Your key"])
-        self.assertEqual([h.dot.mark for h in heads], ["check"] * 3)
-        self.assertTrue(all(h.dot.text() == "" for h in heads))
+        heads = [h for h in self.win.start.findChildren(SectionTitle) if h.isVisibleTo(self.win.start)]
+        self.assertEqual([h.title.text() for h in heads], ["Your backup", "Your key", "What to do"])
+        self.assertFalse(any(h.needs.isVisibleTo(h) for h in heads))
         self.key.unlink()
         self.win.start.refresh_key()
-        self.assertEqual((heads[-1].dot.mark, heads[-1].dot.text()), ("3", "3"))
+        self.assertEqual([h.needs.isVisibleTo(h) for h in heads], [False, True, False])
+        self.assertEqual(heads[1].accessibleName(), "Your key, needs you")
 
     def test_tab_underline_has_square_ends_and_sits_above_the_divider(self):
         from vinezip.app import theme as th

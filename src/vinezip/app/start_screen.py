@@ -1,5 +1,6 @@
-"""The Start screen, in numbered steps. Backups: pick an .age (Check or Restore) or a zip / folder (Encrypt), then
-your key, then the big button. Zip & Unzip: pick an archive (see what's inside, choose where it goes) or a folder.
+"""The Start screen. Empty: a headline and two tiles. Once something is picked, titled parts in the order you need
+them - Backups: the file, your key, what to do (Check / Quick check / Restore), where it goes; Zip & Unzip: the
+archive (see what's inside) or folder, and where it goes. The one thing still missing is marked "needs you".
 All decisions come from start_model; this file only draws them and turns clicks into model calls."""
 from __future__ import annotations
 
@@ -21,11 +22,9 @@ from . import start_rows as rows
 from . import theme as th
 from .hint import FingerprintHint
 from .inside_card import InsideCard
-from .start_parts import AgeNote, BackupsEmpty, FilesEmpty, QuickLink, SmallStep, StepHeading, SwapLine, UnpackLink
-from .widgets import ActionCard, MoreBelow, button, clear_layout, label, section_label
+from .start_parts import AgeNote, BackupsEmpty, FilesEmpty, SectionTitle, SmallStep, SwapLine, UnpackLink
+from .widgets import ActionCard, MoreBelow, button, clear_layout, label
 
-ACTION_TITLE = {sm.VERIFY: "Check", sm.RESTORE: "Restore"}
-QUICK_TEXT = ("Quick check", "Reads every file inside without unpacking it. Nothing is kept.")
 HEADLINE = {
     sm.BACKUPS: ("Check, restore or encrypt a backup.",
                  "vinezip unlocks an encrypted backup, checks every file inside, and cleans up after itself."),
@@ -105,12 +104,15 @@ class StartScreen(QWidget):
         v = QVBoxLayout(body)
         v.setContentsMargins(0, 0, 12, 8)
         v.setSpacing(0)
+        self.header = QWidget()  # the headline: only on the empty screens (a picked file is its own context)
+        hv = QVBoxLayout(self.header)
+        hv.setContentsMargins(0, 0, 0, 18)
+        hv.setSpacing(4)
         self.h1 = label("", "H1")
-        v.addWidget(self.h1)
-        v.addSpacing(4)
+        hv.addWidget(self.h1)
         self.lede = label("", "Lede", wrap=True)
-        v.addWidget(self.lede)
-        v.addSpacing(18)
+        hv.addWidget(self.lede)
+        v.addWidget(self.header)
 
         self.empty_section = QWidget()  # Backups, nothing picked yet
         ev = QVBoxLayout(self.empty_section)
@@ -145,71 +147,43 @@ class StartScreen(QWidget):
         zv.addWidget(to_backups)
         v.addWidget(self.files_empty_section)
 
-        self.file_heading = StepHeading()
-        v.addWidget(self.file_heading)
-        v.addSpacing(8)
-        self.file_slot = QVBoxLayout()
-        v.addLayout(self.file_slot)
-        v.addSpacing(20)
+        self.headings: dict[str, SectionTitle] = {}  # part -> its title (see start_model.sections)
 
-        self.action_section = QWidget()  # an .age: Check or Restore
-        a = QVBoxLayout(self.action_section)
-        a.setContentsMargins(0, 0, 0, 20)
-        a.setSpacing(8)
-        self.action_heading = StepHeading()
-        a.addWidget(self.action_heading)
-        grid = QGridLayout()
+        self.file_slot = QVBoxLayout()
+        self.file_section = self._section("file", self.file_slot)
+        v.addWidget(self.file_section)
+
+        self.key_slot = QVBoxLayout()  # Backups: right under the file - every Backups job needs it
+        self.key_section = self._section("key", self.key_slot)
+        v.addWidget(self.key_section)
+
+        grid = QGridLayout()  # an .age: Check, Quick check or Restore
         grid.setSpacing(10)
         self.action_cards: dict[str, ActionCard] = {}
-        for i, act in enumerate(sm.AGE_CARDS):
-            card = ActionCard(ACTION_TITLE[act], "")
+        for i, card_id in enumerate(sm.AGE_CARDS):
+            card = ActionCard(sm.CARD_TITLE[card_id], "")
             card.body.setTextFormat(Qt.TextFormat.RichText)  # bold promise first; the text is escaped
-            card.clicked.connect(lambda _=False, act=act: self._choose(act))
+            card.clicked.connect(lambda _=False, c=card_id: self._choose_card(c))
             grid.addWidget(card, 0, i)
-            self.action_cards[act] = card
-        self.quick_link = QuickLink()
-        self.quick_link.clicked.connect(self._toggle_quick)
-        check = self.action_cards[sm.VERIFY].layout()
-        check.insertWidget(check.count() - 1, self.quick_link)  # above the card's closing stretch
-        self.unpack_link = UnpackLink()
-        self.unpack_link.clicked.connect(self._toggle_unpack)
-        restore = self.action_cards[sm.RESTORE].layout()
-        restore.insertWidget(restore.count() - 1, self.unpack_link)
-        a.addLayout(grid)
+            self.action_cards[card_id] = card
+        self.action_section = self._section("action", grid)
         v.addWidget(self.action_section)
 
-        self.plan_section = QWidget()  # a zip or folder in Backups: Encrypt, spelled out
-        pv = QVBoxLayout(self.plan_section)
-        pv.setContentsMargins(0, 0, 0, 20)
-        pv.setSpacing(8)
-        self.plan_heading = StepHeading()
-        pv.addWidget(self.plan_heading)
-        self.plan_text = label("", None, wrap=True)
-        self.plan_text.setContentsMargins(40, 0, 0, 0)
-        pv.addWidget(self.plan_text)
+        self.plan_text = label("", None, wrap=True)  # a zip, file or folder in Backups: what Encrypt will do
+        plan = QVBoxLayout()
+        plan.addWidget(self.plan_text)
+        self.plan_section = self._section("plan", plan)
         v.addWidget(self.plan_section)
 
-        self.folder_section = QWidget()
-        fv = QVBoxLayout(self.folder_section)
-        fv.setContentsMargins(0, 0, 0, 20)
-        fv.setSpacing(8)
-        self.folder_heading = StepHeading()  # Zip & Unzip: step 2
-        fv.addWidget(self.folder_heading)
-        self.folder_label = section_label("Restore into")  # Backups: part of step 2, under the cards
-        fv.addWidget(self.folder_label)
-        self.folder_slot = QVBoxLayout()
-        fv.addLayout(self.folder_slot)
+        self.folder_slot = QVBoxLayout()  # Restore / Unzip: the folder; Zip: the new .zip
+        folder = QVBoxLayout()
+        folder.setSpacing(8)
+        folder.addLayout(self.folder_slot)
+        self.unpack_link = UnpackLink()  # Restore of an .age: save the archive itself instead
+        self.unpack_link.clicked.connect(self._toggle_unpack)
+        folder.addWidget(self.unpack_link)
+        self.folder_section = self._section("where", folder)
         v.addWidget(self.folder_section)
-
-        self.key_section = QWidget()
-        kv = QVBoxLayout(self.key_section)
-        kv.setContentsMargins(0, 0, 0, 0)
-        kv.setSpacing(8)
-        self.key_heading = StepHeading()
-        kv.addWidget(self.key_heading)
-        self.key_slot = QVBoxLayout()
-        kv.addLayout(self.key_slot)
-        v.addWidget(self.key_section)
         v.addStretch(1)
 
         sep = QWidget()
@@ -232,6 +206,17 @@ class StartScreen(QWidget):
         foot.addWidget(self.go)
         outer.addLayout(foot)
         self.render()
+
+    def _section(self, part: str, content) -> QWidget:
+        """A titled part of the Start screen: its title (see start_model.sections), then its rows."""
+        w = QWidget()
+        lay = QVBoxLayout(w)
+        lay.setContentsMargins(0, 0, 0, 14)
+        lay.setSpacing(6)
+        self.headings[part] = SectionTitle()
+        lay.addWidget(self.headings[part])
+        lay.addLayout(content)
+        return w
 
     # ----- events -----
 
@@ -275,7 +260,7 @@ class StartScreen(QWidget):
         self.render()
 
     def _go(self) -> None:
-        if sm.go_switches_mode(self.state):  # an .age in Zip & Unzip: open it in Backups, file and all
+        if sm.go_switches_mode(self.state):  # an .age (or a non-zip) in Zip & Unzip: Backups, file and all
             self.mode_requested.emit(sm.BACKUPS)
         elif sm.go_adds_key(self.state):  # only the key is missing: the big button picks it
             self._browse_key()
@@ -326,8 +311,12 @@ class StartScreen(QWidget):
         downloads = Path.home() / "Downloads"
         return downloads if downloads.is_dir() else Path.home()
 
-    def _choose(self, action: str) -> None:
+    def _choose_card(self, card: str) -> None:
+        """A card for an .age: Quick check is the Check action with quick=True."""
+        action = sm.VERIFY if card == sm.QUICK else card
         self.state = sm.choose_action(self.state, action)
+        if action == sm.VERIFY:
+            self.state = replace(self.state, quick=card == sm.QUICK)
         self.render()
 
     def choose(self, action: str, quick: bool | None = None) -> None:
@@ -337,15 +326,8 @@ class StartScreen(QWidget):
             self.state = replace(self.state, quick=quick)
         self.render()
 
-    def _toggle_quick(self) -> None:
-        """The link inside the Check card: Quick check <-> full test-restore (choosing Check if it wasn't)."""
-        quick = not self.state.quick if self.state.action == sm.VERIFY else True
-        self.state = replace(sm.choose_action(self.state, sm.VERIFY), quick=quick)
-        self.render()
-        a11y.focus_soon(self.quick_link.link)  # the link is still there, with its new text
-
     def _toggle_unpack(self) -> None:
-        """The link inside the Restore card: unpack the files <-> save the archive itself (choosing Restore)."""
+        """The link under the Restore folder: unpack the files <-> save the archive itself."""
         unpack = not self.state.unpack if self.state.action == sm.RESTORE else False
         self.state = sm.set_unpack(sm.choose_action(self.state, sm.RESTORE), unpack)
         self.render()
@@ -439,49 +421,36 @@ class StartScreen(QWidget):
         self.lede.setText(HEADLINE[s.mode][1])
         empty = not s.picked
         self.empty_changed.emit(empty)
+        self.header.setVisible(empty)
         self.empty_section.setVisible(empty and not files)
         self.files_empty_section.setVisible(empty and files)
-        self.file_heading.setVisible(bool(s.picked))
-        self.folder_label.setVisible(not files)
-        self.folder_heading.setVisible(files)
-        steps = sm.steps(s)
-        for i, heading in enumerate((self.file_heading, self.action_heading, self.key_heading)):
-            if i < len(steps):
-                heading.set_step(i + 1, *steps[i])
-        if len(steps) > 1:
-            self.plan_heading.set_step(2, *steps[1])
-            self.folder_heading.set_step(2, *steps[1])
+        parts = {part: (title, needs) for part, title, needs in sm.sections(s)}
+        for part, heading in self.headings.items():
+            if part in parts:
+                heading.set_section(*parts[part])
+        self.file_section.setVisible(not empty)
         self._render_file()
         self._watch_backup_folder()
         usable = s.usable and not sm.file_problem(s.picked, s.action, s.mode)
-        age = bool(s.picked) and s.picked.kind == "age"
-        self.action_section.setVisible(usable and not files and age)
-        for act, card in self.action_cards.items():
-            card.setChecked(s.action == act)
-            quick = act == sm.VERIFY and s.action == sm.VERIFY and s.quick
-            title, (lead, body) = (QUICK_TEXT[0], ("", QUICK_TEXT[1])) if quick else (ACTION_TITLE[act],
-                                                                                       sm.card_text(act))
-            card.title.setText(title)
-            card.setAccessibleName(title)
-            card.body.setText(f"<b>{html.escape(lead)}</b> {html.escape(body)}" if lead else html.escape(body))
-            card.setAccessibleDescription(f"{lead} {body}".strip())
-        self.quick_link.set_quick(s.action == sm.VERIFY and s.quick)
+        self.key_section.setVisible("key" in parts)
+        self._render_key()
+        self.action_section.setVisible("action" in parts)
+        chosen = sm.card_chosen(s)
         saving = s.action == sm.RESTORE and not s.unpack
-        self.folder_label.setText("Save into" if saving else "Restore into")
-        self.unpack_link.set_unpack(not saving, sm.archive_word(s.picked))
-        if saving:  # the Restore card says what it does now, like Quick check does for Check
-            what = sm.archive_word(s.picked)
-            lead, body = f"Saves the {what} itself in a folder you choose.", "Checks every file inside first."
-            card = self.action_cards[sm.RESTORE]
+        for card_id, card in self.action_cards.items():
+            card.setChecked(chosen == card_id)
+            lead, body = sm.card_text(card_id)
+            if card_id == sm.RESTORE and saving:  # the card says what it does now
+                lead, body = f"Saves the {sm.archive_word(s.picked)} itself", "in a folder you choose."
             card.body.setText(f"<b>{html.escape(lead)}</b> {html.escape(body)}")
             card.setAccessibleDescription(f"{lead} {body}")
         plan = sm.plan(s)
-        self.plan_section.setVisible(usable and not files and bool(plan))  # a zip's plan sits in its own step
-        self.plan_text.setText(rows.numbered(plan))
+        self.plan_section.setVisible("plan" in parts and bool(plan))
+        self.plan_text.setText(" ".join(plan))
         self.folder_section.setVisible(usable and s.action in (sm.RESTORE, sm.ZIP))
+        self.unpack_link.setVisible(sm.can_keep_archive(s))
+        self.unpack_link.set_unpack(not saving, sm.archive_word(s.picked))
         self._render_folder()
-        self.key_section.setVisible(usable and not files and sm.needs_key(s))
-        self._render_key()
         summary = sm.summary(s) if usable or sm.go_switches_mode(s) else ""
         self.summary.setText(summary)
         self.summary.setVisible(bool(summary))
@@ -503,7 +472,7 @@ class StartScreen(QWidget):
         if not p:
             return  # the empty screens are their own sections (two tiles and a link to the other mode)
         problem = sm.file_problem(p, s.action, s.mode)
-        hop = files and p.kind == "age"  # not an error: it belongs in Backups, and the big button goes there
+        hop = files and p.kind in ("age", "single")  # not an error: the big button takes it to Backups
         tags = rows.file_tags(p, files, extracting=s.action == sm.RESTORE,
                               fingerprint_off=self.settings.fingerprint_off)
         row, back = rows.file_row(p, problem, hop, files, tags)
@@ -516,11 +485,6 @@ class StartScreen(QWidget):
             swap = SwapLine("Only want to unzip it? No key needed.", "Unzip it instead →")
             swap.clicked.connect(lambda: self.mode_requested.emit(sm.FILES))
             self.to_files_from_zip = swap
-            self._add(self.file_slot, swap, 8)
-        if files and p.kind == "single":  # not a zip: encrypting it is a hop to Backups
-            swap = SwapLine("Want to lock it with your key?", "Encrypt it in Backups →")
-            swap.clicked.connect(lambda: self.mode_requested.emit(sm.BACKUPS))
-            self.to_backups_from_file = swap
             self._add(self.file_slot, swap, 8)
         if files and not problem and p.kind == "plain":
             card = InsideCard(p.peek, self._inside_open.get(p.path))
@@ -563,8 +527,7 @@ class StartScreen(QWidget):
             b.clicked.connect(self._browse_zip_target)
             self.folder_slot.addWidget(row)
             if plan := sm.plan(s):
-                self._add(self.folder_slot, label("What will happen", "Strong"), 10)
-                self.folder_slot.addWidget(label(rows.numbered(plan), None, wrap=True))
+                self._add(self.folder_slot, label(" ".join(plan), "Mute", wrap=True), 8)
             self.not_encrypted, self.encrypt_instead = rows.not_encrypted_box()
             self.encrypt_instead.clicked.connect(lambda: self.mode_requested.emit(sm.BACKUPS))  # folder comes along
             self._add(self.folder_slot, self.not_encrypted, 10)

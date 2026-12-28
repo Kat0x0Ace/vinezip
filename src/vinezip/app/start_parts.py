@@ -1,13 +1,13 @@
-"""Pieces of the Start screen: the empty screens' two tiles, the numbered step headings, the one-line
-"wrong mode?" links, the "What's age?" note and the Quick check link inside the Check card. Also the small
-"1 Pick a mode" / "2 Choose a file" labels shown while nothing is picked (the first one sits in the window).
+"""Pieces of the Start screen: the empty screens' two tiles, the section titles, the one-line "wrong mode?"
+links, the "What's age?" note and the "Save the .zip instead" link. Also the small "1 Pick a mode" /
+"2 Choose a file" labels shown while nothing is picked (the first one sits in the window).
 They only draw and emit signals; start_screen decides when each one shows."""
 from __future__ import annotations
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QPushButton, QVBoxLayout, QWidget
 
-from .widgets import DropTarget, FlowRow, PillDot, button, label, set_prop
+from .widgets import DropTarget, FlowRow, button, label
 
 KEYGEN = "age-keygen -o key.txt"
 
@@ -35,31 +35,25 @@ class SmallStep(QWidget):
         self.setAccessibleName(f"Step {self.number}: {text}")
 
 
-class StepHeading(QWidget):
-    """"1  Your backup": a numbered circle (a check once that step is done) and the step's name."""
+class SectionTitle(QWidget):
+    """"Your key  NEEDS YOU": a part of the Start screen's title, marked when it's the one thing still missing.
+    No numbers or ticks - a part the person never touched isn't "done" (see start_model.sections)."""
 
     def __init__(self):
         super().__init__()
         h = QHBoxLayout(self)
         h.setContentsMargins(0, 0, 0, 0)
         h.setSpacing(10)
-        self.dot = PillDot("1")
-        self.dot.setObjectName("StepNum")
-        self.dot.setFixedSize(30, 30)
-        self.dot.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        h.addWidget(self.dot)
-        self.title = label("", "StepTitle")
-        h.addWidget(self.title, 1)
+        self.title = label("", "SectionTitle")
+        h.addWidget(self.title)
+        self.needs = label("NEEDS YOU", "Needs")
+        h.addWidget(self.needs, 0, Qt.AlignmentFlag.AlignVCenter)
+        h.addStretch(1)
 
-    def set_step(self, number: int, title: str, state: str) -> None:
-        """state: "done" / "now" / "todo"."""
-        self.dot.mark = "check" if state == "done" else str(number)
-        self.dot.setText("" if state == "done" else str(number))
-        set_prop(self.dot, "state", state)
-        self.dot.update()
+    def set_section(self, title: str, needs: bool) -> None:
         self.title.setText(title)
-        set_prop(self.title, "state", state)
-        self.setAccessibleName(f"Step {number}: {title}, {'done' if state == 'done' else 'to do'}")
+        self.needs.setVisible(needs)
+        self.setAccessibleName(f"{title}, needs you" if needs else title)
 
 
 class SwapLine(QWidget):
@@ -197,7 +191,7 @@ class AgeNote(QFrame):
 
 
 class QuickLink(QWidget):
-    """Inside the Check card: "In a hurry? Quick check - reads every file without unpacking.", or the way back."""
+    """A lead and a link on one line: "Just want the .zip back?  Save the .zip instead"."""
 
     clicked = Signal()
 
@@ -215,15 +209,9 @@ class QuickLink(QWidget):
         h.addStretch(1)
         self.lead.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
 
-    def set_quick(self, quick: bool) -> None:
-        self.lead.setText("Want the full test-restore?" if quick else "In a hurry?")
-        self.link.setText("Full test-restore instead" if quick else "Quick check")
-        self.link.setAccessibleName("Switch to the full test-restore" if quick else
-                                    "Switch to Quick check: reads every file without unpacking")
-
 
 class UnpackLink(QuickLink):
-    """Inside the Restore card: "Just want the .zip back? Save the .zip instead", or the way back."""
+    """Under the Restore folder: "Just want the .zip back? Save the .zip instead", or the way back."""
 
     def set_unpack(self, unpack: bool, what: str) -> None:
         self.lead.setText(f"Just want the {what} back?" if unpack else "Rather have the files?")

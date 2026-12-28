@@ -75,7 +75,7 @@ class Rules(Fixture):
         self.assertEqual([sm.allowed(a, zp)[0] for a in sm.ACTIONS], [True, False, True])  # plain: extract ok
         self.assertIn("Encrypt + check already checks", sm.allowed(sm.VERIFY, zp)[1])
         self.assertEqual([sm.allowed(a, ag)[0] for a in sm.ACTIONS], [False, True, True])
-        self.assertEqual(sm.AGE_CARDS, (sm.VERIFY, sm.RESTORE))  # Encrypt isn't offered for an .age at all
+        self.assertEqual(sm.AGE_CARDS, (sm.VERIFY, sm.QUICK, sm.RESTORE))  # never Encrypt for an .age
         self.assertEqual(sm.allowed(sm.VERIFY, fo), (False, "Folders get encrypted first"))
         self.assertEqual(sm.choose_action(self.state(self.age), sm.ENCRYPT).action, sm.VERIFY)  # refused, stays
 
@@ -113,7 +113,7 @@ class Rules(Fixture):
         s = sm.with_key(sm.choose_action(self.state(self.zip), sm.RESTORE), self.root / "nope.txt")
         self.assertFalse(sm.needs_key(s))
         self.assertEqual(sm.go_button(s), ("Unzip + check", True))  # no key file, still ready
-        self.assertEqual([n for n, _ in sm.steps(s)], ["What to encrypt", "What will happen"])  # no key step
+        self.assertEqual([t for _, t, _ in sm.sections(s)], ["Your backup", "Restore into"])  # no key part
         # an .age file still needs the key: the big button picks it
         s2 = sm.with_key(sm.choose_action(self.state(self.age), sm.RESTORE), self.root / "nope.txt")
         self.assertEqual(sm.go_button(s2), ("Choose key file…", True))
@@ -124,7 +124,10 @@ class Rules(Fixture):
         self.assertEqual(sm.go_button(s), ("Choose key file…", True))  # opens the key picker, never runs
         self.assertTrue(sm.go_adds_key(s))
         self.assertFalse(sm.go_adds_key(self.state(self.zip)))
-        self.assertEqual(sm.steps(s), [("What to encrypt", "done"), ("What will happen", "done"), ("Your key", "now")])
+        # the key comes right after the file, and it's the one part marked "needs you"
+        self.assertEqual(sm.sections(s), [("file", "What to encrypt", False), ("key", "Your key", True),
+                                          ("plan", "What happens", False)])
+        self.assertEqual(sm.missing(s), "key")
 
     def test_existing_encrypted_copy_blocks_encrypt(self):
         (self.root / "backup.zip.age").write_bytes(b"x")
@@ -136,12 +139,15 @@ class Rules(Fixture):
         s = self.state(self.pdf)
         self.assertIsNone(sm.file_problem(s.picked, s.action))
         self.assertEqual([sm.allowed(a, s.picked)[0] for a in sm.ACTIONS][0], True)
-        self.assertEqual(sm.steps(s)[0], ("What to encrypt", "done"))
+        self.assertEqual(sm.sections(s)[0], ("file", "What to encrypt", False))
         self.assertIn("comes back identical to", sm.plan(s)[1])
         self.assertEqual(sm.go_button(s), ("Encrypt + check", True))
-        files = sm.set_mode(s, sm.FILES, "full")  # nothing to unzip: a problem, with a hop back to Backups
+        files = sm.set_mode(s, sm.FILES, "full")  # nothing to unzip: the big button takes it to Backups
         self.assertEqual(sm.file_problem(files.picked, files.action, sm.FILES).title,
                          "This isn't a zip, so there's nothing to unzip.")
+        self.assertEqual(sm.go_button(files), ("Encrypt it in Backups", True))
+        self.assertTrue(sm.go_switches_mode(files))
+        self.assertIsNone(sm.missing(files))
 
     def test_saving_the_archive_itself(self):
         s = sm.choose_action(self.state(self.age), sm.RESTORE)
@@ -169,12 +175,19 @@ class Rules(Fixture):
         s = self.state(fake)
         self.assertIsNotNone(sm.file_problem(s.picked, None))
         self.assertFalse(any(sm.allowed(a, s.picked)[0] for a in sm.ACTIONS))
-        self.assertEqual(sm.steps(s)[0], ("Your backup", "now"))
+        self.assertEqual(sm.sections(s), [("file", "Your backup", True)])  # nothing else until it's usable
         self.assertEqual(sm.go_button(s), ("Choose a backup", False))
 
     def test_steps_and_summary_per_job(self):
         age = self.state(self.age)
-        self.assertEqual(sm.steps(age), [("Your backup", "done"), ("What to do", "done"), ("Your key", "done")])
+        self.assertEqual(sm.sections(age), [("file", "Your backup", False), ("key", "Your key", False),
+                                            ("action", "What to do", False)])  # ready: nothing marked
+        self.assertIsNone(sm.missing(age))
+        restore = sm.choose_action(age, sm.RESTORE)
+        self.assertEqual(sm.sections(restore)[-1], ("where", "Restore into", False))
+        self.assertEqual(sm.sections(sm.set_unpack(restore, False))[-1], ("where", "Save into", False))
+        self.assertEqual(sm.card_chosen(age), sm.VERIFY)
+        self.assertEqual(sm.card_chosen(sm.replace(age, quick=True)), sm.QUICK)
         self.assertIn("deletes it all", sm.summary(age))
         self.assertIn("without unpacking", sm.summary(sm.replace(age, quick=True)))
         zp = self.state(self.zip)
@@ -183,7 +196,7 @@ class Rules(Fixture):
         self.assertIn("backup.zip.age", sm.plan(zp)[0])
         self.assertIn("identical to your folder", sm.plan(self.state(self.folder))[1])
         self.assertEqual(sm.plan(age), [])
-        self.assertEqual(sm.steps(sm.StartState()), [])
+        self.assertEqual(sm.sections(sm.StartState()), [])
 
 
 @unittest.skipUnless(HAVE_QT, "PySide6 not installed (pip install -e .[app])")
@@ -209,14 +222,18 @@ class WindowSmoke(Fixture):
             self.assertFalse(start.plan_section.isHidden())
             self.assertTrue(start.action_section.isHidden())  # no cards for a zip
             start.pick_path(self.age)
-            self.assertEqual(list(start.action_cards), [sm.VERIFY, sm.RESTORE])
+            self.assertEqual(list(start.action_cards), [sm.VERIFY, sm.QUICK, sm.RESTORE])
             self.assertTrue(start.action_cards[sm.VERIFY].isChecked())
             self.assertEqual(start.go.text(), "Check backup")
-            start.quick_link.link.click()
+            self.assertTrue(start.header.isHidden())  # the headline is only for the empty screen
+            self.assertFalse(start.key_section.isHidden())
+            start.action_cards[sm.QUICK].click()  # its own card now, not a link inside Check
             self.assertEqual(start.go.text(), "Quick check")
-            self.assertEqual(start.action_cards[sm.VERIFY].title.text(), "Quick check")
-            start.quick_link.link.click()
+            self.assertTrue(start.action_cards[sm.QUICK].isChecked())
+            self.assertFalse(start.action_cards[sm.VERIFY].isChecked())
+            start.action_cards[sm.VERIFY].click()
             self.assertEqual(start.go.text(), "Check backup")
+            self.assertFalse(start.state.quick)
             start.action_cards[sm.RESTORE].click()
             self.assertEqual(start.go.text(), "Restore backup")
             self.assertFalse(start.folder_section.isHidden())
@@ -224,12 +241,12 @@ class WindowSmoke(Fixture):
             start.unpack_link.link.click()  # save the archive itself, next to the backup
             self.assertFalse(start.state.unpack)
             self.assertEqual(start.state.restore_to, self.age.parent)
-            self.assertEqual(start.folder_label.text(), "Save into")
+            self.assertEqual(start.headings["where"].title.text(), "Save into")
             self.assertIn("then saves backup.tar.gz in", start.summary.text())
             self.assertEqual(start.unpack_link.link.text(), "Unpack the files instead")
             start.unpack_link.link.click()
             self.assertTrue(start.state.unpack)
-            self.assertEqual(start.folder_label.text(), "Restore into")
+            self.assertEqual(start.headings["where"].title.text(), "Restore into")
             start.clear()
             self.assertTrue(start.go.isHidden())  # the empty screen's tiles have their own buttons
             self.assertFalse(start.empty_section.isHidden())

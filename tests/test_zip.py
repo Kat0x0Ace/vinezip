@@ -176,7 +176,7 @@ class ZipInTheApp(AgeTestCase, unittest.TestCase):
         s = start.state
         self.assertEqual((s.action, s.zip_to), (sm.ZIP, self.root / "trip photos.zip"))
         self.assertEqual(sm.go_button(s), ("Zip + check", True))
-        self.assertEqual(sm.steps(s), [("What to zip", "done"), ("Save the zip as", "done")])
+        self.assertEqual(sm.sections(s), [("file", "What to zip", False), ("where", "Save the zip as", False)])
         self.assertEqual(sm.summary(s), "Makes trip photos.zip, then checks every file.")
         self.assertIn("byte for byte", sm.plan(s)[1])
         self.assertFalse(start.not_encrypted.isHidden())

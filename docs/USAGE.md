@@ -50,9 +50,9 @@ python -m vinezip.app
 The switch at the top picks the mode: **Backups** (encrypted backups, needs your key) or **Zip & Unzip** (everyday
 files, no key). Settings → "Open vinezip in" chooses which one it starts in.
 
-**Backups.** Drop or choose an `.age` backup, a file or a folder, then follow the numbered steps. An `.age` offers
-**Check** (proves it restores, keeps nothing - with a "Quick check" link that reads every file without unpacking)
-or **Restore** (puts the files in a folder you choose - or, with "Save the .zip instead", saves the checked
+**Backups.** Drop or choose an `.age` backup, a file or a folder. The screen then shows it with your key right
+below (marked "needs you" if it's missing - the big button picks it too). An `.age` offers **Check** (proves it
+restores, keeps nothing), **Quick check** (reads every file without unpacking) or **Restore** (puts the files in a folder you choose - or, with "Save the .zip instead", saves the checked
 archive itself as one new file). A zip, a folder or any other file gets **Encrypt + check**, with the plan
 spelled out. An `.age` that holds one plain file instead of an archive (a database dump, a PDF) works too: Check
 proves it decrypts in full (and that a `.gz` / `.xz` / `.bz2` file's own checksum is right), and Restore puts that
@@ -133,7 +133,7 @@ Exit codes: `0` pass, `1` fail, `2` couldn't start (setup problem).
 |---|---|---|
 | `log` | `forever`, `365`, `90`, `30` (days), `none` (don't keep a log - also deletes the existing one) | `forever` |
 | `after_pass` | `ask`, `always` (delete the checked plaintext without asking), `never` | `ask` |
-| `check` | `full`, `quick`, `ask` (asks in a terminal; runs full when nobody can answer; the app starts on full with the Quick check link) | `full` |
+| `check` | `full`, `quick`, `ask` (asks in a terminal; runs full when nobody can answer; the app starts on full, with Quick check one click away) | `full` |
 | `key_file` | your age key file, any name - only its location is saved (empty = `key.txt` in `key_dir`) | empty |
 | `key_dir` | a folder: where to look for `key.txt` when no `key_file` is set | your Downloads folder |
 | `delete_key` | `never` (the key is listed, but only deleted when you pick it on its own), `offer` (you keep another copy: the key goes with the rest, including `always` / `--delete-after`) | `never` |

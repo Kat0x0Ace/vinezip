@@ -18,10 +18,6 @@ from .widgets import FileIcon, FlowRow, GlyphIcon, Row, Tag, button, label
 FORMAT_LABELS = {"zip": "ZIP", "tar.gz": "TGZ", "tar.xz": "TXZ", "tar.bz2": "TBZ", "tar": "TAR"}  # the file icon
 
 
-def numbered(lines: list[str]) -> str:
-    return "\n".join(f"{i}.  {line}" for i, line in enumerate(lines, 1))
-
-
 # ----- the picked file -----
 
 def _ext_label(p: sm.Picked) -> str:
@@ -36,23 +32,24 @@ def file_row(p: sm.Picked, problem: sm.FileProblem | None, hop: bool, files: boo
     Change… / ← Back button (Change… opens the picker again; ← Back, for a file vinezip can't use, clears)."""
     ext = {"age": "AGE", "folder": "DIR"}.get(p.kind) or FORMAT_LABELS.get(p.fmt or "") or _ext_label(p)
     row = Row(FileIcon(ext, accent=p.kind == "age"), bad=bool(problem) and not hop)
-    name_line = QHBoxLayout()
-    name_line.setSpacing(8)
-    name_line.addWidget(label(("📁 " if p.kind == "folder" else "") + p.name, "FileName", path=True))
-    if p.kind == "unknown":  # the type pill sits right after the name
-        name_line.addWidget(Tag("unknown type"), 0, Qt.AlignmentFlag.AlignVCenter)
-    name_line.addStretch(1)
-    row.meta.addLayout(name_line)
+    # The name gets the whole width (a stretch beside it made long names wrap early, with room to spare).
+    row.meta.addWidget(label(("📁 " if p.kind == "folder" else "") + p.name, "FileName", path=True))
     details = [p.where]
     if p.kind == "folder":
         details.append("counting files…" if p.files is None else f"{p.files:,} files")
     if p.size is not None:
         details.append(sm.fmt_bytes(p.size))
-    row.meta.addWidget(label(" · ".join(details), "Mute", wrap=True))
-    if not problem or hop:
-        row.meta.addSpacing(2)
-        row.meta.addWidget(FlowRow(tags))
+    if not problem or hop:  # one line: where · size, then the tags (they wrap below when there's no room)
+        line = QHBoxLayout()
+        line.setSpacing(10)
+        line.addWidget(label(" · ".join(details), "Mute"), 0, Qt.AlignmentFlag.AlignVCenter)
+        line.addWidget(FlowRow(tags), 1)
+        row.meta.addLayout(line)
     else:
+        if p.kind == "unknown":
+            tags_line = FlowRow([Tag("unknown type")])
+            row.meta.addWidget(tags_line)
+        row.meta.addWidget(label(" · ".join(details), "Mute", wrap=True))
         row.meta.addSpacing(8)
         row.meta.addWidget(label(problem.title, "ProblemTitle", wrap=True))
         row.meta.addWidget(label(problem.body, None, wrap=True))
@@ -69,6 +66,8 @@ def file_tags(p: sm.Picked, files: bool, extracting: bool = False, fingerprint_o
     if files:
         if p.kind == "age":
             return [Tag(f"encrypted · {p.fmt}" if p.fmt else "encrypted", "lock")]
+        if p.kind == "single":
+            return [Tag("not a zip")]
         return [Tag("folder" if p.kind == "folder" else p.fmt or "archive")]
     if p.kind == "folder":
         return [Tag(f"folder · becomes {p.output.name if p.output else 'an .age file'}"),

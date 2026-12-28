@@ -224,6 +224,9 @@ QProgressBar::chunk {{ border-radius: 5px; background: qlineargradient(x1:0, y1:
 #StepNum[state="now"] {{ border-color: {c['vine']}; color: {c['vine']}; }}
 #StepNum[state="done"] {{ border-color: {c['pass_']}; background: {c['pass_']}; color: {c['vine_ink']}; }}
 #StepTitle {{ font-family: "{DISPLAY}"; font-weight: 700; font-size: 16px; background: transparent; }}
+#SectionTitle {{ font-family: "{DISPLAY}"; font-weight: 700; font-size: 16px; background: transparent; }}
+#Needs {{ background: {c['warn']}; color: #241600; border-radius: 5px; padding: 1px 7px; font-size: 11px;
+          font-weight: 700; letter-spacing: 1px; }}
 #SmallStepNum {{ border-radius: 10px; background: {c['vine']}; color: {c['vine_ink']}; font-weight: 800;
                  font-size: 11.5px; }}
 #SmallStepTitle {{ color: {c['mute']}; font-size: 12px; font-weight: 700; letter-spacing: 1.2px;

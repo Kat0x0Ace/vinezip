@@ -106,7 +106,7 @@ class ModeModel(AgeTestCase, unittest.TestCase):
         self.assertEqual(s.restore_to, self.root / "photos")
         self.assertFalse(sm.needs_key(s))
         self.assertEqual(sm.go_button(s), ("Unzip + check", True))
-        self.assertEqual(sm.steps(s), [("What to unzip", "done"), ("Where to", "done")])
+        self.assertEqual(sm.sections(s), [("file", "What to unzip", False), ("where", "Where to", False)])
         self.assertEqual(sm.summary(s), f"Unzips into {self.root.name}{os.sep}photos, then checks every file.")
         self.assertIsNotNone(s.picked.peek)
 
@@ -118,7 +118,7 @@ class ModeModel(AgeTestCase, unittest.TestCase):
         self.assertIn("it belongs in Backups", sm.file_problem(s.picked, s.action, s.mode).title)
         self.assertEqual(sm.go_button(s), ("Switch to Backups", True))  # the big button takes it there
         self.assertTrue(sm.go_switches_mode(s))
-        self.assertEqual(sm.steps(s), [("What you picked", "info")])
+        self.assertEqual(sm.sections(s), [("file", "What you picked", False)])
         self.assertIsNone(s.action)
 
     def test_switching_mode_keeps_the_file_and_starts_its_choices_over(self):
