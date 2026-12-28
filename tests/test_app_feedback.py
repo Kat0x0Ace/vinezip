@@ -130,7 +130,7 @@ class AppFeedback(AgeTestCase, unittest.TestCase):
         self.win.back_button.click()
         self.assertIs(self.win.stack.currentWidget(), self.win.start)
 
-    def test_result_cleanup_comes_before_upload_and_report_expands_as_a_whole(self):
+    def test_result_upload_comes_before_tidying_up_and_report_expands_as_a_whole(self):
         from PySide6.QtWidgets import QLabel
         rs = self.run_to_result()
         titles = []  # card titles in on-screen order
@@ -138,9 +138,11 @@ class AppFeedback(AgeTestCase, unittest.TestCase):
             w = rs.body.itemAt(i).widget()
             if w is not None:
                 titles += [t.text() for t in w.findChildren(QLabel) if t.objectName() == "CardTitle"]
-        self.assertNotIn("Next: upload", titles)
-        self.assertIn("Upload", titles)
-        self.assertLess(titles.index("Clean up"), titles.index("Upload"))
+        self.assertEqual(titles.count("What to do now"), 1)  # one list, not separate Clean up / Upload cards
+        self.assertNotIn("Clean up", titles)
+        steps = [t.text() for t in rs.findChildren(QLabel) if t.objectName() == "StepTitle"]
+        self.assertEqual(steps, ["Upload it - it's proven", "Delete the unencrypted zip?",
+                                 "Tidy up the key"])  # upload first, the key last
         toggle, text = rs.report_toggle, rs.report_text_box
         self.assertFalse(text.isVisibleTo(rs))
         self.assertGreater(toggle.width(), 0.8 * toggle.parentWidget().width())  # full-width click target

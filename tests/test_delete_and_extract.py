@@ -182,42 +182,44 @@ class InTheApp(AgeTestCase, unittest.TestCase):
         self.spin(0.3)
         return self.win.result_screen
 
-    def test_delete_the_zip_keep_the_key_then_the_step_ticks(self):
+    def test_the_zip_and_the_key_are_separate_steps_that_tick_on_their_own(self):
         self.keep_a_key_copy()
-        from PySide6.QtWidgets import QPushButton
         src = make_zip(self.root / "b.zip", IN_FOLDER)
         rs = self.encrypt_to_result(src)
-        offer = rs.cleanup_offer
-        small = [b for b in offer.findChildren(QPushButton) if b.text() == "Delete"]
-        self.assertEqual([b.accessibleName() for b in small], ["Delete key.txt", "Delete b.zip"])
-        small[1].click()
+        zip_offer, key_offer = rs.offers["original"], rs.offers["key"]
+        self.assertEqual((zip_offer.delete_button.text(), zip_offer.keep_button.text()), ("Delete b.zip", "Keep it"))
+        self.assertEqual((key_offer.delete_button.text(), key_offer.keep_button.text()),
+                         ("Delete key.txt", "Keep the key"))
+        self.assertEqual([n.property("state") for n in rs.steps], ["now", "todo", "todo"])  # upload is first
+        zip_offer.delete_button.click()
         self.spin(0.05)
         self.assertFalse(src.exists())
-        self.assertTrue(self.key.exists())
-        self.assertEqual(rs.steps[0].property("state"), "now")  # the key still needs a decision
-        self.assertEqual((offer.delete_button.text(), offer.keep_button.text()), ("Delete key.txt", "Keep the key"))
-        self.assertNotIn("Delete", [b.text() for b in offer.findChildren(QPushButton) if b.isVisible()])
-        self.assertIn("Deleted ✓", self.texts(offer))
-        offer.keep_button.click()
+        self.assertTrue(self.key.exists())  # the key is its own decision
+        self.assertIn("Deleted ✓", self.texts(zip_offer))
+        self.assertEqual([n.property("state") for n in rs.steps], ["now", "done", "todo"])
+        key_offer.keep_button.click()
         self.spin(0.05)
         self.assertTrue(self.key.exists())
-        self.assertEqual([n.property("state") for n in rs.steps[:2]], ["done", "now"])
-        self.assertIn("kept - delete it when you've finished your other backups", self.texts(offer))
+        self.assertEqual([n.property("state") for n in rs.steps], ["now", "done", "done"])
+        self.assertIn("kept - delete it when you've finished your other backups", self.texts(key_offer))
 
     def test_by_default_the_key_is_shown_but_only_goes_with_its_own_button(self):
         from PySide6.QtWidgets import QPushButton
         src = make_zip(self.root / "b.zip", IN_FOLDER)
         rs = self.encrypt_to_result(src)
-        offer = rs.cleanup_offer
-        self.assertTrue(any("only if you keep another copy" in t for t in self.texts(offer)), self.texts(offer))
-        self.assertEqual(offer.delete_button.text(), "Delete b.zip")  # the main button: never the key
-        offer.delete_button.click()
+        key_offer = rs.offers["key"]
+        self.assertTrue(any("only if you keep another copy" in t for t in self.texts(key_offer)),
+                        self.texts(key_offer))
+        self.assertIsNone(key_offer.delete_button)  # no all-at-once button for the key
+        self.assertEqual(rs.offers["original"].delete_button.text(), "Delete b.zip")
+        rs.offers["original"].delete_button.click()
         self.spin(0.05)
         self.assertFalse(src.exists())
         self.assertTrue(self.key.exists())
-        self.assertEqual(rs.steps[0].property("state"), "done")  # leaving the key alone keeps it
-        own = [b for b in offer.findChildren(QPushButton) if b.accessibleName() == "Delete key.txt"]
-        self.assertEqual(len(own), 1)
+        self.assertEqual(rs.steps[1].property("state"), "done")
+        self.assertNotEqual(rs.steps[2].property("state"), "done")  # the key still needs a decision
+        own = [b for b in key_offer.findChildren(QPushButton) if b.accessibleName() == "Delete key.txt"]
+        self.assertEqual([b.text() for b in own], ["Delete the key…"])  # next to Keep, and it asks first
         with mock.patch("vinezip.app.cleanup_offer.confirm_key_delete", return_value=False) as ask:
             own[0].click()  # "Keep it" in the confirmation: nothing happens
             self.spin(0.05)
@@ -227,6 +229,7 @@ class InTheApp(AgeTestCase, unittest.TestCase):
             own[0].click()
             self.spin(0.05)
         self.assertFalse(self.key.exists())
+        self.assertEqual(rs.steps[2].property("state"), "done")
 
     def test_always_delete_skips_the_key_unless_you_keep_another_copy(self):
         from vinezip import settings
@@ -237,15 +240,16 @@ class InTheApp(AgeTestCase, unittest.TestCase):
         rs = self.encrypt_to_result(src)
         self.assertFalse(src.exists())
         self.assertTrue(self.key.exists())
-        self.assertEqual(rs.steps[0].property("state"), "done")
-        self.assertIsNotNone(rs.cleanup_offer)  # still offered, with its own button
+        self.assertEqual([n.property("state") for n in rs.steps[1:]], ["done", "done"])
+        self.assertIn("key", rs.offers)  # still offered, with its own button
 
-    def test_keep_them_also_settles_the_step(self):
+    def test_keep_also_settles_each_step(self):
         rs = self.encrypt_to_result(make_zip(self.root / "b.zip", IN_FOLDER))
-        rs.cleanup_offer.keep_button.click()
+        rs.offers["original"].keep_button.click()
+        rs.offers["key"].keep_button.click()
         self.spin(0.05)
         self.assertTrue(self.key.exists() and (self.root / "b.zip").exists())
-        self.assertEqual(rs.steps[0].property("state"), "done")
+        self.assertEqual([n.property("state") for n in rs.steps[1:]], ["done", "done"])
 
 
 if __name__ == "__main__":

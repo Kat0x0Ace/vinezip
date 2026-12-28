@@ -1,5 +1,5 @@
-"""Result after Encrypt + check: the verdict says why it passed, the new .age is shown with where it is, and a
-numbered "What to do now" list follows. When Settings say to warn about a missing checksum file, the fix (which
+"""Results: the verdict names the file and says why it passed, then one numbered "What to do now" list - a full
+Check after a Quick check, upload, the unencrypted original, the key last. When Settings say to warn about a missing checksum file, the fix (which
 file to add, Verify the .age, Turn off in Settings) sits under the reason, and the Start screen says so before the
 run. Model tests always run; app tests need PySide6."""
 import hashlib
@@ -150,29 +150,89 @@ class InTheApp(AgeTestCase, unittest.TestCase):
         start.render()
         self.assertIsNone(start.fingerprint_hint)
 
-    def test_result_shows_the_saved_file_and_steps_that_tick_off(self):
+    def wait_result(self, before=None):
+        deadline = time.monotonic() + 30
+        while (self.win.stack.currentWidget() is not self.win.result_screen
+               or self.win.result_screen.view is before) and time.monotonic() < deadline:
+            self.spin(0.05)
+        self.spin(0.3)
+        return self.win.result_screen
+
+    def test_result_names_the_file_and_steps_upload_first_then_tick_off(self):
         self.keep_a_key_copy()
-        from PySide6.QtWidgets import QLabel, QPushButton
+        from PySide6.QtWidgets import QLabel
         src = make_zip(self.root / "b.zip", ENTRIES)
         (self.root / "b.zip.sha256").write_text(hashlib.sha256(src.read_bytes()).hexdigest() + "  b.zip\n")
         rs = self.encrypt_to_result(src)
         self.assertEqual(rs.view.word, "PASS")
-        texts = [lb.text() for lb in rs.findChildren(QLabel)]
-        self.assertIn("YOUR ENCRYPTED BACKUP", texts)
+        self.assertEqual(rs.view.title, "b.zip.age is made and restores")
+        self.assertIn("b.zip.age is made and restores", rs.verdict.accessibleName())
         titles = [lb.text() for lb in rs.findChildren(QLabel) if lb.objectName() == "StepTitle"]
-        self.assertEqual(titles, ["Delete the key and the unencrypted backup",
-                                  "Upload the .age and its checksum file to your cloud storage", "Then you're done"])
+        self.assertEqual(titles, ["Upload the .age and its checksum file", "Delete the unencrypted zip?",
+                                  "Tidy up the key"])
         self.assertEqual([n.property("state") for n in rs.steps], ["now", "todo", "todo"])
         cards = [lb.text() for lb in rs.findChildren(QLabel) if lb.objectName() == "CardTitle"]
         self.assertEqual(cards.count("What to do now"), 1)
-        self.assertNotIn("Upload", cards)  # it's step 2 now, not a second card
         self.assertNotIn("Clean up", cards)
-        delete = next(b for b in rs.findChildren(QPushButton) if b.text() == "Delete both")
-        delete.click()
+        rs.offers["key"].delete_button.click()  # Settings say you keep another copy: no confirmation
         self.assertFalse(self.key.exists())
-        self.assertEqual([n.property("state") for n in rs.steps], ["done", "now", "todo"])
-        self.assertEqual((rs.steps[0].mark, rs.steps[0].text()), ("check", ""))
+        self.assertTrue(src.exists())  # the zip is its own step
+        self.assertEqual([n.property("state") for n in rs.steps], ["now", "todo", "done"])
+        self.assertEqual((rs.steps[2].mark, rs.steps[2].text()), ("check", ""))
         self.assertTrue((self.root / "b.zip.age").exists())
+
+    def test_after_a_quick_check_one_click_runs_the_full_check(self):
+        from vinezip.app import start_model as sm
+        age = self.age_encrypt(make_zip(self.root / "b.zip", ENTRIES))
+        self.win.start.pick_path(age)
+        self.win.start.choose(sm.VERIFY, quick=True)
+        self.win._start_requested(self.win.start.state)
+        rs = self.wait_result()
+        self.assertEqual(rs.view.title, "b.zip.age reads cleanly")
+        self.assertFalse(any(c.title == "Quick check" for c in rs.view.cards))  # the step replaces the note
+        self.assertEqual(rs.full_button.text(), "Run a full check")
+        quick_view = rs.view
+        rs.full_button.click()
+        rs = self.wait_result(before=quick_view)
+        self.assertEqual(rs.view.kind, quick_view.kind)  # Settings here warn about the missing checksum
+        self.assertEqual(rs.view.title, "b.zip.age restores")  # the same file, now fully checked
+        self.assertFalse(self.win._last_state.quick)
+        self.assertIsNone(rs.full_button)
+
+    def test_deleting_the_key_turns_off_the_full_check(self):
+        from unittest import mock
+        from vinezip.app import start_model as sm
+        age = self.age_encrypt(make_zip(self.root / "b.zip", ENTRIES))
+        self.win.start.pick_path(age)
+        self.win.start.choose(sm.VERIFY, quick=True)
+        self.win._start_requested(self.win.start.state)
+        rs = self.wait_result()
+        own = next(b for b in rs.offers["key"].findChildren(type(rs.full_button)) if b.text() == "Delete the key…")
+        with mock.patch("vinezip.app.cleanup_offer.confirm_key_delete", return_value=True):
+            own.click()
+        self.assertFalse(self.key.exists())
+        self.assertFalse(rs.full_button.isEnabled())
+
+    def test_a_restore_opens_its_folder_from_the_verdict(self):
+        from unittest import mock
+        from PySide6.QtWidgets import QLabel
+        from vinezip.app import start_model as sm
+        age = self.age_encrypt(make_zip(self.root / "b.zip", ENTRIES))
+        out = self.root / "out"
+        out.mkdir()
+        self.win.start.pick_path(age)
+        self.win.start.choose(sm.RESTORE)
+        self.win._start_requested(sm.replace(self.win.start.state, restore_to=out))
+        rs = self.wait_result()
+        self.assertIn(rs.view.word, ("PASS", "PASS WITH WARNINGS"))
+        self.assertEqual(rs.view.title, "b.zip.age is restored")
+        self.assertEqual(rs.main_button.text(), "Open the restored folder")
+        self.assertTrue(rs.verdict.isAncestorOf(rs.main_button))
+        cards = [lb.text() for lb in rs.findChildren(QLabel) if lb.objectName() == "CardTitle"]
+        self.assertNotIn("Restored to", cards)  # no second card saying the same
+        with mock.patch("vinezip.app.result_screen.open_folder") as opened:
+            rs.main_button.click()
+        opened.assert_called_once_with(rs.view.restored_to)
 
     def test_no_fingerprint_result_offers_the_fix_and_verify_the_age(self):
         from PySide6.QtWidgets import QLabel, QPushButton

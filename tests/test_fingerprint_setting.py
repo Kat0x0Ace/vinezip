@@ -86,13 +86,12 @@ class TheEngine(AgeTestCase, unittest.TestCase):
         self.assertIn("PASS WITH WARNINGS", out)
         self.assertIn("vinezip settings checksum=optional", out)  # says how to turn it off
 
-    def test_result_shows_a_quiet_line_and_no_fix(self):
+    def test_a_clean_pass_doesnt_list_it_but_the_report_still_says_so(self):
         from vinezip.app import result_model as rv
         v = rv.build(api.verify(self.backup(), self.key, fingerprint_off=True))
         self.assertEqual(v.kind, rv.PASS_KIND)
-        self.assertIn(("No checksum file (.sha256) next to it, so the download itself wasn't compared - "
-                       "that's optional", "quiet"),
-                      [(r.text, r.tone) for r in v.reasons])
+        self.assertFalse(any("checksum" in r.text for r in v.reasons), [r.text for r in v.reasons])
+        self.assertIn(NOT_CHECKED, v.report)  # never stronger than what was checked: the full report says it
         self.assertIsNone(v.fix_sidecar)
 
 
@@ -142,7 +141,8 @@ class InTheApp(AgeTestCase, unittest.TestCase):
         rs = self.win.result_screen
         self.assertEqual(rs.view.word, "PASS")
         self.assertIsNone(rs.fix_box)
-        self.assertIn("that's optional", " ".join(r.text for r in rs.view.reasons))
+        self.assertNotIn("checksum", " ".join(r.text for r in rs.view.reasons))
+        self.assertIn(NOT_CHECKED, rs.report_text)
 
     def test_the_warning_has_a_button_to_settings(self):
         from vinezip.app import start_model as sm

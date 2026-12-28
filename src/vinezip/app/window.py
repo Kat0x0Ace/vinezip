@@ -134,6 +134,8 @@ class MainWindow(QMainWindow):
         self.stack.addWidget(self.result_screen)
         self.result_screen.back_to_start.connect(self._back_to_start)
         self.result_screen.run_again.connect(lambda: self._start_requested(self._last_state))
+        self.result_screen.full_check.connect(  # after a Quick check: same file and key, the full Check
+            lambda: self._start_requested(sm.replace(self._last_state, quick=False)))
         self.result_screen.start_another.connect(self._start_another)
         self.result_screen.open_history.connect(lambda: self.show_tab("history"))
         self.result_screen.open_settings.connect(lambda: self.show_tab("settings"))

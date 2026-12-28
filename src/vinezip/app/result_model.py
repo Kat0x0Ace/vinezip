@@ -39,6 +39,7 @@ class ResultView:
     kind: str
     word: str
     message: str
+    title: str = ""  # names the file under the verdict word: "backup.zip.age restores"
     reasons: list[Reason] = field(default_factory=list)  # why it passed, one line each
     cards: list[Card] = field(default_factory=list)
     restored_to: Path | None = None
@@ -50,6 +51,7 @@ class ResultView:
     fix_age: Path | None = None      # ...and the .age to verify once it's there
     safety: SafetyReport | None = None  # unzipping a plain archive: the Safety check card
     zipped: Path | None = None          # zipping a folder: the new .zip ("Saved as")
+    full_check: bool = False            # a Quick check passed: offer the full Check, same file and key
     report: str = ""
 
 
@@ -152,6 +154,7 @@ def build(res: RunResult) -> ResultView:
     else:
         message = "Everything in the backup checks out. A few things to know below. Safe to upload."
     v = ResultView(PASS_KIND if verdict == PASS else WARN_KIND, verdict, message, report=render(o))
+    v.title = _title(res)
     v.reasons = _reasons(res)
     missing = o.reference_status == "none" and not (o.reference_optional or o.reference_off) and not folder
     if missing and res.age_file:
@@ -188,11 +191,9 @@ def build(res: RunResult) -> ResultView:
         v.cards.append(Card(f"{n} {'name' if n == 1 else 'names'} in an old encoding", "warn",
                             ["These names weren't marked as UTF-8, so they were decoded the legacy way. Check they "
                              "look right."], items=_listed(o.plan.legacy_encoding)))
-    if quick:
-        v.cards.append(Card("Quick check", "info",
-                            ["Every file's contents were checked without extracting anything. Do a full "
-                             "test-restore at least monthly: only it catches Windows filename problems like long "
-                             "paths and case collisions."]))
+    if quick:  # the full Check is one click away, in "What to do now"
+        v.reasons.append(Reason("A full Check also proves it unpacks on this computer", "quiet"))
+        v.full_check = bool(res.age_file and res.key)
     if res.action == "zip":
         v.zipped = Path(o.kept_at) if o.kept_at else None
     elif restore and o.saved_file:
@@ -205,18 +206,35 @@ def build(res: RunResult) -> ResultView:
     elif res.age_file:
         if res.action == "encrypt":
             v.saved = res.age_file
-        v.upload.append((res.age_file, "the file above" if v.saved else ""))
+        v.upload.append((res.age_file, ""))
         if o.reference_status == "found" and o.reference_source:
             sidecar = res.age_file.parent / o.reference_source
             if sidecar.is_file():
                 v.upload.append((sidecar, "checksum file, no secrets in it - keep it with the .age so a future "
                                           "restore can prove it's exactly the file that was made"))
-    if v.reasons and len(v.cards) > (1 if quick else 0):  # the quick-check note isn't a warning
+    if v.reasons and v.cards:
         v.reasons.append(Reason("A few things to know - see below", "warn"))
     if v.upload:  # a backup that passed: the reasons replace the message, so say it here too
         v.reasons.append(Reason("Safe to upload" if verdict == PASS
                                 else "Safe to upload - the notes don't change that"))
     return v
+
+
+def _title(res: RunResult) -> str:
+    """The verdict's second line: which file, and what's now true of it."""
+    o = res.outcome
+    if res.action == "zip":
+        return f"{Path(o.kept_at).name} is made and checked" if o.kept_at else ""
+    name = res.age_file.name if res.age_file else o.backup_name
+    if res.action == "extract":
+        return f"{name} is unzipped and checked"
+    if res.action == "restore":
+        return f"{name} is restored"
+    if res.action == "encrypt":
+        return f"{name} is made and restores"
+    if o.quick:
+        return f"{name} reads cleanly"
+    return f"{name} decrypts in full" if o.single else f"{name} restores"
 
 
 def _files(n: int) -> str:
@@ -291,11 +309,8 @@ def _reasons(res: RunResult) -> list[Reason]:
                               if not plain else "It matches its .sha256 checksum file"))
         elif o.reference_status == "unreadable":
             out.append(Reason("The checksum file couldn't be read, so the download wasn't checked", "warn"))
-        elif o.reference_optional:
-            pass
-        elif o.reference_off:  # never let the result look stronger than what was checked
-            out.append(Reason("No checksum file (.sha256) next to it, so the download itself wasn't compared - "
-                              "that's optional", "quiet"))
+        elif o.reference_optional or o.reference_off:
+            pass  # Settings say it's optional: a clean pass doesn't list it (the full report still does)
         else:
             out.append(Reason("No checksum file (.sha256) found, so the download itself wasn't checked. "
                               "The backup is fine.", "warn"))

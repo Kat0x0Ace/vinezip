@@ -186,6 +186,7 @@ QProgressBar::chunk {{ border-radius: 5px; background: qlineargradient(x1:0, y1:
 #VerdictWord[kind="pass"] {{ color: {c['pass_']}; }}
 #VerdictWord[kind="warn"] {{ color: {c['warn']}; }}
 #VerdictWord[kind="fail"] {{ color: {c['fail']}; }}
+#VerdictFile {{ font-family: "{MONO}"; font-size: 14px; font-weight: 700; color: {c['ink']}; background: transparent; }}
 #Fact {{ border: 1px solid {c['line']}; border-radius: 12px; background: {c['surface2']}; }}
 #FactValue {{ font-family: "{DISPLAY}"; font-weight: 800; font-size: 22px; background: transparent; }}
 #FactValue[tone="pass"] {{ color: {c['pass_']}; }}
@@ -208,13 +209,6 @@ QProgressBar::chunk {{ border-radius: 5px; background: qlineargradient(x1:0, y1:
 #ReasonMark[tone="warn"] {{ color: {c['warn']}; }}
 #ReasonMark[tone="bad"] {{ color: {c['fail']}; }}
 #ReasonMark[tone="quiet"] {{ color: {c['faint']}; }}
-#SavedFile {{ border: none; border-top: 1px solid {mix(c['pass_'], c['line'], 0.35)};
-              background: {mix(c['bg'], c['surface'], 0.35)}; border-bottom-left-radius: 12px;
-              border-bottom-right-radius: 12px; }}
-#Verdict[kind="warn"] #SavedFile {{ border-top-color: {mix(c['warn'], c['line'], 0.35)}; }}
-#SavedFile QLabel {{ background: transparent; }}
-#Kicker {{ color: {c['vine']}; font-size: 12.5px; font-weight: 700; letter-spacing: 1.5px; }}
-#SavedName {{ font-family: "{MONO}"; font-size: 18px; font-weight: 700; }}
 #FixBox {{ border: 1px solid {mix(c['warn'], c['line'], 0.4)}; border-radius: 12px; background: {c['bg2']}; }}
 #FixBox QLabel {{ background: transparent; }}
 #Command {{ font-family: "{MONO}"; font-size: 12.5px; color: {c['ink']}; background: {c['surface2']};

@@ -95,13 +95,16 @@ class CleanupOffer(QWidget):
     def _render(self) -> None:
         clear_layout(self.box)
         pending, bulk = self.pending(), self.bulk()
+        # One opt_in file waiting on its own: its Delete sits next to Keep, not out at the end of its row
+        alone = (pending[0] if not bulk and len(pending) == 1 and self.ask_keep and not self.is_settled()
+                 else None)
         for i, item in enumerate(self.items):
-            own = i in pending and (item.opt_in or len(bulk) > 1)
+            own = i in pending and (item.opt_in or len(bulk) > 1) and i != alone
             self.box.addLayout(self._row(i, item, own_button=own))
         if bulk:
             self.box.addLayout(self._actions(bulk, pending))
         elif pending and self.ask_keep and not self.is_settled():  # only opt_in files offered: a way to say "keep it"
-            self.box.addLayout(self._actions([], pending))
+            self.box.addLayout(self._actions([], pending, alone=alone))
 
     def _row(self, i: int, item: api.CleanupItem, own_button: bool) -> QHBoxLayout:
         line = QHBoxLayout()
@@ -133,11 +136,18 @@ class CleanupOffer(QWidget):
             line.addWidget(b)
         return line
 
-    def _actions(self, bulk: list[int], pending: list[int]) -> QHBoxLayout:
-        """The all-at-once Delete (only `bulk`, never an opt_in file) and Keep (every undecided file)."""
+    def _actions(self, bulk: list[int], pending: list[int], alone: int | None = None) -> QHBoxLayout:
+        """The all-at-once Delete (only `bulk`, never an opt_in file) and Keep (every undecided file). `alone`: a
+        lone opt_in file's own Delete, which asks first when it's the key."""
         row = QHBoxLayout()
         row.setSpacing(10)
         self.delete_button = None
+        if alone is not None:
+            name = self.items[alone].path.name
+            own = button("Delete the key…" if self._is_key(alone) else "Delete…", "small")
+            own.setAccessibleName(f"Delete {name}")
+            own.clicked.connect(lambda: self._delete_own(alone))
+            row.addWidget(own)
         if bulk:
             one = self.items[bulk[0]].path.name
             delete = button("Delete both" if len(bulk) > 1 else f"Delete {one}",

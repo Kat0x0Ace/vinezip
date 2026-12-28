@@ -245,8 +245,9 @@ class WindowRuns(Base):
         self.assertFalse(zp.exists())  # the proven-identical plaintext goes too
         self.assertTrue((self.root / "b.zip.age").exists())
         from PySide6.QtWidgets import QPushButton
-        texts = [b.text() for b in self.win.result_screen.findChildren(QPushButton)]
-        self.assertIn("Start another backup", texts)  # a backup run; unzips say "Unzip another"
+        another = [b for b in self.win.result_screen.findChildren(QPushButton) if b.text() == "Encrypt another"]
+        self.assertEqual(len(another), 1)  # says which job; unzips say "Unzip another"
+        self.assertIsNone(another[0].property("kind"))  # quiet: leaving isn't the main thing to do
 
 
 if __name__ == "__main__":
