@@ -24,6 +24,7 @@ from .run_screen import RunScreen
 from .runner import RunThread
 from .settings_screen import SettingsScreen
 from . import start_model as sm
+from .start_parts import SmallStep
 from .start_screen import StartScreen
 from .welcome_screen import BACKUP_JOBS, WelcomeScreen, mode_for_drop
 from .widgets import Backdrop, BackLink, CountTab, Segmented, clock_icon, gear_icon, label, set_prop
@@ -97,7 +98,13 @@ class MainWindow(QMainWindow):
             self.tabs[key] = b
             b.setAccessibleName(text.strip())
             th_row.addWidget(b)
-        cv.addWidget(tabs)
+        top = QVBoxLayout()  # "1 Pick a mode" just above the switch, while the Start screen is empty
+        top.setContentsMargins(0, 0, 0, 0)
+        top.setSpacing(8)
+        self.mode_step = SmallStep(1, "Pick a mode")
+        top.addWidget(self.mode_step)
+        top.addWidget(tabs)
+        cv.addLayout(top)
 
         self.stack = QStackedWidget()
         self.stack.setObjectName("ScreenHost")
@@ -135,6 +142,9 @@ class MainWindow(QMainWindow):
         self._last_state = None
         self._close_when_done = False
         cv.addWidget(self.stack, 1)
+        self.stack.currentChanged.connect(self._mode_step_shown)
+        self.start.empty_changed.connect(self._mode_step_shown)
+        self._mode_step_shown()  # Start was already current and drawn before these were connected
         self.show_tab("start")
         self.apply_theme()
         self._shortcuts()
@@ -212,6 +222,11 @@ class MainWindow(QMainWindow):
         until the user presses the button."""
         self.set_mode("files")
         self.start.pick_path(path)
+
+    def _mode_step_shown(self, *_args) -> None:
+        """"1 Pick a mode" only on the empty Start screen: once a file is picked, the screen's own numbered
+        steps take over (two "1"s would clash), and other screens have nothing to pick."""
+        self.mode_step.setVisible(self.stack.currentWidget() is self.start and not self.start.state.picked)
 
     def _go_back(self) -> None:
         self.show_tab(self._before_settings if self.stack.currentWidget() is self.settings_screen else "start")

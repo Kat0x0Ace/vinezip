@@ -21,7 +21,7 @@ from . import start_rows as rows
 from . import theme as th
 from .hint import FingerprintHint
 from .inside_card import InsideCard
-from .start_parts import AgeNote, BackupsEmpty, FilesEmpty, QuickLink, StepHeading, SwapLine, UnpackLink
+from .start_parts import AgeNote, BackupsEmpty, FilesEmpty, QuickLink, SmallStep, StepHeading, SwapLine, UnpackLink
 from .widgets import ActionCard, MoreBelow, button, clear_layout, label, section_label
 
 ACTION_TITLE = {sm.VERIFY: "Check", sm.RESTORE: "Restore"}
@@ -53,11 +53,22 @@ class _FolderScan(QRunnable):
             pass  # the size line just stays blank
 
 
+def _with_step(step: SmallStep, area: QWidget) -> QVBoxLayout:
+    """A small "2 Choose a file" label sitting just above the empty screen's drop area."""
+    lay = QVBoxLayout()
+    lay.setContentsMargins(0, 0, 0, 0)
+    lay.setSpacing(8)
+    lay.addWidget(step)
+    lay.addWidget(area)
+    return lay
+
+
 class StartScreen(QWidget):
     start_requested = Signal(object)  # a ready StartState
     picked_changed = Signal(str)      # file name for the window title ("" when cleared)
     mode_requested = Signal(str)      # "Switch to Backups" on an .age picked in Zip & Unzip mode
     open_settings = Signal()          # "Turn off in Settings" on the missing-checksum hint
+    empty_changed = Signal(bool)      # nothing picked: the window shows "1 Pick a mode" above its switch
 
     def __init__(self, settings: Settings):
         super().__init__()
@@ -106,11 +117,11 @@ class StartScreen(QWidget):
         ev.setContentsMargins(0, 0, 0, 0)
         ev.setSpacing(14)
         self.empty = BackupsEmpty()
+        ev.addLayout(_with_step(SmallStep(2, "Choose a file, or drop one"), self.empty))
         self.empty.dropped.connect(self.pick_path)
         self.empty.browse_age.connect(lambda: self._browse_file("age"))
         self.empty.browse_zip.connect(lambda: self._browse_file("zip"))
         self.empty.browse_folder.connect(self._browse_folder)
-        ev.addWidget(self.empty)
         to_files = SwapLine("Just unzipping a download? No key needed - that's Zip & Unzip.", "Zip & Unzip →")
         to_files.clicked.connect(lambda: self.mode_requested.emit(sm.FILES))
         self.to_files = to_files
@@ -124,10 +135,10 @@ class StartScreen(QWidget):
         zv.setContentsMargins(0, 0, 0, 0)
         zv.setSpacing(14)
         self.files_empty = FilesEmpty()
+        zv.addLayout(_with_step(SmallStep(2, "Choose what to unzip or zip"), self.files_empty))
         self.files_empty.dropped.connect(self.pick_path)
         self.files_empty.browse_file.connect(self._browse_file)
         self.files_empty.browse_folder.connect(self._browse_folder)
-        zv.addWidget(self.files_empty)
         to_backups = SwapLine("Have an encrypted .age backup? It needs your key - that's Backups.", "Backups →")
         to_backups.clicked.connect(lambda: self.mode_requested.emit(sm.BACKUPS))
         self.to_backups = to_backups
@@ -425,6 +436,7 @@ class StartScreen(QWidget):
         self.h1.setText(HEADLINE[s.mode][0])
         self.lede.setText(HEADLINE[s.mode][1])
         empty = not s.picked
+        self.empty_changed.emit(empty)
         self.empty_section.setVisible(empty and not files)
         self.files_empty_section.setVisible(empty and files)
         self.file_heading.setVisible(bool(s.picked))

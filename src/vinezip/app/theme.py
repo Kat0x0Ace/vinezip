@@ -224,6 +224,13 @@ QProgressBar::chunk {{ border-radius: 5px; background: qlineargradient(x1:0, y1:
 #StepNum[state="now"] {{ border-color: {c['vine']}; color: {c['vine']}; }}
 #StepNum[state="done"] {{ border-color: {c['pass_']}; background: {c['pass_']}; color: {c['vine_ink']}; }}
 #StepTitle {{ font-family: "{DISPLAY}"; font-weight: 700; font-size: 16px; background: transparent; }}
+#SmallStepNum {{ border-radius: 10px; background: {c['vine']}; color: {c['vine_ink']}; font-weight: 800;
+                 font-size: 11.5px; }}
+#SmallStepTitle {{ color: {c['mute']}; font-size: 12px; font-weight: 700; letter-spacing: 1.2px;
+                   background: transparent; }}
+#AgeToggle {{ background: transparent; border: 0; border-radius: 8px; padding: 6px 10px; color: {c['mute']};
+              text-align: left; font-weight: 600; }}
+#AgeToggle:hover, #AgeToggle:focus {{ color: {c['ink']}; background: {tint('vine', 0.10)}; }}
 #Step {{ background: transparent; }}
 #Report {{ border: 1px solid {c['line']}; border-radius: 12px; background: {c['surface2']}; }}
 #BackLink {{ background: transparent; border: 0; border-radius: 6px; padding: 4px 8px 4px 24px; color: {c['vine']};

@@ -236,6 +236,42 @@ class WindowSmoke(Fixture):
             win.show_tab("history")
             dispose_window(win)
 
+    def test_step_labels_and_age_note(self):
+        """"1 Pick a mode" shows only on the empty Start screen; "What's age?" starts closed and opens on click."""
+        with mock.patch.dict(os.environ, {"VINEZIP_HOME": str(self.root / "home")}):
+            from vinezip import settings
+            st = settings.load()
+            settings.set_value(st, "key_dir", str(self.root))
+            settings.set_value(st, "welcome", "done")
+            settings.save(st)
+            from vinezip.app.main import build_app
+            app, win = build_app(["test"])
+            start = win.start
+            win.set_mode(sm.BACKUPS)
+            self.assertFalse(win.mode_step.isHidden())
+            self.assertEqual(win.mode_step.title.text(), "PICK A MODE")
+            note = start.age_note
+            self.assertTrue(note.body.isHidden())
+            self.assertTrue(note.toggle.text().startswith("\u25b8"))
+            note.toggle.click()
+            self.assertFalse(note.body.isHidden())
+            self.assertIn("Expanded", note.toggle.accessibleName())
+            note.toggle.click()
+            self.assertTrue(note.body.isHidden())
+            start.pick_path(self.age)
+            self.assertTrue(win.mode_step.isHidden())  # the screen's own "1 Your backup" takes over
+            start.clear()
+            self.assertFalse(win.mode_step.isHidden())
+            win.set_mode(sm.FILES)
+            self.assertFalse(win.mode_step.isHidden())
+            labels = [w.title.text() for w in start.findChildren(type(win.mode_step))]
+            self.assertIn("CHOOSE WHAT TO UNZIP OR ZIP", labels)
+            win.show_tab("history")
+            self.assertTrue(win.mode_step.isHidden())
+            win.show_tab("start")
+            self.assertFalse(win.mode_step.isHidden())
+            dispose_window(win)
+
     def test_key_is_noticed_as_soon_as_it_appears(self):
         """Downloading key.txt while the window is in the background must update it without a click."""
         import time
