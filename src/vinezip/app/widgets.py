@@ -232,17 +232,26 @@ class FlowRow(QWidget):
         self._place(self.width(), apply=True)
 
     def _place(self, width: int, apply: bool) -> int:
-        x = y = line_h = 0
+        """Lays the widgets out in lines, each one centred in its line's height (a link beside a button)."""
+        lines: list[list[tuple[QWidget, QSize]]] = [[]]
+        x = 0
         for w in self._widgets:
             hint = w.sizeHint()
             if x and x + hint.width() > width:
-                x, y = 0, y + line_h + self._spacing
-                line_h = 0
-            if apply:
-                w.setGeometry(x, y, hint.width(), hint.height())
+                lines.append([])
+                x = 0
+            lines[-1].append((w, hint))
             x += hint.width() + self._spacing
-            line_h = max(line_h, hint.height())
-        return y + line_h
+        y = 0
+        for i, line in enumerate(lines):
+            line_h = max((h.height() for _, h in line), default=0)
+            x = 0
+            for w, hint in line:
+                if apply:
+                    w.setGeometry(x, y + (line_h - hint.height()) // 2, hint.width(), hint.height())
+                x += hint.width() + self._spacing
+            y += line_h + (self._spacing if i < len(lines) - 1 else 0)
+        return y
 
 
 class PillDot(QLabel):

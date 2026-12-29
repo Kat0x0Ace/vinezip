@@ -9,7 +9,7 @@ from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (QApplication, QButtonGroup, QHBoxLayout, QMainWindow, QMessageBox, QPushButton,
                                QStackedWidget, QVBoxLayout, QWidget)
 
-from .. import api, history
+from .. import __version__, api, history
 from .. import messages as m
 from ..settings import Settings
 from ..settings import load as load_settings
@@ -52,7 +52,7 @@ class MainWindow(QMainWindow):
         root.setObjectName("Root")
         self.setCentralWidget(root)
         outer = QVBoxLayout(root)
-        outer.setContentsMargins(24, 18, 24, 24)
+        outer.setContentsMargins(24, 18, 24, 8)
         outer.setSpacing(16)
 
         brand = QHBoxLayout()
@@ -69,6 +69,9 @@ class MainWindow(QMainWindow):
         card.setObjectName("Card")
         card.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
         outer.addWidget(card, 1)
+        self.version = label(f"vinezip {__version__}", "Version")  # every screen, small and centred at the bottom
+        self.version.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        outer.addWidget(self.version)
         cv = QVBoxLayout(card)
         cv.setContentsMargins(26, 14, 26, 26)
         cv.setSpacing(20)
@@ -118,7 +121,6 @@ class MainWindow(QMainWindow):
         self.settings_screen.settings_changed.connect(self.apply_settings)
         self.start.mode_requested.connect(self.set_mode)
         self.start.open_settings.connect(lambda: self.show_tab("settings"))
-        self.start.check_download.connect(self._check_download)
         self._before_settings = "start"
         self._page_from = "start"  # where History's Back returns to: "start", or "result" when opened from one
         self._result_mode: str | None = None  # the mode the result on screen belongs to, until something new starts
@@ -342,13 +344,6 @@ class MainWindow(QMainWindow):
         self._result_mode = None
         self.start.clear()
         self.show_tab("start")
-
-    def _check_download(self) -> None:
-        """"Check a download →" on Start: History, where the answer is shown, with its picker open (when the log
-        is off, History says why there's nothing to match against)."""
-        self.show_tab("history")
-        if self.settings.log_days != 0:
-            QTimer.singleShot(0, self, self.history_screen.choose_download)
 
     def _choose_different_key(self) -> None:
         """The key couldn't unlock the backup: pick another key, then the same run again with it."""

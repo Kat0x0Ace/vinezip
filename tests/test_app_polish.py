@@ -99,7 +99,7 @@ class Polish(AgeTestCase, unittest.TestCase):
             seen.append(w.text() if hasattr(w, "text") else type(w).__name__)
             QTest.keyClick(w, Qt.Key.Key_Tab)
         self.assertIn("Choose .age file…", seen)
-        self.assertIn("Choose folder…", seen)
+        self.assertIn("or a folder", seen)  # Encrypt's folder picker: a link beside "Choose file…"
         self.assertNotIn("QScrollArea", seen)
 
     def test_tabs_have_clean_spoken_names(self):

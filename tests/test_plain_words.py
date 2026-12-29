@@ -1,14 +1,13 @@
-"""Plain words on the Running screen, History and Settings, and "Check a download →" on the empty Start screen.
+"""Plain words on the Running screen, History and Settings, and the empty Start screen's one help line.
 Model tests always run; app tests need PySide6."""
 import importlib.util
 import os
 import unittest
 from dataclasses import replace
 from pathlib import Path
-from unittest import mock
 
 from helpers import dispose_window
-from vinezip import procs, settings
+from vinezip import procs
 
 HAVE_QT = importlib.util.find_spec("PySide6") is not None
 JARGON = ("plaintext", "case collision", "extract", "decrypt", "test-restor")
@@ -70,25 +69,24 @@ class InTheApp(unittest.TestCase):
         from PySide6.QtWidgets import QLabel
         return " ".join(lb.text() for lb in w.findChildren(QLabel))
 
-    def test_check_a_download_opens_history_with_its_picker(self):
+    def test_empty_backups_screen_has_one_help_line_and_no_footer(self):
+        """Under the tiles: "What's age?" and the Zip & Unzip hop on one line; no download link (History keeps its
+        card); no offline line and no empty footer."""
         self.win.set_mode("backups")
-        self.assertTrue(self.win.start.to_download.isVisibleTo(self.win.start))
-        with mock.patch("vinezip.app.history_screen.QFileDialog.getOpenFileName", return_value=("", "")) as pick:
-            self.win.start.to_download.clicked.emit()
-            self.spin()
-        self.assertIs(self.win.stack.currentWidget(), self.win.history_screen)
-        pick.assert_called_once()
+        start = self.win.start
+        self.assertIs(start.to_files.parentWidget(), start.age_note)
+        self.assertFalse(hasattr(start, "to_download"))
+        self.assertNotIn("Offline", self.texts(start))
+        self.assertTrue(start.footer.isHidden())
+        self.win.show_tab("history")
+        self.assertIn("Check a downloaded backup", self.texts(self.win.history_screen))
 
-    def test_with_the_log_off_it_says_why_instead_of_opening_a_picker(self):
-        st = settings.load()
-        settings.set_value(st, "log", "none")
-        settings.save(st)
-        self.win.settings = settings.load()
-        with mock.patch("vinezip.app.history_screen.QFileDialog.getOpenFileName") as pick:
-            self.win.start.check_download.emit()
-            self.spin()
-        pick.assert_not_called()
-        self.assertIn("The backup log is off", self.texts(self.win.history_screen))
+    def test_version_sits_at_the_bottom_of_every_screen(self):
+        from vinezip import __version__
+        for tab in ("start", "history", "settings"):
+            self.win.show_tab(tab)
+            self.assertEqual(self.win.version.text(), f"vinezip {__version__}")
+            self.assertTrue(self.win.version.isVisibleTo(self.win))
 
     def test_history_says_what_is_logged(self):
         self.win.show_tab("history")

@@ -19,7 +19,6 @@ from ..settings import save as save_settings
 from . import a11y
 from . import start_model as sm
 from . import start_rows as rows
-from . import theme as th
 from .hint import FingerprintHint
 from .inside_card import InsideCard
 from .start_parts import AgeNote, BackupsEmpty, FilesEmpty, SectionTitle, SmallStep, SwapLine, UnpackLink
@@ -68,7 +67,6 @@ class StartScreen(QWidget):
     mode_requested = Signal(str)      # "Switch to Backups" on an .age picked in Zip & Unzip mode
     open_settings = Signal()          # "Turn off in Settings" on the missing-checksum hint
     empty_changed = Signal(bool)      # nothing picked: the window shows "1 Pick a mode" above its switch
-    check_download = Signal()         # "Check a download →": History's download check, picker open
 
     def __init__(self, settings: Settings):
         super().__init__()
@@ -125,17 +123,12 @@ class StartScreen(QWidget):
         self.empty.browse_age.connect(lambda: self._browse_file("age"))
         self.empty.browse_zip.connect(lambda: self._browse_file("zip"))
         self.empty.browse_folder.connect(self._browse_folder)
-        to_files = SwapLine("Just unzipping a download? No key needed - that's Zip & Unzip.", "Zip & Unzip →")
+        self.age_note = AgeNote()  # one quiet line: "What's age?" on the left, the Zip & Unzip hop on the right
+        to_files = SwapLine("Just unzipping?", "Zip & Unzip →", wide=False)
         to_files.clicked.connect(lambda: self.mode_requested.emit(sm.FILES))
         self.to_files = to_files
-        ev.addWidget(to_files)
-        self.age_note = AgeNote()
+        self.age_note.side.addWidget(to_files)
         ev.addWidget(self.age_note)
-        to_download = SwapLine("Downloaded a backup from the cloud? See if it's exactly the file you checked.",
-                               "Check a download →")
-        to_download.clicked.connect(self.check_download.emit)
-        self.to_download = to_download
-        ev.addWidget(to_download)
         v.addWidget(self.empty_section)
 
         self.files_empty_section = QWidget()  # Zip & Unzip, nothing picked yet
@@ -192,17 +185,16 @@ class StartScreen(QWidget):
         v.addWidget(self.folder_section)
         v.addStretch(1)
 
+        self.footer = QWidget()  # the line and the big button: hidden on the empty screens (tiles have buttons)
+        fv = QVBoxLayout(self.footer)
+        fv.setContentsMargins(0, 10, 0, 0)
+        fv.setSpacing(18)
         sep = QWidget()
         sep.setObjectName("Sep")
         sep.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
-        outer.addSpacing(10)
-        outer.addWidget(sep)
-        outer.addSpacing(18)
+        fv.addWidget(sep)
         foot = QHBoxLayout()
         foot.setSpacing(16)
-        self.offline = label("", "Offline")
-        self.offline.setTextFormat(Qt.TextFormat.RichText)  # fixed text only, never file names
-        foot.addWidget(self.offline)
         self.summary = label("", "Mute", wrap=True)  # plain text: it holds file names
         self.summary.setTextFormat(Qt.TextFormat.PlainText)
         foot.addWidget(self.summary, 1)
@@ -210,7 +202,8 @@ class StartScreen(QWidget):
         self.go = button("Choose a backup", "primary")
         self.go.clicked.connect(self._go)
         foot.addWidget(self.go)
-        outer.addLayout(foot)
+        fv.addLayout(foot)
+        outer.addWidget(self.footer)
         self.render()
 
     def _section(self, part: str, content) -> QWidget:
@@ -464,13 +457,11 @@ class StartScreen(QWidget):
         summary = sm.summary(s) if usable or sm.go_switches_mode(s) else ""
         self.summary.setText(summary)
         self.summary.setVisible(bool(summary))
-        self.offline.setVisible(not summary)
-        self.offline.setText(f'<span style="color:{th.current().pass_}">●</span>&nbsp; Offline · nothing leaves '
-                             f'this computer')
         text, ok = sm.go_button(s)
         self.go.setText(text)
         self.go.setEnabled(ok)
         self.go.setVisible(not empty)  # the tiles have their own buttons
+        self.footer.setVisible(not empty)
         self.picked_changed.emit(s.picked.name if s.picked else "")
 
     def _render_file(self) -> None:

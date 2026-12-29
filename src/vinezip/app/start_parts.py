@@ -61,12 +61,12 @@ class SwapLine(QWidget):
 
     clicked = Signal()
 
-    def __init__(self, text: str, link_text: str):
+    def __init__(self, text: str, link_text: str, wide: bool = True):
         super().__init__()
         h = QHBoxLayout(self)
         h.setContentsMargins(0, 0, 0, 0)
         h.setSpacing(8)
-        h.addWidget(label(text, "Mute", wrap=True), 1)
+        h.addWidget(label(text, "Mute", wrap=wide), 1 if wide else 0)  # narrow: sits at the end of another line
         self.link = button(link_text.replace("&", "&&"), "link")  # a lone & would become a shortcut underline
         self.link.setAccessibleName(link_text)
         self.link.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -121,7 +121,10 @@ class BackupsEmpty(TileArea):
     browse_folder = Signal()
 
     def __init__(self):
-        age, zp, folder = button("Choose .age file…", "primary-small"), button("Choose file…"), button("Choose folder…")
+        # One picker can't offer files and folders both, so a folder is a link beside the file button.
+        age, zp, folder = button("Choose .age file…", "primary-small"), button("Choose file…"), button("or a folder", "link")
+        folder.setAccessibleName("Choose a folder to encrypt")
+        folder.setCursor(Qt.CursorShape.PointingHandCursor)
         super().__init__("Drop an .age backup, a file or a folder here", [
             Tile("Check or restore a backup",
                  "An encrypted .age file. Check proves it restores; Restore puts the files back.", [age]),
@@ -153,26 +156,33 @@ class FilesEmpty(TileArea):
         self.folder_button.clicked.connect(self.browse_folder)
 
 
-class AgeNote(QFrame):
+class AgeNote(QWidget):
     """What age is, and how to make a key - plain text and one command, no links (the app stays offline).
-    Closed to one clickable row by default; never remembered as open."""
+    One quiet line by default (the toggle on the left, `side` on the right for another link); the note opens in a
+    card below it. Never remembered as open."""
 
-    TITLE = "What's age? And how to make a key if you don't have one yet."
+    TITLE = "What's age? How to make a key"
 
     def __init__(self):
         super().__init__()
-        self.setObjectName("InfoCard")
         v = QVBoxLayout(self)
-        v.setContentsMargins(6, 4, 6, 4)
-        v.setSpacing(0)
+        v.setContentsMargins(0, 0, 0, 0)
+        v.setSpacing(8)
+        line = QHBoxLayout()
+        line.setContentsMargins(0, 0, 0, 0)
         self.toggle = button("")
         self.toggle.setObjectName("AgeToggle")
         self.toggle.setCheckable(True)
         self.toggle.toggled.connect(self._show_body)
-        v.addWidget(self.toggle)
-        self.body = QWidget()
+        line.addWidget(self.toggle, 0, Qt.AlignmentFlag.AlignVCenter)
+        line.addStretch(1)
+        self.side = QHBoxLayout()
+        line.addLayout(self.side)
+        v.addLayout(line)
+        self.body = QFrame()
+        self.body.setObjectName("InfoCard")
         b = QVBoxLayout(self.body)
-        b.setContentsMargins(10, 2, 10, 10)
+        b.setContentsMargins(16, 12, 16, 14)
         b.setSpacing(6)
         b.addWidget(label("age is a small, free encryption tool. vinezip uses it to lock and unlock your backups with "
                           "a key file that only you hold. No key yet? Install age, then make one:", None, wrap=True))

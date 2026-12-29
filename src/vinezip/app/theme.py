@@ -87,6 +87,7 @@ QScrollBar::add-line, QScrollBar::sub-line {{ height: 0; }}
 #Faint {{ color: {c['faint']}; font-size: 12px; }}
 #Mono {{ font-family: "{MONO}"; font-size: 12.5px; color: {c['mute']}; }}
 #Offline {{ color: {c['mute']}; font-size: 13px; }}
+#Version {{ color: {c['mute']}; font-size: 12px; background: transparent; }}
 #Sep {{ background: {c['line']}; max-height: 1px; min-height: 1px; }}
 
 /* tabs */
