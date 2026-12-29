@@ -68,6 +68,7 @@ class StartScreen(QWidget):
     mode_requested = Signal(str)      # "Switch to Backups" on an .age picked in Zip & Unzip mode
     open_settings = Signal()          # "Turn off in Settings" on the missing-checksum hint
     empty_changed = Signal(bool)      # nothing picked: the window shows "1 Pick a mode" above its switch
+    check_download = Signal()         # "Check a download →": History's download check, picker open
 
     def __init__(self, settings: Settings):
         super().__init__()
@@ -130,6 +131,11 @@ class StartScreen(QWidget):
         ev.addWidget(to_files)
         self.age_note = AgeNote()
         ev.addWidget(self.age_note)
+        to_download = SwapLine("Downloaded a backup from the cloud? See if it's exactly the file you checked.",
+                               "Check a download →")
+        to_download.clicked.connect(self.check_download.emit)
+        self.to_download = to_download
+        ev.addWidget(to_download)
         v.addWidget(self.empty_section)
 
         self.files_empty_section = QWidget()  # Zip & Unzip, nothing picked yet

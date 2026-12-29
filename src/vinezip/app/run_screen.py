@@ -88,6 +88,7 @@ class RunScreen(QWidget):
         col.setSpacing(4)
         self.action_label = section_label("")
         self.title = label("", "H1", wrap=True)
+        self.file_line = label("", "Lede", path=True)  # which file: the run is never anonymous
         self.bar = QProgressBar()
         self.bar.setRange(0, 1000)
         self.bar.setTextVisible(False)
@@ -102,6 +103,7 @@ class RunScreen(QWidget):
         numbers.addWidget(self.count, 1)
         col.addWidget(self.action_label)
         col.addWidget(self.title)
+        col.addWidget(self.file_line)
         col.addSpacing(8)
         col.addWidget(self.bar)
         col.addLayout(numbers)
@@ -135,6 +137,7 @@ class RunScreen(QWidget):
         self.tracker = rm.RunTracker(rm.plan_rows(s))
         self.action_label.setText(sm.action_label(s).upper())
         self.title.setText(rm.run_title(s))
+        self.file_line.setText(rm.run_file(s))
         self.cancel_btn.setEnabled(True)
         self.cancel_btn.setText("Cancel")
         self.logo.set_colors(LogoColors.for_theme(th.current()))

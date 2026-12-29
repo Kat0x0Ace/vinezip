@@ -17,7 +17,7 @@ from .widgets import GlyphIcon, Row, Segmented, button, clear_layout, label
 
 LOG_OPTIONS = [("forever", "Forever"), ("365", "1 year"), ("90", "90 days"), ("30", "30 days"),
                ("none", "Don't keep a log")]
-AFTER_OPTIONS = [("ask", "Ask me"), ("always", "Always delete checked plaintext"), ("never", "Never delete")]
+AFTER_OPTIONS = [("ask", "Ask me"), ("always", "Always delete the checked copy"), ("never", "Never delete")]
 CHECK_OPTIONS = [("full", "Full test-restore"), ("quick", "Quick check"), ("ask", "Ask each time")]
 FINGERPRINT_OPTIONS = [("optional", "Check it if it's there"), ("warn", "Warn if it's missing")]
 FINGERPRINT_HELP = {
@@ -44,12 +44,14 @@ MENU_MISSING = "It isn't in the menu right now. Switch it Off and On to add it a
 
 AFTER_HELP = {
     "ask": "After every pass, vinezip asks before deleting anything.",
-    "always": "Deletes the checked plaintext without asking after every pass. Never after a fail, and never your "
-              "original folders. The key file is only included if you've said you keep another copy.",
+    "always": "After every pass, deletes the unencrypted copy that was checked (it's proven identical to the "
+              ".age) without asking. Never after a fail, and never your original folders. The key file is only "
+              "included if you've said you keep another copy.",
     "never": "Never deletes anything. You'll get a reminder instead.",
 }
 CHECK_HELP = {
-    "full": "Recommended. Also catches Windows filename problems like long paths and case collisions.",
+    "full": "Recommended. Also catches Windows filename problems like very long paths, or names that differ "
+            "only by capital letters.",
     "quick": "Faster and nothing is extracted, but do a full test-restore at least monthly.",
     "ask": "The app starts with a full test-restore, with Quick check one click away; on the command line, "
            "vinezip asks each time. A full test-restore at least monthly is still recommended.",
@@ -188,13 +190,16 @@ class SettingsScreen(QWidget):
         v.addWidget(self._picker("fingerprint", FINGERPRINT_OPTIONS, s.fingerprint, "Checksum file"))
         self.body.addWidget(card)
 
-        card, v, _ = _card("Where to look for key.txt")
+        card, v, _ = _card("Where to look for your key")
         row = Row(GlyphIcon("folder"))
         row.meta.addWidget(label(s.key_dir, "FileName", path=True))
-        row.meta.addWidget(label("vinezip looks here first. You can always choose a key file by hand.", "Mute",
-                                 wrap=True))
+        chosen = Path(s.key_file).name if s.key_file else ""
+        row.meta.addWidget(label(f"vinezip uses {chosen}, the key you chose last. If it's gone, it looks in this "
+                                 "folder for a key.txt." if chosen else
+                                 "vinezip looks in this folder for a key.txt. A key with any other name: choose it "
+                                 "once on the Start screen and it's remembered.", "Mute", wrap=True))
         change = button("Change…")
-        change.setAccessibleName("Change the folder where vinezip looks for key.txt")
+        change.setAccessibleName("Change the folder where vinezip looks for your key")
         change.clicked.connect(self._choose_key_dir)
         row.add_button(change)
         v.addWidget(row)
@@ -264,7 +269,7 @@ class SettingsScreen(QWidget):
 
     def _choose_key_dir(self) -> None:
         start = Path(self.settings.key_dir).expanduser()
-        path = QFileDialog.getExistingDirectory(self, "Where should vinezip look for key.txt?",
+        path = QFileDialog.getExistingDirectory(self, "Where should vinezip look for your key?",
                                                 str(start if start.is_dir() else Path.home()))
         if path:
             self._apply("key_dir", str(Path(path)))

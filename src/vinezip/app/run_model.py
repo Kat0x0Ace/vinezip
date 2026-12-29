@@ -32,36 +32,40 @@ def plan_rows(s: sm.StartState) -> list[Row]:
                 Row(pg.COMPARE, "Compare with your folder", "byte for byte")]
     if s.action == sm.ENCRYPT:
         out = p.output.name if p.output else "an .age file"
-        rows.append(Row(pg.ENCRYPT, f"Pack and encrypt {p.name} → {out}", "one stream: no unencrypted archive on disk")
-                    if folder else Row(pg.ENCRYPT, f"Encrypt → {out}", "public key worked out from your key file"))
+        rows.append(Row(pg.ENCRYPT, f"Pack and encrypt {p.name} → {out}", "one stream: no unencrypted copy on disk")
+                    if folder else Row(pg.ENCRYPT, f"Encrypt → {out}", "with the public half of your key"))
     plain = s.action == sm.RESTORE and p.kind == "plain"  # extracting an unencrypted archive: nothing to decrypt
+    key = s.key.name if s.key else "your key"
+    names = "unsafe names blocked · names Windows would merge"
     if s.action == sm.VERIFY and s.quick:
-        rows.append(Row(pg.QUICK, "Decrypt as a stream and check every file in place", "nothing extracted"))
+        rows.append(Row(pg.QUICK, f"Unlock with {key} and read every file inside", "nothing is unpacked"))
     elif (saved := sm.saved_file(s)) is not None:  # restore without unpacking
-        rows.append(Row(pg.DECRYPT, f"Decrypt with {s.key.name if s.key else 'your key'}", "into a private temp folder"))
-        rows.append(Row(pg.READ, "Checksum and check every name", "unsafe paths · case collisions"))
+        rows.append(Row(pg.DECRYPT, f"Unlock with {key}", "into a private temp folder"))
+        rows.append(Row(pg.READ, "Check every name", names))
         rows.append(Row(pg.VERIFY, "Check every file inside", "contents and all - nothing unpacked"))
         rows.append(Row(pg.EXTRACT, f"Save {saved.name} in {s.restore_to.name or s.restore_to}",
                         "read back to make sure it matches · never over another file"))
     else:
         if not plain:
-            rows.append(Row(pg.DECRYPT, f"Decrypt with {s.key.name if s.key else 'your key'}",
-                            "into a private temp folder"))
-        ref = ("compare with the checksum taken while encrypting" if folder
-               else "compare with its checksum file" if p.sidecar == "found"
-               else "no checksum file (optional)")
-        rows.append(Row(pg.READ, "Checksum and check every name", f"{ref} · unsafe paths · case collisions"))
-        rows.append(Row(pg.EXTRACT, f"Extract into {s.restore_to}" if s.action == sm.RESTORE else "Extract every file"))
-        rows.append(Row(pg.VERIFY, "Re-read every file from disk", "check each one"))
+            rows.append(Row(pg.DECRYPT, f"Unlock with {key}", "into a private temp folder"))
+        if folder:
+            rows.append(Row(pg.READ, "Confirm it's what was encrypted", f"its checksum · {names}"))
+        elif p.sidecar == "found":
+            rows.append(Row(pg.READ, "Confirm the download", f"against its checksum file · {names}"))
+        else:
+            rows.append(Row(pg.READ, "Check every name", names))
+        where = s.restore_to.name if s.restore_to else ""
+        rows.append(Row(pg.EXTRACT, (f"Unzip into {where}" if plain else f"Restore into {where}")
+                        if s.action == sm.RESTORE else "Unpack into a private temp folder"))
+        rows.append(Row(pg.VERIFY, "Check every file", "each one read back from disk"))
         if plain:
             rows.append(Row(pg.SAFETY, "Safety check", "programs in disguise · hidden data · downloaded mark"))
             if defender_path():
                 rows.append(Row(pg.VIRUS, "Windows Defender scan", "on this computer - nothing is uploaded"))
     if s.action == sm.ENCRYPT and folder:
         rows.append(Row(pg.COMPARE, "Compare with your original folder", "byte for byte"))
-    rows.append(Row(pg.CLEANUP, "Tidy up temporary files" if plain
-                    else "Delete the temporary decrypted archive" if s.action == sm.RESTORE
-                    else "Delete temporary plaintext", "always runs, even on failure"))
+    rows.append(Row(pg.CLEANUP, "Tidy up temporary files" if plain else "Delete the temporary files",
+                    "always runs, even if something fails"))
     return rows
 
 
@@ -177,9 +181,18 @@ def run_title(s: sm.StartState) -> str:
     if s.action == sm.RESTORE:
         if not s.unpack:
             return "Restoring your backup…"
-        return "Restoring your files…" if s.picked and s.picked.kind == "age" else "Extracting your files…"
+        return "Restoring your files…" if s.picked and s.picked.kind == "age" else "Unzipping…"
     if s.action == sm.VERIFY and s.quick:
-        return "Checking every file…"
+        return "Quick-checking your backup…"
     if s.action == sm.VERIFY:
-        return "Test-restoring your backup…"
-    return "Encrypting your backup…"
+        return "Checking your backup…"
+    return "Encrypting and checking…"
+
+
+def run_file(s: sm.StartState) -> str:
+    """Which file this run is about, and where it is: "backup.zip.age · Downloads"."""
+    p = s.picked
+    if not p:
+        return ""
+    folder = p.path.parent
+    return f"{p.name} · {folder.name or folder}"

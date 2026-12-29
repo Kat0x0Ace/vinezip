@@ -188,11 +188,12 @@ class FileNamesAreNeverOptions(unittest.TestCase):
 
 
 class RunTitleSaysWhatIsHappening(unittest.TestCase):
-    def test_a_full_verify_is_called_a_test_restore(self):
+    def test_a_full_check_and_a_quick_check_are_told_apart(self):
         from vinezip.app import run_model
         from vinezip.app import start_model as sm
         state = replace(sm.StartState(), action=sm.VERIFY, quick=False)
-        self.assertEqual(run_model.run_title(state), "Test-restoring your backup…")
+        self.assertEqual(run_model.run_title(state), "Checking your backup…")
+        self.assertEqual(run_model.run_title(replace(state, quick=True)), "Quick-checking your backup…")
 
 
 if __name__ == "__main__":

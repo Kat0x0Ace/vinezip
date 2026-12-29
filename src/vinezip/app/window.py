@@ -118,6 +118,7 @@ class MainWindow(QMainWindow):
         self.settings_screen.settings_changed.connect(self.apply_settings)
         self.start.mode_requested.connect(self.set_mode)
         self.start.open_settings.connect(lambda: self.show_tab("settings"))
+        self.start.check_download.connect(self._check_download)
         self._before_settings = "start"
         self._page_from = "start"  # where History's Back returns to: "start", or "result" when opened from one
         self._result_mode: str | None = None  # the mode the result on screen belongs to, until something new starts
@@ -341,6 +342,13 @@ class MainWindow(QMainWindow):
         self._result_mode = None
         self.start.clear()
         self.show_tab("start")
+
+    def _check_download(self) -> None:
+        """"Check a download →" on Start: History, where the answer is shown, with its picker open (when the log
+        is off, History says why there's nothing to match against)."""
+        self.show_tab("history")
+        if self.settings.log_days != 0:
+            QTimer.singleShot(0, self, self.history_screen.choose_download)
 
     def _choose_different_key(self) -> None:
         """The key couldn't unlock the backup: pick another key, then the same run again with it."""

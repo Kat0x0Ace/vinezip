@@ -83,8 +83,9 @@ class HistoryScreen(QWidget):
             self.settings = settings
         clear_layout(self.body)
         self.body.addWidget(label("History", "H1"))
-        self.body.addWidget(label("Every check on this computer. Stored only here: file names and fingerprints, "
-                                  "never what's inside your backups.", "Lede", wrap=True))
+        self.body.addWidget(label("Every check, restore and encrypt of a backup on this computer - unzipping and "
+                                  "zipping aren't logged. Stored only here: file names and fingerprints, never "
+                                  "what's inside your backups.", "Lede", wrap=True))
         days = self.settings.log_days
         keep = hm.RETENTION_LABEL[self.settings.log]
         self.kept.setText("The log is off" if days == 0 else
@@ -174,7 +175,7 @@ class HistoryScreen(QWidget):
         v.addWidget(label("Got a backup back from cloud storage? vinezip fingerprints it and tells you whether it's "
                           "exactly the file you checked. No key needed.", None, wrap=True))
         b = button("Choose a backup file…")
-        b.clicked.connect(self._choose_download)
+        b.clicked.connect(self.choose_download)
         v.addWidget(b, 0, Qt.AlignmentFlag.AlignLeft)
         self.check_slot = QVBoxLayout()
         v.addLayout(self.check_slot)
@@ -182,7 +183,7 @@ class HistoryScreen(QWidget):
 
     # ----- check a download -----
 
-    def _choose_download(self) -> None:
+    def choose_download(self) -> None:
         start = Path.home() / "Downloads"
         path, _ = QFileDialog.getOpenFileName(self, "Choose a downloaded backup",
                                               str(start if start.is_dir() else Path.home()),
