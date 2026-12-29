@@ -183,7 +183,9 @@ class ZipInTheApp(AgeTestCase, unittest.TestCase):
         start.encrypt_instead.link.click()  # the folder comes along to Backups, ready to encrypt
         self.assertEqual((start.state.mode, start.state.action, start.state.picked.path),
                          (sm.BACKUPS, sm.ENCRYPT, folder))
-        self.win.set_mode(sm.FILES)
+        self.win.set_mode(sm.FILES)  # the folder moved to Backups: Zip & Unzip is empty until it's picked again
+        self.assertIsNone(start.state.picked)
+        start.pick_path(folder)
         s = start.state
         self.assertFalse(start.key_section.isVisible())
         (self.root / "taken.zip").write_text("mine")

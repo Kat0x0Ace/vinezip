@@ -131,7 +131,7 @@ class MainWindow(QMainWindow):
         self.history_screen.verify_file.connect(self._verify_file)
         self.settings_screen = SettingsScreen(settings)
         self.settings_screen.settings_changed.connect(self.apply_settings)
-        self.start.mode_requested.connect(self.set_mode)
+        self.start.mode_requested.connect(lambda mode: self.set_mode(mode, carry=True))
         self.start.open_settings.connect(lambda: self.show_tab("settings"))
         self._before_settings = "start"
         self._page_from = "start"  # where History's Back returns to: "start", or "result" when opened from one
@@ -234,12 +234,13 @@ class MainWindow(QMainWindow):
             self._leave_result()
         self.set_mode(mode)
 
-    def set_mode(self, mode: str) -> None:
-        """Backups | Zip & Unzip (the switch, or "Switch to Backups" on the Start screen). Remembered for next
-        time."""
+    def set_mode(self, mode: str, carry: bool = False) -> None:
+        """Backups | Zip & Unzip. The switch brings back what that mode had picked; a link on the Start screen
+        ("Switch to Backups", "Unzip it instead") takes the picked file along (`carry`). The mode is remembered for
+        next time."""
         self._leave_welcome()
         self.mode_switch.buttons[mode].setChecked(True)
-        self.start.set_mode(mode)
+        self.start.set_mode(mode, carry)
         if self.stack.currentWidget() is not self.start:
             self.show_tab("start")
         if self.settings.last_mode != mode:

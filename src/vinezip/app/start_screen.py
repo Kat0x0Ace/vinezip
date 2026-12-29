@@ -96,6 +96,8 @@ class StartScreen(QWidget):
         self.setObjectName("Screen")
         self.settings = settings
         self.state = sm.with_key(sm.StartState(mode=settings.opening_mode), settings.key_path())
+        # What each mode had picked and chosen when you last left it. While vinezip is open only - never saved.
+        self._left: dict[str, sm.StartState] = {}
         self._inside_open: dict[Path, bool] = {}  # "What's inside" opened / closed by the user, per file
         self._key_is_custom = bool(settings.key_file)  # a key you chose before is remembered in Settings
         self._scans: list[_FolderScan] = []
@@ -260,6 +262,9 @@ class StartScreen(QWidget):
 
     def _scan_done(self, picked: sm.Picked) -> None:
         self._scans = [s for s in self._scans if s.picked.path != picked.path]
+        for mode, left in self._left.items():  # the other mode's folder, counted while you were away
+            if left.picked and left.picked.path == picked.path:
+                self._left[mode] = replace(left, picked=picked)
         if self.state.picked and self.state.picked.path == picked.path:  # still the same pick
             self.state = replace(self.state, picked=picked)
             self.render()
@@ -309,9 +314,22 @@ class StartScreen(QWidget):
         self.state = sm.pick(self.state, None, self.settings.check)
         self.render()
 
-    def set_mode(self, mode: str) -> None:
-        """Backups <-> Zip & Unzip (from the switch in the window header). The picked file stays."""
-        self.state = sm.set_mode(self.state, mode, self.settings.check)
+    def set_mode(self, mode: str, carry: bool = False) -> None:
+        """Backups <-> Zip & Unzip. Each mode keeps its own picked file and choices, so the header switch brings
+        back what you left there. `carry` is for the links that say so ("Switch to Backups", "Unzip it instead"):
+        the picked file moves to the other mode, and what was waiting there is replaced."""
+        here = self.state.mode
+        if mode == here:
+            return
+        if carry:
+            self._left[here] = sm.pick(self.state, None, self.settings.check)  # it moved: nothing stays behind
+            self.state = sm.set_mode(self.state, mode, self.settings.check)
+        else:
+            self._left[here] = self.state
+            back = self._left.pop(mode, None) or sm.StartState(mode=mode)
+            self.state = replace(back, key=self.state.key)  # one key for both modes
+            self.refresh_picked()  # the file may have changed or gone while you were away
+            return
         self.render()
 
     def _go(self) -> None:
