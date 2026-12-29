@@ -27,9 +27,10 @@ def _ext_label(p: sm.Picked) -> str:
 
 
 def file_row(p: sm.Picked, problem: sm.FileProblem | None, hop: bool, files: bool,
-             tags: list[Tag]) -> tuple[Row, QPushButton]:
-    """The picked file or folder: name, where it is, size, tags (or what's wrong with it). Returns the row and its
-    Change… / ← Back button (Change… opens the picker again; ← Back, for a file vinezip can't use, clears)."""
+             tags: list[Tag], note: str = "", note_tone: str | None = None) -> tuple[Row, QPushButton]:
+    """The picked file or folder: name, where it is, size, tags (or what's wrong with it), and an optional one-line
+    note under them (History's "it changed since you checked it"). Returns the row and its Change… / ← Back button
+    (Change… opens the picker again; ← Back, for a file vinezip can't use, clears)."""
     ext = {"age": "AGE", "folder": "DIR"}.get(p.kind) or FORMAT_LABELS.get(p.fmt or "") or _ext_label(p)
     row = Row(FileIcon(ext, accent=p.kind == "age"), bad=bool(problem) and not hop)
     # The name gets the whole width (a stretch beside it made long names wrap early, with room to spare).
@@ -39,12 +40,14 @@ def file_row(p: sm.Picked, problem: sm.FileProblem | None, hop: bool, files: boo
         details.append("counting files…" if p.files is None else f"{p.files:,} files")
     if p.size is not None:
         details.append(sm.fmt_bytes(p.size))
-    if not problem or hop:  # one line: where · size, then the tags (they wrap below when there's no room)
-        line = QHBoxLayout()
-        line.setSpacing(10)
-        line.addWidget(label(" · ".join(details), "Mute"), 0, Qt.AlignmentFlag.AlignVCenter)
-        line.addWidget(FlowRow(tags), 1)
-        row.meta.addLayout(line)
+    if not problem or hop:  # one line: where · size, then the tags (any of them wraps below when there's no room)
+        row.meta.addWidget(FlowRow([label(" · ".join(details), "Mute")] + tags, spacing=8))
+        if note:
+            said = label(note, "MatchNote", wrap=True)
+            if note_tone:
+                said.setProperty("tone", note_tone)
+            row.meta.addSpacing(4)
+            row.meta.addWidget(said)
     else:
         if p.kind == "unknown":
             tags_line = FlowRow([Tag("unknown type")])

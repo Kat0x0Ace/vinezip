@@ -136,6 +136,9 @@ QPushButton[kind="small"] {{ padding: 3px 10px; font-size: 12.5px; border-radius
 #Tag[tone="lock"] {{ color: {c['vine']}; border-color: {mix(c['vine'], c['surface'], 0.45)}; }}
 #Tag[tone="warn"] {{ color: {c['warn']}; border-color: {mix(c['warn'], c['surface'], 0.45)};
                      background: {mix(c['warn'], c['surface2'], 0.10)}; }}
+#Tag[tone="bad"] {{ color: {c['fail']}; border-color: {mix(c['fail'], c['surface'], 0.45)};
+                    background: {mix(c['fail'], c['surface2'], 0.10)}; }}
+#MatchNote {{ color: {c['ink']}; font-size: 13px; }}
 
 /* action cards */
 #Action {{ background: {c['surface']}; border: 2px solid {c['line']}; border-radius: 12px; text-align: left; }}

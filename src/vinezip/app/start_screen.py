@@ -13,16 +13,19 @@ from PySide6.QtCore import QFileSystemWatcher, QObject, QRunnable, Qt, QThreadPo
 from PySide6.QtWidgets import (QApplication, QFileDialog, QGridLayout, QHBoxLayout, QScrollArea, QVBoxLayout,
                                QWidget)
 
+from .. import history
+from ..decrypt import sha256_file
 from ..settings import Settings
 from ..settings import load as load_settings
 from ..settings import save as save_settings
 from . import a11y
+from . import start_match
 from . import start_model as sm
 from . import start_rows as rows
 from .hint import FingerprintHint
 from .inside_card import InsideCard
 from .start_parts import AgeNote, BackupsEmpty, FilesEmpty, SectionTitle, SmallStep, SwapLine, UnpackLink
-from .widgets import ActionCard, MoreBelow, button, clear_layout, label
+from .widgets import ActionCard, MoreBelow, Tag, button, clear_layout, label
 
 HEADLINE = {
     sm.BACKUPS: ("Check, restore or encrypt a backup.",
@@ -51,6 +54,26 @@ class _FolderScan(QRunnable):
             pass  # the size line just stays blank
 
 
+class _MatchSignals(QObject):
+    done = Signal(object, object)  # (path, size, mtime), start_match.Match | None
+
+
+class _MatchJob(QRunnable):
+    """Fingerprints a picked .age and compares it with History (a few seconds for a big backup)."""
+
+    def __init__(self, key: tuple, records: list[dict], days: int | None):
+        super().__init__()
+        self.key, self.records, self.days, self.signals = key, records, days, _MatchSignals()
+
+    def run(self) -> None:
+        path = self.key[0]
+        try:
+            found = start_match.decide(path.name, sha256_file(path), self.records, self.days)
+        except OSError:
+            found = None  # unreadable: the run itself will say so; the pill just doesn't appear
+        self.signals.done.emit(self.key, found)
+
+
 def _with_step(step: SmallStep, area: QWidget) -> QVBoxLayout:
     """A small "2 Choose a file" label sitting just above the empty screen's drop area."""
     lay = QVBoxLayout()
@@ -76,6 +99,9 @@ class StartScreen(QWidget):
         self._inside_open: dict[Path, bool] = {}  # "What's inside" opened / closed by the user, per file
         self._key_is_custom = bool(settings.key_file)  # a key you chose before is remembered in Settings
         self._scans: list[_FolderScan] = []
+        # picked .age (path, size, modified time - a re-download under the same name is asked again) -> History's say
+        self._matches: dict[tuple, start_match.Match | None] = {}
+        self._match_jobs: list[_MatchJob] = []
         # Watch the key's folder so key.txt is noticed the moment it's downloaded (or deleted), even while
         # this window is in the background. Only the folder listing is watched; the key is never opened.
         self._key_watcher = QFileSystemWatcher(self)
@@ -105,7 +131,7 @@ class StartScreen(QWidget):
         v.setSpacing(0)
         self.header = QWidget()  # the headline: only on the empty screens (a picked file is its own context)
         hv = QVBoxLayout(self.header)
-        hv.setContentsMargins(0, 0, 0, 18)
+        hv.setContentsMargins(0, 0, 0, 36)  # room between the headline and "2 Choose a file"
         hv.setSpacing(4)
         self.h1 = label("", "H1")
         hv.addWidget(self.h1)
@@ -238,9 +264,39 @@ class StartScreen(QWidget):
             self.state = replace(self.state, picked=picked)
             self.render()
 
+    def _match(self, path: Path) -> start_match.Match | None:
+        """What History says about this .age: cached, or BUSY while a background fingerprint is taken. None when
+        the log is off or empty (nothing to compare with) - then nothing is hashed at all."""
+        try:
+            st = path.stat()
+        except OSError:
+            return None
+        key = (path, st.st_size, st.st_mtime_ns)
+        if key in self._matches:
+            return self._matches[key]
+        if any(j.key == key for j in self._match_jobs):
+            return start_match.BUSY
+        days = self.settings.log_days
+        records = history.read_all() if days != 0 else []
+        if not start_match.worth_checking(records, days):
+            return None
+        job = _MatchJob(key, records, days)
+        job.signals.done.connect(self._match_done)
+        self._match_jobs.append(job)
+        QThreadPool.globalInstance().start(job)
+        return start_match.BUSY
+
+    def _match_done(self, key: tuple, found) -> None:
+        self._match_jobs = [j for j in self._match_jobs if j.key != key]
+        self._matches[key] = found
+        if self.state.picked and self.state.picked.path == key[0]:  # still the same pick
+            self.render()
+
     def refresh_picked(self) -> None:
         """After a run, look at the file again (it may now be encrypted, or deleted by clean-up)."""
         p = self.state.picked
+        if p:  # the run may have added it to History: ask again
+            self._matches = {k: v for k, v in self._matches.items() if k[0] != p.path}
         if p and p.path.exists():
             fresh = sm.inspect(p.path)
             self.state = replace(self.state, picked=replace(fresh, files=p.files, size=fresh.size or p.size))
@@ -476,7 +532,11 @@ class StartScreen(QWidget):
         hop = files and p.kind in ("age", "single")  # not an error: the big button takes it to Backups
         tags = rows.file_tags(p, files, extracting=s.action == sm.RESTORE,
                               fingerprint_off=self.settings.fingerprint_off)
-        row, back = rows.file_row(p, problem, hop, files, tags)
+        found = self._match(p.path) if p.kind == "age" and not files and not problem else None
+        if found:  # Backups: "same file you checked on 12 Dec", or that it changed / failed
+            tags.append(Tag(found.tag, found.tone))
+        row, back = rows.file_row(p, problem, hop, files, tags, note=found.note if found else "",
+                                  note_tone=found.tone if found else None)
         back.clicked.connect(self._change if files or not problem else self.clear)
         self.file_slot.addWidget(row)
         if hop:
