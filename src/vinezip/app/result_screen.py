@@ -95,6 +95,7 @@ class ResultScreen(QWidget):
     back_to_start = Signal()
     run_again = Signal()
     start_another = Signal()
+    done = Signal()  # "Done" after a pass: home (the Start screen), nothing picked
     open_history = Signal()
     open_settings = Signal()  # "Turn off in Settings" on the missing-checksum box
     verify_file = Signal(object)  # Path of an .age to open on the Start screen, ready to verify
@@ -171,6 +172,7 @@ class ResultScreen(QWidget):
             self.body.addWidget(card)
         self.steps: list[PillDot] = []
         self.offers: dict[str, CleanupOffer] = {}  # "original" / "key": each its own step
+        self._offer_titles: dict[str, str] = {}
         self.full_button = None
         if passed:
             if todo := self._todo_card(res, settings, v):
@@ -441,8 +443,15 @@ class ResultScreen(QWidget):
             self._tick(num)
         if self.cleanup_offer:
             self.offers[which] = self.cleanup_offer
+            self._offer_titles[which] = title
         if which == "key" and self.full_button and which in self.offers:  # no key, no full check
             self.offers[which].settled.connect(lambda: self.full_button.setEnabled(res.key.exists()))
+
+    def open_steps(self) -> list[str]:
+        """Steps still waiting for a decision (delete or keep): what the Start screen's bar reminds you of.
+        A key that Settings say is never deleted unless you pick it isn't one: left alone, it's simply kept."""
+        return [self._offer_titles[which] for which, offer in self.offers.items()
+                if offer.ask_keep and not _only_opt_in(offer.items) and not offer.is_settled()]
 
     def _step(self, cv: QVBoxLayout, title: str) -> tuple[PillDot, QVBoxLayout]:
         row = QFrame()
@@ -582,10 +591,13 @@ class ResultScreen(QWidget):
                 again = button("Try again" if v.kind == rv.FAIL_KIND else "Run again", "primary")
                 again.clicked.connect(self.run_again)
                 self.foot.addWidget(again)
-        else:  # quiet: leaving isn't the main thing to do after a pass
+        else:  # after a pass: the same job again, or Done (home) - a result is never a dead end
             another = button(ANOTHER.get(self._action, "Check another backup"))
             another.clicked.connect(self.start_another)
             self.foot.addWidget(another)
+            self.done_button = button("Done", "primary")
+            self.done_button.clicked.connect(self.done)
+            self.foot.addWidget(self.done_button)
 
     def _remember_safety(self, opened: bool) -> None:
         if self.safety_card and not self.safety_card.rep.flags:  # a clean result opens the way it was left

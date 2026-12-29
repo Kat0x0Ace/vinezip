@@ -666,6 +666,29 @@ class MoreBelow(QPushButton):
         p.end()
 
 
+class HomeLink(QWidget):
+    """The logo and wordmark as one "home" link: a click goes to the Start screen. Not a Tab stop - the first Tab
+    still lands on the mode switch, and the keyboard reaches Start through the switch and Back."""
+
+    clicked = Signal()
+
+    def __init__(self):
+        super().__init__()
+        self.setObjectName("Home")
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.setAccessibleName("vinezip: back to the Start screen")
+        self.setToolTip("Home")
+        self.row = QHBoxLayout(self)
+        self.row.setContentsMargins(6, 2, 10, 2)
+        self.row.setSpacing(10)
+
+    def mouseReleaseEvent(self, e) -> None:
+        if e.button() == Qt.MouseButton.LeftButton and self.rect().contains(e.position().toPoint()):
+            self.clicked.emit()
+
+
 class BackLink(QPushButton):
     """"Back" with a drawn left arrow, same weight as the step-pill arrow (a typed ← came out thin and small)."""
 

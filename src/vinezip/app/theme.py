@@ -88,6 +88,16 @@ QScrollBar::add-line, QScrollBar::sub-line {{ height: 0; }}
 #Mono {{ font-family: "{MONO}"; font-size: 12.5px; color: {c['mute']}; }}
 #Offline {{ color: {c['mute']}; font-size: 13px; }}
 #Version {{ color: {c['mute']}; font-size: 12px; background: transparent; }}
+#Home {{ background: transparent; border-radius: 10px; }}
+#Home:hover {{ background: {tint('vine', 0.10)}; }}
+#ResultBar {{ border: 1px solid {mix(c['pass_'], c['surface'], 0.45)}; border-radius: 10px;
+              background: {mix(c['pass_'], c['surface'], 0.07)}; }}
+#ResultBar[tone="bad"] {{ border-color: {mix(c['fail'], c['surface'], 0.55)};
+                          background: {mix(c['fail'], c['surface'], 0.10)}; }}
+#ResultBar QLabel {{ background: transparent; }}
+#ResultBarMark {{ color: {c['pass_']}; font-weight: 800; }}
+#ResultBarMark[tone="bad"] {{ color: {c['fail']}; }}
+#ResultBarLeft {{ color: {c['warn']}; font-weight: 600; }}
 #Sep {{ background: {c['line']}; max-height: 1px; min-height: 1px; }}
 
 /* tabs */

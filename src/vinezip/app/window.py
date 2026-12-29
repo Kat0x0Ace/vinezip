@@ -19,6 +19,8 @@ from . import theme as th
 from .history_model import visible as hm_visible
 from .history_screen import HistoryScreen
 from .logo import LogoColors, VineLogo, app_icon
+from . import result_model as rv
+from .result_bar import ResultBar
 from .result_screen import ResultScreen
 from .run_screen import RunScreen
 from .runner import RunThread
@@ -27,7 +29,7 @@ from . import start_model as sm
 from .start_parts import SmallStep
 from .start_screen import StartScreen
 from .welcome_screen import BACKUP_JOBS, WelcomeScreen, mode_for_drop
-from .widgets import Backdrop, BackLink, CountTab, Segmented, clock_icon, gear_icon, label, set_prop
+from .widgets import Backdrop, BackLink, CountTab, HomeLink, Segmented, clock_icon, gear_icon, label, set_prop
 
 MODES = [(sm.BACKUPS, "Backups"), (sm.FILES, "Zip & Unzip")]
 MODE_SUBTITLES = {sm.BACKUPS: "encrypted .age · needs your key", sm.FILES: "everyday zips · no key"}
@@ -57,11 +59,16 @@ class MainWindow(QMainWindow):
 
         brand = QHBoxLayout()
         brand.setSpacing(10)
+        self.home = HomeLink()  # the logo and the name: "home" from any screen
+        self.home.clicked.connect(self._go_home)
         self.brand_logo = VineLogo(44, LogoColors.for_theme(th.current()))
-        brand.addWidget(self.brand_logo)
+        self.home.row.addWidget(self.brand_logo)
         self.wordmark = label("", "Wordmark")
         self.wordmark.setTextFormat(Qt.TextFormat.RichText)
-        brand.addWidget(self.wordmark)
+        self.home.row.addWidget(self.wordmark)
+        for w in (self.brand_logo, self.wordmark):
+            w.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)  # the click belongs to the link
+        brand.addWidget(self.home)
         brand.addStretch(1)
         outer.addLayout(brand)
 
@@ -83,7 +90,7 @@ class MainWindow(QMainWindow):
         th_row.setContentsMargins(0, 0, 0, 0)
         th_row.setSpacing(4)
         self.mode_switch = Segmented(MODES, settings.opening_mode, "Mode", MODE_SUBTITLES)
-        self.mode_switch.changed.connect(lambda mode: self.set_mode(mode, back_to_result=True))
+        self.mode_switch.changed.connect(self._mode_clicked)
         th_row.addWidget(self.mode_switch, 0, Qt.AlignmentFlag.AlignVCenter)
         self.back_button = BackLink()
         self.back_button.clicked.connect(self._go_back)
@@ -108,6 +115,11 @@ class MainWindow(QMainWindow):
         top.addWidget(self.mode_step)
         top.addWidget(tabs)
         cv.addLayout(top)
+        self.result_bar = ResultBar()  # on the Start screens while the last result is still there to go back to
+        self.result_bar.back.connect(self._back_to_result)
+        self.result_bar.dismissed.connect(self._forget_result)
+        self.result_bar.hide()
+        cv.addWidget(self.result_bar)
 
         self.stack = QStackedWidget()
         self.stack.setObjectName("ScreenHost")
@@ -123,7 +135,10 @@ class MainWindow(QMainWindow):
         self.start.open_settings.connect(lambda: self.show_tab("settings"))
         self._before_settings = "start"
         self._page_from = "start"  # where History's Back returns to: "start", or "result" when opened from one
-        self._result_mode: str | None = None  # the mode the result on screen belongs to, until something new starts
+        # The mode the last result belongs to, while that result can still be shown again ("Back to the result" on
+        # the bar and on History / Settings). None once it's let go: Done with nothing left to decide, the bar's x,
+        # or a new job.
+        self._result_mode: str | None = None
         self.screens = {"start": self.start, "history": self.history_screen, "settings": self.settings_screen}
         for key, w in self.screens.items():
             self.stack.addWidget(w)
@@ -141,7 +156,8 @@ class MainWindow(QMainWindow):
         self.result_screen.run_again.connect(lambda: self._start_requested(self._last_state))
         self.result_screen.full_check.connect(  # after a Quick check: same file and key, the full Check
             lambda: self._start_requested(sm.replace(self._last_state, quick=False)))
-        self.result_screen.start_another.connect(self._start_another)
+        self.result_screen.start_another.connect(self._done)  # "Check another backup": the same clean screen
+        self.result_screen.done.connect(self._done)
         self.result_screen.choose_key.connect(self._choose_different_key)
         self.result_screen.change_backup.connect(self._change_backup)
         self.result_screen.open_history.connect(lambda: self.show_tab("history"))
@@ -152,6 +168,7 @@ class MainWindow(QMainWindow):
         self._close_when_done = False
         cv.addWidget(self.stack, 1)
         self.stack.currentChanged.connect(self._mode_step_shown)
+        self.stack.currentChanged.connect(self._result_bar_shown)
         self.start.empty_changed.connect(self._mode_step_shown)
         self._mode_step_shown()  # Start was already current and drawn before these were connected
         self.show_tab("start")
@@ -210,16 +227,20 @@ class MainWindow(QMainWindow):
         self.set_mode(mode_for_drop(path))
         self.start.pick_path(path)
 
-    def set_mode(self, mode: str, back_to_result: bool = False) -> None:
-        """The Backups | Zip & Unzip switch (or "Switch to Backups" on the Start screen). Remembered for next time.
-        `back_to_result` (the switch itself): switching back to the mode of the last result shows that result
-        again, until something new is started."""
+    def _mode_clicked(self, mode: str) -> None:
+        """The header switch. From a result it opens a clean Start screen in that mode: the finished file doesn't
+        come along, and the result stays one click away on the bar."""
+        if self.stack.currentWidget() is self.result_screen:
+            self._leave_result()
+        self.set_mode(mode)
+
+    def set_mode(self, mode: str) -> None:
+        """Backups | Zip & Unzip (the switch, or "Switch to Backups" on the Start screen). Remembered for next
+        time."""
         self._leave_welcome()
         self.mode_switch.buttons[mode].setChecked(True)
         self.start.set_mode(mode)
-        if back_to_result and mode == self._result_mode:
-            self.show_tab("result")
-        elif self.stack.currentWidget() is not self.start:
+        if self.stack.currentWidget() is not self.start:
             self.show_tab("start")
         if self.settings.last_mode != mode:
             self.settings.last_mode = mode
@@ -233,7 +254,7 @@ class MainWindow(QMainWindow):
     def open_path(self, path: Path) -> None:
         """Opened from Explorer's right-click menu: Zip & Unzip with that folder or archive picked. Nothing runs
         until the user presses the button."""
-        self._result_mode = None  # something new
+        self._forget_result()  # something new
         self.set_mode("files")
         self.start.pick_path(path)
 
@@ -289,7 +310,7 @@ class MainWindow(QMainWindow):
             return
         self.settings = load_settings()  # pick up changes made from the command line meanwhile
         self._last_state = state
-        self._result_mode = None  # a new run: the old result is gone
+        self._forget_result()  # a new run: the old result is gone
         self.thread = t = RunThread(state, self, fingerprint_off=self.settings.fingerprint_off)
         t.step.connect(self.run_screen.on_step)
         t.files.connect(self.run_screen.on_files)
@@ -336,14 +357,53 @@ class MainWindow(QMainWindow):
         self._refresh_history_count()
 
     def _back_to_start(self) -> None:
-        self._result_mode = None  # you left the result
+        self._forget_result()  # you left the result
         self.start.refresh_picked()  # keeps the file loaded, so a different action can be tried
         self.show_tab("start")
 
-    def _start_another(self) -> None:
-        self._result_mode = None
+    # ----- leaving a result: never a dead end, nothing lost -----
+
+    def _leave_result(self, done: bool = False) -> None:
+        """Away from the result to a clean Start screen. The result stays reachable (the bar) - except after Done
+        with nothing left to decide, which means "finished"."""
+        if done and not self.result_screen.open_steps():
+            self._forget_result()
         self.start.clear()
+
+    def _done(self) -> None:
+        self._leave_result(done=True)
         self.show_tab("start")
+
+    def _go_home(self) -> None:
+        """The logo: the Start screen. Nothing happens during a run or on the first-run screen."""
+        here = self.stack.currentWidget()
+        if self.running or here in (self.run_screen, self.welcome):
+            return
+        if here is self.result_screen:
+            self._leave_result()
+        self.show_tab("start")
+
+    def _back_to_result(self) -> None:
+        mode = self._result_mode
+        if mode is None:
+            return
+        self.mode_switch.buttons[mode].setChecked(True)
+        self.start.set_mode(mode)
+        self.show_tab("result")
+
+    def _forget_result(self) -> None:
+        self._result_mode = None
+        self._result_bar_shown()
+
+    def _result_bar_shown(self, *_args) -> None:
+        """The bar: only on the Start screens, while there's a result to go back to."""
+        v = self.result_screen.view
+        shown = self.stack.currentWidget() is self.start and self._result_mode is not None and v is not None
+        if shown:
+            picked = self._last_state.picked if self._last_state else None
+            self.result_bar.show_for(v.kind in (rv.PASS_KIND, rv.WARN_KIND), picked.name if picked else "", v.word,
+                                     self.result_screen.open_steps())
+        self.result_bar.setVisible(shown)
 
     def _choose_different_key(self) -> None:
         """The key couldn't unlock the backup: pick another key, then the same run again with it."""
@@ -360,7 +420,7 @@ class MainWindow(QMainWindow):
     def _verify_file(self, path) -> None:
         """Open an .age on the Start screen, ready to verify ('Check it now' in History, 'Check the .age' on a
         result)."""
-        self._result_mode = None
+        self._forget_result()
         self.set_mode(sm.BACKUPS)
         self.start.pick_path(path)
         self.start.choose("verify", quick=False)

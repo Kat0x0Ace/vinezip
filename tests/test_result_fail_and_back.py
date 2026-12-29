@@ -196,21 +196,107 @@ class InTheApp(AgeTestCase, unittest.TestCase):
         self.win.back_button.click()
         self.assertIs(self.win.stack.currentWidget(), rs)
 
-    def test_switching_modes_keeps_the_result_until_something_new(self):
+    # ----- leaving a result: no dead end, nothing lost -----
+
+    def passed(self, offer_key=False):
+        if offer_key:  # "I keep another copy": the key step then waits for Delete or Keep
+            st = settings.load()
+            settings.set_value(st, "delete_key", "offer")
+            settings.save(st)
+        plain = make_zip(self.root / "b.zip", ENTRIES)
+        age = self.age_encrypt(plain)
+        plain.unlink()  # only the .age is left: no "delete the unencrypted zip?" step
+        return self.check(age, self.key)
+
+    def bar_shown(self):
+        return self.win.result_bar.isVisibleTo(self.win)
+
+    def test_the_mode_switch_opens_a_clean_screen_and_the_bar_leads_back(self):
         from vinezip.app import start_model as sm
-        rs = self.check(self.age_encrypt(make_zip(self.root / "b.zip", ENTRIES)), self.key)
+        rs = self.passed()
+        self.assertFalse(self.bar_shown())  # not on the result itself
         self.win.mode_switch.buttons[sm.FILES].click()
         self.assertIs(self.win.stack.currentWidget(), self.win.start)
+        self.assertIsNone(self.win.start.state.picked)  # the finished backup didn't come along
+        self.assertTrue(self.bar_shown())
+        self.assertIn("b.zip.age", self.win.result_bar.text.toolTip())
+        self.assertTrue(self.win.result_bar.left.isHidden())  # nothing waiting for a decision
         self.win.mode_switch.buttons[sm.BACKUPS].click()
-        self.assertIs(self.win.stack.currentWidget(), rs)  # still there
-        self.win._back_to_start()
+        self.assertIs(self.win.stack.currentWidget(), self.win.start)  # a clean Backups screen, not the old result
+        self.assertTrue(self.bar_shown())
+        self.win.result_bar.back_button.click()
+        self.assertIs(self.win.stack.currentWidget(), rs)
+        self.assertTrue(self.win.mode_switch.buttons[sm.BACKUPS].isChecked())
+        self.assertFalse(self.bar_shown())
+
+    def test_done_with_nothing_left_lets_the_result_go(self):
+        rs = self.passed()
+        self.assertEqual(rs.open_steps(), [])
+        rs.done_button.click()
+        self.assertIs(self.win.stack.currentWidget(), self.win.start)
+        self.assertIsNone(self.win.start.state.picked)
+        self.assertFalse(self.bar_shown())
         self.win.show_tab("history")
-        self.assertEqual(self.win.back_button.text(), "Back")  # left the result: it's gone
-        self.win.back_button.click()
-        self.assertIs(self.win.stack.currentWidget(), self.win.start)
+        self.assertEqual(self.win.back_button.text(), "Back")
+
+    def test_done_with_the_key_undecided_keeps_a_reminder(self):
+        rs = self.passed(offer_key=True)
+        self.assertEqual(rs.open_steps(), ["Tidy up the key"])
+        rs.done_button.click()
+        self.assertTrue(self.bar_shown())
+        self.assertEqual(self.win.result_bar.left.text(), "1 step left: tidy up the key")
+        self.win.result_bar.back_button.click()
+        self.assertIs(self.win.stack.currentWidget(), rs)
+        rs.offers["key"].keep(rs.offers["key"].pending())
+        self.assertEqual(rs.open_steps(), [])
+        rs.done_button.click()
+        self.assertFalse(self.bar_shown())
+        self.assertTrue(self.key.exists())  # kept, as chosen
+
+    def test_dismissing_the_bar_or_a_new_job_lets_the_result_go(self):
+        from vinezip.app import start_model as sm
+        self.passed()
         self.win.mode_switch.buttons[sm.FILES].click()
+        self.win.result_bar.close_button.click()
+        self.assertFalse(self.bar_shown())
         self.win.mode_switch.buttons[sm.BACKUPS].click()
+        self.assertFalse(self.bar_shown())
+        self.passed()  # a new job...
+        self.win.mode_switch.buttons[sm.FILES].click()
+        self.assertTrue(self.bar_shown())
+        zipped = make_zip(self.root / "photos.zip", ENTRIES)
+        self.win.open_path(zipped)  # ...and another new one, from the right-click menu
+        self.assertFalse(self.bar_shown())
+
+    def test_the_logo_goes_home_and_keeps_a_picked_file(self):
+        rs = self.passed()
+        self.win.home.clicked.emit()
         self.assertIs(self.win.stack.currentWidget(), self.win.start)
+        self.assertTrue(self.bar_shown())
+        age = self.age_encrypt(make_zip(self.root / "c.zip", ENTRIES))
+        self.win.start.pick_path(age)
+        self.win.show_tab("history")
+        self.win.home.clicked.emit()
+        self.assertIs(self.win.stack.currentWidget(), self.win.start)
+        self.assertEqual(self.win.start.state.picked.path, age)  # home never throws away what you picked
+        self.assertIsNotNone(rs)
+
+    def test_a_failed_result_left_by_the_switch_is_still_reachable(self):
+        from vinezip.app import start_model as sm
+        rs, _age = self.wrong_key_result()
+        self.assertFalse(hasattr(rs, "done_button") and rs.done_button.isVisibleTo(rs))  # no Done on a failure
+        self.win.mode_switch.buttons[sm.FILES].click()
+        self.assertTrue(self.bar_shown())
+        self.assertEqual(self.win.result_bar.property("tone"), "bad")
+        self.win.result_bar.back_button.click()
+        self.assertIs(self.win.stack.currentWidget(), rs)
+
+    def test_back_to_start_from_a_failure_lets_it_go(self):
+        self.wrong_key_result()
+        self.win._back_to_start()
+        self.assertFalse(self.bar_shown())
+        self.win.show_tab("history")
+        self.assertEqual(self.win.back_button.text(), "Back")
 
 
 if __name__ == "__main__":
