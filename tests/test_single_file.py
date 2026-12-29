@@ -77,10 +77,11 @@ class SingleFileBackups(AgeTestCase, unittest.TestCase):
         self.assert_no_plaintext_left()
 
     def test_restore_writes_the_file_byte_for_byte(self):
-        age = self.encrypted("db-dump.sql.gz", gzip.compress(DUMP))
+        gz = gzip.compress(DUMP)  # once: gzip stamps the time, so a second call a second later differs
+        age = self.encrypted("db-dump.sql.gz", gz)
         res = api.extract(age, self.root / "restored", self.key, fingerprint_off=True)
         self.assertEqual(res.verdict, "PASS", report.render(res.outcome))
-        self.assertEqual((self.root / "restored" / "db-dump.sql.gz").read_bytes(), gzip.compress(DUMP))
+        self.assertEqual((self.root / "restored" / "db-dump.sql.gz").read_bytes(), gz)
         self.assertEqual(sorted(p.name for p in (self.root / "restored").iterdir()), ["db-dump.sql.gz"])
         self.assertIn("Your file is restored and checked", report.render(res.outcome))
         self.assert_no_plaintext_left()
