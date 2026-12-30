@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from ..peek import Peek
+from ..peek import Peek, visible
 from .start_model import fmt_bytes
 
 MAX_FINDINGS = 5  # more than this and the rest are summed up in one line
@@ -32,7 +32,10 @@ def describe(p: Peek) -> Inside:
     found += [(name, "would be written outside the folder - vinezip blocks it, so the unzip will fail")
               for name in p.escapes]
     found += [(name, "a link - vinezip never creates links, so it's left out") for name in p.links]
-    found += [(r.name, r.why[0].upper() + r.why[1:] + ". Only open it if you expected it.") for r in p.risky]
+    found += [(visible(r.name), r.why[0].upper() + r.why[1:] + ". Only open "
+               f"{'it' if r.count == 1 else 'them'} if you expected {'it' if r.count == 1 else 'them'}.")
+              for r in p.risky]
+    can_run = sum(r.count for r in p.risky if r.runs)
 
     size = f"{fmt_bytes(p.packed)} packed → {fmt_bytes(p.unpacked)} unpacked"
     checks = [
@@ -40,8 +43,8 @@ def describe(p: Peek) -> Inside:
         else ("warn", f"{_n(len(p.escapes), 'path')} would land outside the folder"),
         ("ok", "No links or device files") if not p.links else ("warn", f"{_n(len(p.links), 'link')}, left out"),
         ("ok", f"Size is normal · {size}") if not p.bomb else ("warn", f"Size isn't normal · {size}"),
-        ("ok", "No programs, scripts or shortcuts by name") if not p.risky
-        else ("warn", f"{_n(len(p.risky), 'file')} that can run code"),
+        ("ok", "No programs, scripts or shortcuts by name") if not can_run
+        else ("warn", f"{_n(can_run, 'file')} that can run code"),
     ]
     counts = f"{_n(p.files, 'file')} · {fmt_bytes(p.unpacked)}"
     if found:

@@ -22,6 +22,13 @@ class RiskByName(unittest.TestCase):
         self.assertIn("shortcut", pk.risk_of("photo.lnk"))
         self.assertIn("macros", pk.risk_of("budget.xlsm"))
 
+    def test_disk_images_installers_add_ins_and_libraries(self):
+        for name, word in (("a.iso", "disk image"), ("a.vhdx", "disk image"), ("a.msix", "program"),
+                           ("a.xll", "program"), ("a.chm", "script"), ("a.py", "script"), ("a.xlsb", "macros"),
+                           ("a.library-ms", "shortcut"), ("a.dll", "program library"), ("libz.so.1", "program library")):
+            self.assertIn(word, pk.risk_of(name) or "", name)
+        self.assertEqual(pk.risk_of("scan.pdf.iso"), "a disk image with a fake .pdf in its name")
+
     def test_fake_document_names(self):
         self.assertEqual(pk.risk_of("invoice.pdf.exe"), "a program with a fake .pdf in its name")
         self.assertEqual(pk.risk_of("IMG_1.jpg  .scr"), "a program with a fake .jpg in its name")
@@ -51,6 +58,16 @@ class PeekArchive(AgeTestCase, unittest.TestCase):
                          [("docs/invoice.pdf.exe", "a program with a fake .pdf in its name"),
                           ("Tool.app", "a Mac program - it runs when opened")])
         self.assertEqual(p.findings, 3)
+
+    def test_ordinary_code_files_are_one_finding_and_a_reversed_name_is_one(self):
+        p = pk.peek(make_zip(self.root / "app.zip", [("app/a.dll", b"x"), ("app/b.dll", b"x"), ("app/one.py", b"x"),
+                                                     ("app/photo\u202eexe.jpg", b"x")]))
+        self.assertEqual([(r.name, r.count, r.runs) for r in p.risky],
+                         [("app/photo\u202eexe.jpg", 1, False), ("2 program libraries", 2, True), ("app/one.py", 1, True)])
+        from vinezip.app.inside_model import describe
+        d = describe(p)
+        self.assertIn("app/photo[U+202E]exe.jpg", [name for name, _ in d.findings])
+        self.assertIn(("warn", "3 files that can run code"), d.checks)
 
     def test_zip_bomb_pattern_from_declared_sizes(self):
         src = self.root / "bomb.zip"

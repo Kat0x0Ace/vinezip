@@ -15,6 +15,7 @@ from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QMessageBox, QVBoxLayout, QWidget
 
 from .. import safety as sf
+from ..peek import visible
 from .widgets import Disclosure, button, clear_layout, label
 
 MARKS = {sf.OK: ("✓", None), sf.WARN: ("!", "warn"), sf.NA: ("–", "quiet"), sf.THREAT: ("✕", "bad"),
@@ -50,8 +51,8 @@ def summary(rep: sf.SafetyReport) -> str:
     if rep.only_notices:
         n = len(rep.flags)
         return f"Safety check · {n} {'notice' if n == 1 else 'notices'}"
-    n = len(rep.flags)
-    return f"Safety check · {n} {'file needs' if n == 1 else 'files need'} a look"
+    n = rep.count
+    return f"Safety check · {n:,} {'file needs' if n == 1 else 'files need'} a look"
 
 
 class SafetyCard(QFrame):
@@ -108,7 +109,7 @@ class SafetyCard(QFrame):
 
     def _ask_delete(self) -> None:
         targets = sf.deletable(self.rep)
-        names = "\n".join(f"  {f.path}" for f in targets[:12]) + (f"\n  …and {len(targets) - 12} more"
+        names = "\n".join(f"  {visible(f.path)}" for f in targets[:12]) + (f"\n  …and {len(targets) - 12} more"
                                                                    if len(targets) > 12 else "")
         answer = QMessageBox.question(self, "Delete the flagged files?",
                                       f"These will be deleted from the unzipped folder:\n\n{names}\n\n"

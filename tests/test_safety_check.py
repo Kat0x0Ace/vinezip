@@ -17,11 +17,11 @@ from vinezip.extract import os_path, os_problem
 HAVE_QT = importlib.util.find_spec("PySide6") is not None
 
 
-def pe_header() -> bytes:
-    h = bytearray(256)
+def pe_header(at: int = 128) -> bytes:
+    h = bytearray(at + 128)
     h[:2] = b"MZ"
-    h[0x3C:0x40] = (128).to_bytes(4, "little")
-    h[128:132] = b"PE\0\0"
+    h[0x3C:0x40] = at.to_bytes(4, "little")
+    h[at:at + 4] = b"PE\0\0"
     return bytes(h)
 
 
@@ -105,6 +105,71 @@ class SafetyAfterUnzip(AgeTestCase, unittest.TestCase):
         self.assertIn("SAFETY CHECK - 3 files need a look", text)
         self.assertIn("can't prove a file is harmless", text)
         text.encode("cp1252")  # a Windows console prints the report: no characters it can't show
+
+    def flags(self, entries, name="odd") -> list:
+        with mock.patch("vinezip.virus_scan.scan", return_value=virus_scan.ScanResult(virus_scan.CLEAN)):
+            res = self.unzip(entries, name)
+        self.assertEqual(res.verdict, "PASS WITH WARNINGS" if res.outcome.safety.flags else "PASS")
+        self.safety, self.text = res.outcome.safety, report.render(res.outcome)
+        self.text.encode("cp1252")
+        return res.outcome.safety.flags
+
+    def line(self, words: str) -> sf.Line:
+        return next(ln for ln in self.safety.lines if words in ln.text)
+
+    def test_a_program_is_found_whatever_its_file_is_called(self):
+        flags = {f.path: f for f in self.flags([("data.dat", pe_header()), ("readme", pe_header()),
+                                                ("late.jpg", pe_header(at=9000)), ("clip.webm", pe_header()),
+                                                ("inner.zip", pe_header()), ("ok.dat", b"MZ just data" * 20)])}
+        self.assertEqual(flags["data.dat"].title, "data.dat is a Windows program, though its name doesn't say so")
+        self.assertEqual(flags["readme"].level, sf.LOOK)
+        for name, kind in (("late.jpg", "a picture"), ("clip.webm", "a video or sound file"),
+                           ("inner.zip", "an archive")):
+            self.assertEqual(flags[name].title, f"{name} is not {kind} - it's a Windows program")
+            self.assertEqual(flags[name].level, sf.BAD)
+        self.assertNotIn("ok.dat", flags)
+        self.assertEqual(self.line("found").text, "2 programs, scripts or shortcuts found")
+
+    def test_a_name_that_reverses_itself_is_flagged_and_shown_written_out(self):
+        flags = self.flags([("photo\u202egpj.exe", b"x"), ("photo\u202eexe.jpg", jpeg())])
+        self.assertEqual(len(flags), 2)
+        for f in flags:
+            self.assertIn("photo[U+202E]", f.title)
+            self.assertIn("\u202e", f.path)  # the real name, so Delete finds it
+        self.assertNotIn("\u202e", self.text)
+        self.assertEqual([why for _, why in sf.delete_flagged(self.safety, sf.deletable(self.safety))], [None, None])
+
+    def test_an_archive_inside_is_said_to_be_unchecked(self):
+        flags = self.flags([("inner.zip", b"PK\3\4"), ("ok.txt", b"hi")])
+        self.assertEqual([(f.title, f.level) for f in flags],
+                         [("inner.zip is another archive - its contents weren't checked", sf.NOTICE)])
+        self.assertIn("1 file to know about", self.safety.headline())
+        flags = self.flags([("a.zip", b"PK\3\4"), ("b.rar", b"Rar!")], "two")
+        self.assertEqual(flags[0].title, "2 archives inside this one - their contents weren't checked")
+        self.assertNotIn("vinezip", flags[0].detail)  # it can't open a .rar
+        self.assertEqual(sf.deletable(self.safety), [])
+
+    def test_ordinary_code_files_are_one_line_and_never_offered_for_deletion(self):
+        entries = [(f"app/lib{i}.dll", pe_header()) for i in range(30)] + [("app/a.py", b"1"), ("app/b.py", b"2"),
+                                                                          ("app/app.exe", pe_header())]
+        flags = self.flags(entries)
+        self.assertEqual(sorted(f.title for f in flags), ["2 Python scripts", "30 program libraries",
+                                                          "app.exe is a program - it runs when opened"])
+        self.assertEqual([f.path for f in sf.deletable(self.safety)], ["app.exe"])
+        self.assertEqual(self.safety.headline(), "33 files need a look before you open anything")
+        self.assertEqual(self.line("found").text, "33 programs, scripts or shortcuts found")
+
+    def test_java_classes_and_the_insides_of_a_mac_program_are_not_flagged(self):
+        java, mac = b"\xca\xfe\xba\xbe\0\0\0\x41" + b"\0" * 60, b"\xcf\xfa\xed\xfe" + b"\0" * 60
+        self.assertEqual(sf.program_in(java), "a Java program")
+        self.assertEqual(sf.program_in(b"\xca\xfe\xba\xbe\0\0\0\2" + b"\0" * 60), "a Mac program")
+        flags = self.flags([("x/Main.class", java), ("x/Tool.app/Contents/MacOS/tool", mac)])
+        self.assertEqual([f.title for f in flags], ["Tool.app is a Mac program"])
+
+    def test_a_file_that_cannot_be_read_is_not_passed_over_in_silence(self):
+        with mock.patch("vinezip.safety.program_file", side_effect=PermissionError):
+            flags = self.flags([("a.txt", b"hi"), ("b.jpg", jpeg())])
+        self.assertEqual(flags[0].title, "2 files couldn't be read, so they weren't checked")
 
     def test_a_clean_archive_passes_with_every_check_listed(self):
         res = self.unzip(CLEAN, "trip")

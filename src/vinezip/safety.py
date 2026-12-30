@@ -1,7 +1,9 @@
 """The Safety check after unzipping an unencrypted archive: looks at the files that were written.
 
 - names: programs, scripts, shortcuts, macro documents, fake double extensions (peek.risk_of)
-- contents: a "picture" or "document" whose first bytes are a program (IMG_0412.jpg that is really an .exe)
+  and names with a hidden character that reverses how they're shown
+- contents: every file whose first bytes are a program but whose name doesn't say so (IMG_0412.jpg, data.dat)
+- archives inside the archive aren't opened (that would invite zip bombs), so the report says they weren't checked
 - pictures: data stuck after a .jpg / .png ends (the picture shows normally; something else could pull it out)
 - the "downloaded from the internet" mark is passed on to every file, so Windows / macOS still warn (mark.py)
 - Windows Defender scans the folder, report only (virus_scan.py); what it finds is a THREAT, not a warning
@@ -20,7 +22,7 @@ import sys
 from . import mark, virus_scan
 from .extract import os_path
 from .names import NamePlan
-from .peek import risk_of
+from .peek import group_of, name_trick, risk_of, visible
 from .progress import VIRUS, Progress
 
 HEAD_BYTES = 4096            # enough to find a Windows program's "PE" signature
@@ -30,10 +32,14 @@ MIN_EXTRA = 64               # a few bytes of padding after a picture is common 
 PICTURE = {"jpg", "jpeg", "png", "gif", "bmp", "webp", "heic", "tif", "tiff"}
 DOCUMENT = {"pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "rtf", "odt", "ods"}
 TEXT = {"txt", "csv", "md", "log"}
-MEDIA = {"mp3", "mp4", "mov", "avi", "wav", "m4a", "mkv"}
+MEDIA = {"mp3", "mp4", "mov", "avi", "wav", "m4a", "mkv", "webm", "flac", "ogg"}
+ARCHIVE = {"zip", "7z", "rar", "tar", "tgz", "txz", "tbz2", "tbz", "gz", "xz", "bz2", "cab"}
+CAN_UNZIP = ARCHIVE - {"7z", "rar", "cab"}  # what vinezip itself can open
 WORDS = [(PICTURE, "picture", "Pictures"), (DOCUMENT, "document", "Documents"), (TEXT, "text file", "Text files"),
-         (MEDIA, "video or sound file", "Videos and sound files")]
+         (MEDIA, "video or sound file", "Videos and sound files"),
+         (ARCHIVE, "archive", "Archives")]
 
+PICTURE_TAIL = "of extra data after the picture ends"
 OK, WARN, NA = "ok", "warn", "na"
 THREAT, BAD, LOOK, NOTICE = "threat", "bad", "look", "notice"
 # flag levels: known malware (Defender) / don't open / open only if expected / just so you know
@@ -42,10 +48,11 @@ NO_SCAN = {"darwin": "macOS doesn't offer one to other apps. Gatekeeper still ch
 
 @dataclass(frozen=True)
 class Flag:
-    path: str    # inside the unzipped folder, with "/"
+    path: str    # inside the unzipped folder, with "/" ("" when it's about several files)
     title: str
     detail: str
     level: str
+    count: int = 1  # how many files it's about
 
 
 @dataclass(frozen=True)
@@ -67,19 +74,26 @@ class SafetyReport:
         return sum(1 for f in self.flags if f.level == THREAT)
 
     @property
+    def count(self) -> int:
+        """How many files the flags are about."""
+        return sum(f.count for f in self.flags)
+
+    @property
     def only_notices(self) -> bool:
         return bool(self.flags) and all(f.level == NOTICE for f in self.flags)
 
     def headline(self) -> str:
         """One line for the verdict: what needs a look, or "" when nothing does."""
-        n = len(self.flags)
+        n = self.count
         if not n:
             return ""
         if self.threats:
             return "Windows Defender found malware in this archive"
+        if self.only_notices and not all(f.title.endswith(PICTURE_TAIL) for f in self.flags):
+            return f"{n:,} {'file' if n == 1 else 'files'} to know about before you open anything"
         if self.only_notices:
             return f"{n} {'picture has' if n == 1 else 'pictures have'} hidden data attached"
-        return f"{n} {'file needs' if n == 1 else 'files need'} a look before you open anything"
+        return f"{n:,} {'file needs' if n == 1 else 'files need'} a look before you open anything"
 
 
 def human_size(n: int) -> str:
@@ -102,9 +116,24 @@ def program_in(head: bytes) -> str | None:
             return "a Windows program"
     if head[:4] == b"\x7fELF":
         return "a Linux program"
-    if head[:4] in (b"\xfe\xed\xfa\xce", b"\xfe\xed\xfa\xcf", b"\xce\xfa\xed\xfe", b"\xcf\xfa\xed\xfe",
-                    b"\xca\xfe\xba\xbe"):
+    if head[:4] in (b"\xfe\xed\xfa\xce", b"\xfe\xed\xfa\xcf", b"\xce\xfa\xed\xfe", b"\xcf\xfa\xed\xfe"):
         return "a Mac program"
+    if head[:4] == b"\xca\xfe\xba\xbe" and len(head) >= 8:  # shared by Mac programs and Java's .class files:
+        return "a Mac program" if int.from_bytes(head[4:8], "big") < 45 else "a Java program"  # Java starts at 45
+    return None
+
+
+def program_file(path: str) -> str | None:
+    """program_in for a file on disk. A Windows program says where its signature is, and that can be anywhere in
+    the file (Windows still runs it), so it's looked up there when it isn't in the first bytes."""
+    with open(path, "rb") as f:
+        head = f.read(HEAD_BYTES)
+        if kind := program_in(head):
+            return kind
+        if head[:2] == b"MZ" and len(head) >= 64:
+            f.seek(int.from_bytes(head[0x3C:0x40], "little"))
+            if f.read(4) == b"PE\0\0":
+                return "a Windows program"
     return None
 
 
@@ -189,6 +218,12 @@ def _n(count: int, one: str, many: str) -> str:
     return f"{count:,} {one if count == 1 else many}"
 
 
+def _some(flags: list[Flag]) -> str:
+    """"a.dll, b.dll and 40 more"."""
+    names = [visible(f.path.rsplit("/", 1)[-1]) for f in flags]
+    return ", ".join(names[:3]) + (f" and {len(names) - 3:,} more" if len(names) > 3 else "")
+
+
 def check(dest: str, source: Path, plan: NamePlan | None, unpacked: int, progress: Progress,
           unmarked: int = 0) -> SafetyReport:
     """Look at every file now in `dest` (a new folder holding only this unzip). Reading stops at Cancel.
@@ -198,42 +233,66 @@ def check(dest: str, source: Path, plan: NamePlan | None, unpacked: int, progres
     root = os_path(dest)
     the_mark = mark.read_mark(str(source)) if mark.supported() else None
     named = disguised = pictures = 0
+    groups: dict[str, list[Flag]] = {}
+    archives: list[str] = []
+    unread: list[str] = []
     paths = []
     for here, dirs, files in os.walk(root):
         rel_here = os.path.relpath(here, root)
         rel_here = "" if rel_here == "." else rel_here.replace(os.sep, "/") + "/"
         for d in list(dirs):
             if _ext(d) == "app":  # a Mac program is a folder named X.app: one flag, its insides aren't listed
-                rep.flags.append(Flag(rel_here + d, f"{d} is a Mac program", "It runs when opened. Only open it if "
+                rep.flags.append(Flag(rel_here + d, f"{visible(d)} is a Mac program", "It runs when opened. Only open it if "
                                       "you expected a program in this zip.", LOOK))
                 named += 1
         paths += [(rel_here + name, os.path.join(here, name)) for name in files]
     total = len(paths)
     for done, (rel, full) in enumerate(paths, 1):
         progress.files(done, total)
-        leaf = rel.rsplit("/", 1)[-1]
-        ext = _ext(leaf)
-        if why := risk_of(leaf):
+        name = rel.rsplit("/", 1)[-1]
+        leaf = visible(name)  # what messages show
+        ext = _ext(name)
+        trick = name_trick(name)
+        if why := risk_of(name):
             named += 1
-            if why.startswith(("a program with a fake", "a script with a fake", "a shortcut with a fake")):
+            if " with a fake ." in why:
                 inner = why.rsplit(".", 1)[-1].split(" ")[0]
                 detail = (f"Windows hides the last \".{ext}\" in some views, so it looks like a .{inner}. "
                           "Only open it if you were expecting a program.")
             else:
                 detail = "Only open it if you expected one in this zip and trust who sent it."
-            rep.flags.append(Flag(rel, f"{leaf} is {why}", detail, LOOK))
-        elif ext in PICTURE | DOCUMENT | TEXT | MEDIA:
+            if trick:
+                detail = "Its name has a hidden character that changes how it's shown, a common disguise. " + detail
+            flag = Flag(rel, f"{leaf} is {why}", detail, LOOK)
+            if (group := group_of(name)) and " with a fake ." not in why and not trick:
+                groups.setdefault(group, []).append(flag)
+            else:
+                rep.flags.append(flag)
+        else:
             try:
-                with open(full, "rb") as f:
-                    head = f.read(HEAD_BYTES)
-            except OSError:  # locked or vanished: skip it (Defender below still scans the folder)
+                kind = program_file(full)
+            except OSError:  # locked or vanished: say so (Defender below still scans the folder)
+                unread.append(leaf)
                 continue
-            if kind := program_in(head):
+            known = ext in PICTURE | DOCUMENT | TEXT | MEDIA | ARCHIVE
+            if kind and not known:
+                if ext == "class" or any(_ext(part) == "app" for part in rel.split("/")[:-1]):
+                    continue  # ordinary Java code, or the insides of a Mac program that's already listed
+                named += 1
+                rep.flags.append(Flag(rel, f"{leaf} is {kind}, though its name doesn't say so",
+                                      "Only open it if you expected a program in this zip and trust who sent it.",
+                                      LOOK))
+            elif kind:
                 disguised += 1
                 one, many = _kind_words(ext)
-                rep.flags.append(Flag(rel, f"{leaf} is not a {one} - it's {kind}",
+                rep.flags.append(Flag(rel, f"{leaf} is not {'an' if one[0] in 'aeiou' else 'a'} {one} - it's {kind}",
                                       f"Its name says .{ext}, but its contents start like a program. {many} don't "
                                       "do that. Don't open it - delete it.", BAD))
+            elif trick:
+                rep.flags.append(Flag(rel, f"{leaf} is {trick}", "It isn't what it looks like in a folder window. "
+                                      "Don't open it unless you know why it's named that way.", LOOK))
+            elif ext in ARCHIVE:
+                archives.append(leaf)
             elif ext in ("png", "jpg", "jpeg"):
                 try:
                     extra = extra_after_picture(full, ext, os.path.getsize(full))
@@ -241,10 +300,26 @@ def check(dest: str, source: Path, plan: NamePlan | None, unpacked: int, progres
                     extra = 0
                 if extra:
                     pictures += 1
-                    rep.flags.append(Flag(rel, f"{leaf} has {human_size(extra)} of extra data after the picture ends",
+                    rep.flags.append(Flag(rel, f"{leaf} has {human_size(extra)} {PICTURE_TAIL}",
                                           "Opening it in a photo viewer still shows just the picture. The extra data "
                                           "only matters if another program pulls it out. If you didn't expect it, "
                                           "delete it.", NOTICE))
+
+    for many, flags in groups.items():
+        rep.flags += flags if len(flags) == 1 else [
+            Flag("", f"{len(flags):,} {many}", f"{_some(flags)}. Normal in a program or a code project. If you didn't "
+                 "expect one, don't run anything from this zip.", LOOK, len(flags))]
+    if archives:
+        one = len(archives) == 1
+        advice = (f"Unzip {'it' if one else 'them'} with vinezip to check what's inside."
+                  if all(_ext(a) in CAN_UNZIP for a in archives) else "Take care with what's inside.")
+        rep.flags.append(Flag("", f"{archives[0]} is another archive - its contents weren't checked" if one
+                              else f"{len(archives):,} archives inside this one - their contents weren't checked",
+                              advice, NOTICE, len(archives)))
+    if unread:
+        rep.flags.append(Flag("", f"{unread[0]} couldn't be read, so it wasn't checked" if len(unread) == 1
+                              else f"{len(unread):,} files couldn't be read, so they weren't checked",
+                              "Another program may be using it, or your antivirus blocked it.", NOTICE, len(unread)))
 
     blocked = len(plan.blocked) if plan else 0
     links = len(plan.skipped_links) if plan else 0
@@ -294,7 +369,7 @@ def _scan_line(rep: SafetyReport, result: virus_scan.ScanResult) -> Line:
         for t in result.threats:
             for path in t.paths:
                 named.add(path)
-                rep.flags.append(Flag(path, f"{path.rsplit('/', 1)[-1]}: Windows Defender found {t.name}",
+                rep.flags.append(Flag(path, f"{visible(path.rsplit('/', 1)[-1])}: Windows Defender found {t.name}",
                                       "This is known malware. Don't open anything from this archive.", THREAT))
             if not t.paths:
                 rep.flags.append(Flag("", f"Windows Defender found {t.name}", "vinezip couldn't tell which file "
@@ -313,11 +388,12 @@ def _scan_line(rep: SafetyReport, result: virus_scan.ScanResult) -> Line:
 
 
 def deletable(rep: SafetyReport) -> list[Flag]:
-    """Flags worth offering to delete in one go: programs and disguised files (not the picture notices).
+    """Flags worth offering to delete in one go: programs and disguised files (not notices, or groups of files that
+    are normal in a program or a code project).
     None when Defender found malware: then the whole folder should go, not single files."""
     if rep.threats:
         return []
-    return [f for f in rep.flags if f.level in (BAD, LOOK)]
+    return [f for f in rep.flags if f.level in (BAD, LOOK) and f.path]
 
 
 def delete_flagged(rep: SafetyReport, flags: list[Flag]) -> list[tuple[Flag, str | None]]:

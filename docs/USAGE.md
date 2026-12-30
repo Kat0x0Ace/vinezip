@@ -67,9 +67,10 @@ isn't unzipped: the big button becomes "Switch to Backups" and takes the file th
 - *Unzip* reads `.zip`, `.tar.gz` / `.tgz`, `.tar.xz`, `.tar.bz2` and plain `.tar` (recognised by their contents,
   not their name). "What's inside" lists the files before anything is written (skipped for very large `.tar.xz` /
   `.tar.bz2`, where listing alone takes seconds), and zip bombs are refused. After
-  unzipping, every file is checked, then a **Safety check** looks at what came out: programs, scripts, shortcuts
-  and macro documents, fake double extensions (`photo.jpg.exe`), "pictures" that are really programs, and data
-  hidden after the end of a picture. On Windows, Defender scans the folder (report only - a finding is shown as
+  unzipping, every file is checked, then a **Safety check** looks at what came out: programs, scripts, shortcuts,
+  disk images and macro documents, fake double extensions (`photo.jpg.exe`), names with a hidden character that
+  reverses how they're shown, files that are really programs whatever they're called, and data hidden after the end of
+  a picture. An archive inside the archive isn't opened; vinezip tells you it wasn't checked. On Windows, Defender scans the folder (report only - a finding is shown as
   THREAT FOUND). Files keep the "downloaded from the internet" mark, so Windows and macOS still warn before
   opening them. These checks catch known tricks; they can't prove a file is harmless.
 - *Zip* makes a standard `.zip` next to the folder (never overwriting - it adds (2), (3)…), then reads every
