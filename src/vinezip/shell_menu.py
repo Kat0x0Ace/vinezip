@@ -39,7 +39,7 @@ def launcher() -> tuple[str, list[str]]:
     """The program that opens the app, and its arguments before the path.
     Packaged app: the exe itself. From source: pythonw.exe (no console window) -P -m vinezip.app. -P stops Python
     from also loading code from the current folder (Explorer may set it to the folder that was right-clicked).
-    An entry written by an older version is rewritten by sync() the next time the app opens."""
+    An entry written by an older version is rewritten by sync() the next time the app opens (see outdated)."""
     exe = Path(sys.executable)
     if getattr(sys, "frozen", False):
         return str(exe), []
@@ -89,6 +89,15 @@ def points_elsewhere() -> bool:
     return current is not None and current != command()
 
 
+def outdated(cmd: str) -> bool:
+    """A registered command nobody else needs: it starts this same program with older arguments, or a program that
+    is gone (vinezip was moved or deleted). Another copy that still exists is not outdated."""
+    program = cmd[1:].split('"', 1)[0] if cmd.startswith('"') else cmd.split(" ", 1)[0]
+    if os.path.normcase(program) == os.path.normcase(launcher()[0]):
+        return cmd != command()
+    return not os.path.isfile(program)
+
+
 def turn_on(ico: Path | None = None) -> None:
     """Add every entry (`ico`: the icon file when running from source). Raises OSError; anything half-written is
     removed again first."""
@@ -120,16 +129,17 @@ def turn_off() -> None:
     _tell_explorer()
 
 
-def sync(want_on: bool, ico: Path | None = None) -> None:
-    """Make the menu match the setting (at app start and when it's changed). An entry made by another copy of
-    vinezip is left alone - Settings says so. Also re-adds a missing icon. Raises OSError."""
+def sync(want_on: bool, ico: Path | None = None, take_over: bool = False) -> None:
+    """Make the menu match the setting. At app start, an outdated entry is repaired but one made by another copy
+    of vinezip that still exists is left alone - Settings says so. `take_over`: the user pressed the switch in
+    Settings, so this copy takes the menu either way. Also re-adds a missing icon. Raises OSError."""
     current = registered_command()
-    if current is not None and current != command():
+    if current is not None and current != command() and not take_over and not outdated(current):
         return
     if not want_on:
         if current is not None:
             turn_off()
-    elif current is None or _read(FOLDER_KEY, "Icon") != icon_value(ico):
+    elif current != command() or _read(FOLDER_KEY, "Icon") != icon_value(ico):
         turn_on(ico)
 
 

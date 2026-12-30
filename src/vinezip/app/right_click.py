@@ -28,12 +28,13 @@ def icon_file() -> Path | None:
         return None
 
 
-def apply(on: bool) -> str | None:
-    """Add or remove the menu entries. Returns a message for the user, or None when it worked."""
+def apply(on: bool, take_over: bool = False) -> str | None:
+    """Add or remove the menu entries (`take_over`: also when another copy of vinezip made them). Returns a message
+    for the user, or None when it worked."""
     if not shell_menu.supported():
         return None
     try:
-        shell_menu.sync(on, icon_file() if on else None)
+        shell_menu.sync(on, icon_file() if on else None, take_over)
     except OSError as e:
         return f"Couldn't change the right-click menu ({e.strerror or e})."
     return None

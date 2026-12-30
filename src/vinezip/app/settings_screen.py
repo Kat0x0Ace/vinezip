@@ -136,11 +136,11 @@ class SettingsScreen(QWidget):
 
     def _set_menu(self, value: str) -> None:
         self._apply("right_click", value)
-        self._sync_menu()
+        self._sync_menu(take_over=True)  # they pressed the switch: this copy takes the menu
         self.refresh()
 
-    def _sync_menu(self) -> None:
-        if err := right_click.apply(self.settings.right_click == "on"):
+    def _sync_menu(self, take_over: bool = False) -> None:
+        if err := right_click.apply(self.settings.right_click == "on", take_over):
             self.error = err
 
     # ----- drawing -----

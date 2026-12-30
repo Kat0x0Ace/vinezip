@@ -4,6 +4,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from helpers import TEST_REGISTRY_ROOT, dispose_window, make_zip
 from vinezip import shell_menu
@@ -92,16 +93,45 @@ class Registry(unittest.TestCase):
         shell_menu.turn_off()
         self.assertEqual(read_default(other), "another.exe")
 
-    def test_an_entry_from_another_copy_is_noticed(self):
-        import winreg
-        shell_menu.turn_on()
-        with winreg.CreateKey(winreg.HKEY_CURRENT_USER,
-                              rf"{TEST_REGISTRY_ROOT}\{shell_menu.FOLDER_KEY}\command") as k:
-            winreg.SetValueEx(k, "", 0, winreg.REG_SZ, r'"C:\Old place\vinezip.exe" "%1"')
+    def register(self, cmd: str) -> None:
+        """Every entry as another version or copy of vinezip would have written it."""
+        with mock.patch.object(shell_menu, "command", return_value=cmd):
+            shell_menu.turn_on()
+        self.assertEqual(shell_menu.registered_command(), cmd)
+
+    def commands(self) -> set:
+        return {read_default(rf"{TEST_REGISTRY_ROOT}\{key}\command") for key, _ in shell_menu._keys()}
+
+    def test_an_entry_from_another_copy_that_exists_is_left_alone_at_start(self):
+        other = f'"{Path(__file__).resolve()}" "%1"'  # any program that isn't this one and is still there
+        self.register(other)
         self.assertTrue(shell_menu.points_elsewhere())
-        shell_menu.sync(False)  # another copy's entry is never removed or overwritten
+        shell_menu.sync(False)
         shell_menu.sync(True)
-        self.assertTrue(shell_menu.points_elsewhere())
+        self.assertEqual(self.commands(), {other})
+
+    def test_the_settings_switch_takes_the_menu_from_another_copy(self):
+        self.register(f'"{Path(__file__).resolve()}" "%1"')
+        shell_menu.sync(True, take_over=True)
+        self.assertEqual(self.commands(), {shell_menu.command()})
+        self.register(f'"{Path(__file__).resolve()}" "%1"')
+        shell_menu.sync(False, take_over=True)
+        self.assertEqual(self.commands(), {None})
+
+    def test_an_entry_to_a_copy_that_was_moved_is_repaired_at_start(self):
+        gone = r'"C:\No such place\vinezip.exe" "%1"'
+        self.register(gone)
+        shell_menu.sync(True)
+        self.assertEqual(self.commands(), {shell_menu.command()})
+        self.register(gone)
+        shell_menu.sync(False)
+        self.assertEqual(self.commands(), {None})
+
+    def test_an_older_versions_command_for_this_program_is_updated_at_start(self):
+        program, _ = shell_menu.launcher()
+        self.register(f'"{program}" -m vinezip.app "%1"')  # before -P was added
+        shell_menu.sync(True)
+        self.assertEqual(self.commands(), {shell_menu.command()})
 
     def test_sync_adds_removes_and_fixes_the_icon(self):
         root = TEST_REGISTRY_ROOT
@@ -157,6 +187,15 @@ class InTheApp(unittest.TestCase):
         self.win.settings_screen._reset()
         self.assertTrue(shell_menu.is_on())
         self.assertTrue(self.menu().buttons["on"].isChecked())
+
+    def test_switching_off_and_on_takes_the_menu_back_from_another_copy(self):
+        with mock.patch.object(shell_menu, "command", return_value=f'"{Path(__file__).resolve()}" "%1"'):
+            shell_menu.turn_on()
+        self.win.show_tab("settings")
+        self.menu().buttons["off"].click()
+        self.assertFalse(shell_menu.is_on())
+        self.menu().buttons["on"].click()
+        self.assertEqual(shell_menu.registered_command(), shell_menu.command())
 
     def test_settings_say_when_the_entry_is_missing(self):
         from vinezip.app.settings_screen import MENU_MISSING
